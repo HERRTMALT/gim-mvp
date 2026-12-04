@@ -7,7 +7,7 @@ const shared: Options = {
   tsconfig: 'tsconfig.json',
   removeNodeProtocol: false,
   external: [
-    'libsql',
+    'pg',
     'express',
     'zod',
     'dotenv',

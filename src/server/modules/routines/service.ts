@@ -9,19 +9,23 @@ import {
   listExercises,
 } from './repository';
 
-function ensureMember(memberId: number): void {
-  if (!getMemberRow(memberId)) throw new NotFoundError('Socio no encontrado');
+async function ensureMember(memberId: number): Promise<void> {
+  if (!(await getMemberRow(memberId))) throw new NotFoundError('Socio no encontrado');
 }
 
-export function previewRoutine(memberId: number, input: RoutineInput) {
-  ensureMember(memberId);
-  return generateRoutine(input, listExercises(), input.seed);
+export async function previewRoutine(memberId: number, input: RoutineInput) {
+  await ensureMember(memberId);
+  return generateRoutine(input, await listExercises(), input.seed);
 }
 
-export function saveRoutine(memberId: number, input: RoutineInput, providedPlan?: RoutinePlan) {
-  ensureMember(memberId);
-  const generated = generateRoutine(input, listExercises(), input.seed);
-  const id = createRoutine({
+export async function saveRoutine(
+  memberId: number,
+  input: RoutineInput,
+  providedPlan?: RoutinePlan,
+) {
+  await ensureMember(memberId);
+  const generated = generateRoutine(input, await listExercises(), input.seed);
+  const id = await createRoutine({
     memberId,
     input,
     plan: providedPlan ?? generated.plan,
@@ -33,14 +37,14 @@ export function saveRoutine(memberId: number, input: RoutineInput, providedPlan?
   return getRoutine(id);
 }
 
-export function editRoutine(routineId: number, plan: RoutinePlan) {
-  const existing = getRoutineRow(routineId);
+export async function editRoutine(routineId: number, plan: RoutinePlan) {
+  const existing = await getRoutineRow(routineId);
   if (!existing) throw new NotFoundError('Rutina no encontrada');
 
-  const routine = getRoutine(routineId);
+  const routine = await getRoutine(routineId);
   if (!routine) throw new NotFoundError('Rutina no encontrada');
 
-  const id = createRoutine({
+  const id = await createRoutine({
     memberId: routine.memberId,
     input: routine.input,
     plan,
@@ -53,18 +57,18 @@ export function editRoutine(routineId: number, plan: RoutinePlan) {
   return getRoutine(id);
 }
 
-export function regenerateRoutine(routineId: number) {
-  const existing = getRoutineRow(routineId);
+export async function regenerateRoutine(routineId: number) {
+  const existing = await getRoutineRow(routineId);
   if (!existing) throw new NotFoundError('Rutina no encontrada');
 
-  const routine = getRoutine(routineId);
+  const routine = await getRoutine(routineId);
   if (!routine) throw new NotFoundError('Rutina no encontrada');
 
   const nextSeed = (routine.input.seed ?? 0) + 1;
   const input: RoutineInput = { ...routine.input, seed: nextSeed };
-  const generated = generateRoutine(input, listExercises(), nextSeed);
+  const generated = generateRoutine(input, await listExercises(), nextSeed);
 
-  const id = createRoutine({
+  const id = await createRoutine({
     memberId: routine.memberId,
     input,
     plan: generated.plan,
@@ -77,15 +81,15 @@ export function regenerateRoutine(routineId: number) {
   return getRoutine(id);
 }
 
-export function getRoutineOrThrow(id: number) {
-  const routine = getRoutine(id);
+export async function getRoutineOrThrow(id: number) {
+  const routine = await getRoutine(id);
   if (!routine) throw new NotFoundError('Rutina no encontrada');
   return routine;
 }
 
-export function getRoutinePdfData(id: number) {
-  const routine = getRoutineOrThrow(id);
-  const member = getMemberDetails(routine.memberId);
+export async function getRoutinePdfData(id: number) {
+  const routine = await getRoutineOrThrow(id);
+  const member = await getMemberDetails(routine.memberId);
   if (!member) throw new NotFoundError('Socio no encontrado');
   return { routine, member };
 }

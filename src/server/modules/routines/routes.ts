@@ -15,22 +15,22 @@ import { listExercises } from './repository';
 
 export const memberRoutinesRouter = Router({ mergeParams: true });
 
-memberRoutinesRouter.post('/preview', (request, response) => {
+memberRoutinesRouter.post('/preview', async (request, response) => {
   const memberId = parseId((request.params as { memberId?: string }).memberId, 'socio');
   const input = parseBody(routineInputSchema, request.body);
   try {
-    const result = previewRoutine(memberId, input);
+    const result = await previewRoutine(memberId, input);
     response.json(result);
   } catch (error) {
     handleRoutineError(error);
   }
 });
 
-memberRoutinesRouter.post('/', (request, response) => {
+memberRoutinesRouter.post('/', async (request, response) => {
   const memberId = parseId((request.params as { memberId?: string }).memberId, 'socio');
   const { input, plan } = parseBody(routineSaveSchema, request.body);
   try {
-    const routine = saveRoutine(memberId, input, plan);
+    const routine = await saveRoutine(memberId, input, plan);
     response.status(201).json({ routine });
   } catch (error) {
     handleRoutineError(error);
@@ -42,7 +42,7 @@ export const routinesRouter = Router();
 routinesRouter.get('/:id/pdf', async (request, response, next) => {
   try {
     const id = parseId(request.params.id);
-    const { routine, member } = getRoutinePdfData(id);
+    const { routine, member } = await getRoutinePdfData(id);
     const buffer = await renderRoutinePdf(routine, member);
     const safeName = `${member.lastName}-${member.firstName}`
       .normalize('NFD')
@@ -60,21 +60,21 @@ routinesRouter.get('/:id/pdf', async (request, response, next) => {
   }
 });
 
-routinesRouter.get('/:id', (request, response) => {
+routinesRouter.get('/:id', async (request, response) => {
   const id = parseId(request.params.id);
-  response.json({ routine: getRoutineOrThrow(id) });
+  response.json({ routine: await getRoutineOrThrow(id) });
 });
 
-routinesRouter.patch('/:id', (request, response) => {
+routinesRouter.patch('/:id', async (request, response) => {
   const id = parseId(request.params.id);
   const { plan } = parseBody(routineUpdateSchema, request.body);
-  response.json({ routine: editRoutine(id, plan) });
+  response.json({ routine: await editRoutine(id, plan) });
 });
 
-routinesRouter.post('/:id/regenerate', (request, response) => {
+routinesRouter.post('/:id/regenerate', async (request, response) => {
   const id = parseId(request.params.id);
   try {
-    response.status(201).json({ routine: regenerateRoutine(id) });
+    response.status(201).json({ routine: await regenerateRoutine(id) });
   } catch (error) {
     handleRoutineError(error);
   }
@@ -82,6 +82,6 @@ routinesRouter.post('/:id/regenerate', (request, response) => {
 
 export const exercisesRouter = Router();
 
-exercisesRouter.get('/', (_request, response) => {
-  response.json({ exercises: listExercises() });
+exercisesRouter.get('/', async (_request, response) => {
+  response.json({ exercises: await listExercises() });
 });

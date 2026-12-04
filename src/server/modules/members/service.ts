@@ -20,48 +20,56 @@ export function searchMembers(query: string, status?: Parameters<typeof listMemb
   return listMembers(query, status);
 }
 
-export function getMember(id: number) {
-  const row = getMemberRow(id);
+export async function getMember(id: number) {
+  const row = await getMemberRow(id);
   if (!row) throw new NotFoundError('Socio no encontrado');
-  return mapMember(row, getHealthRow(id), getLatestMembershipRow(id));
+  const [health, membership] = await Promise.all([
+    getHealthRow(id),
+    getLatestMembershipRow(id),
+  ]);
+  return mapMember(row, health, membership);
 }
 
-export function getMemberWithHistory(id: number) {
-  const member = getMemberDetails(id);
+export async function getMemberWithHistory(id: number) {
+  const member = await getMemberDetails(id);
   if (!member) throw new NotFoundError('Socio no encontrado');
+  const [memberships, routines] = await Promise.all([
+    getMemberships(id),
+    listRoutinesForMember(id),
+  ]);
   return {
     member,
-    memberships: getMemberships(id),
-    routines: listRoutinesForMember(id),
+    memberships,
+    routines,
   };
 }
 
-export function addMember(input: MemberInput) {
-  const id = createMember(input);
+export async function addMember(input: MemberInput) {
+  const id = await createMember(input);
   return getMemberWithHistory(id);
 }
 
-export function editMember(id: number, input: MemberUpdateInput) {
-  const existing = getMemberRow(id);
+export async function editMember(id: number, input: MemberUpdateInput) {
+  const existing = await getMemberRow(id);
   if (!existing) throw new NotFoundError('Socio no encontrado');
-  updateMember(id, input);
+  await updateMember(id, input);
   return getMemberWithHistory(id);
 }
 
-export function removeMember(id: number) {
-  const existing = getMemberRow(id);
+export async function removeMember(id: number) {
+  const existing = await getMemberRow(id);
   if (!existing) throw new NotFoundError('Socio no encontrado');
-  archiveMember(id);
+  await archiveMember(id);
 }
 
-export function addMembership(id: number, input: MembershipInput) {
-  const member = getMemberRow(id);
+export async function addMembership(id: number, input: MembershipInput) {
+  const member = await getMemberRow(id);
   if (!member) throw new NotFoundError('Socio no encontrado');
 
-  const plan = getPlanById(input.planId);
-  if (!plan || plan.active !== 1) throw new ValidationError('El plan seleccionado no está disponible');
+  const plan = await getPlanById(input.planId);
+  if (!plan || !plan.active) throw new ValidationError('El plan seleccionado no está disponible');
 
-  createMembership(
+  await createMembership(
     id,
     plan.id,
     plan.price_cents,

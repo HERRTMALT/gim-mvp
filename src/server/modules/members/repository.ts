@@ -1,6 +1,7 @@
 import type { MemberInput, MemberUpdateInput } from '../../../shared/schemas';
 import type { MemberStatus } from '../../../shared/types';
 import { execute, queryAll, queryOne, transaction } from '../../infra/db';
+import { getDefaultGymId } from '../../infra/db/tenant';
 import {
   mapMember,
   mapMemberListItem,
@@ -13,37 +14,40 @@ import {
   type RoutineRow,
 } from '../../shared/mappers';
 
-export function listMembers(query: string, status?: MemberStatus) {
-  const conditions = ["m.status != 'archived'"];
-  const params: Array<string | number> = [];
+export async function listMembers(query: string, status?: MemberStatus) {
+  const gymId = await getDefaultGymId();
+  const conditions = ['m.gym_id = $1'];
+  const params: Array<string | number> = [gymId];
+  let position = 2;
 
   if (query.trim()) {
     const term = `%${query.trim()}%`;
     conditions.push(
-      '(m.first_name LIKE ? OR m.last_name LIKE ? OR m.dni LIKE ? OR m.phone LIKE ?)',
+      `(m.first_name ILIKE $${position} OR m.last_name ILIKE $${position + 1} OR m.dni ILIKE $${position + 2} OR m.phone ILIKE $${position + 3})`,
     );
     params.push(term, term, term, term);
+    position += 4;
   }
 
   if (status) {
-    conditions.push('m.status = ?');
+    conditions.push(`m.status = $${position}`);
     params.push(status);
   }
 
-  const rows = queryAll<MemberListRow>(
+  const rows = await queryAll<MemberListRow>(
     `SELECT m.*,
             p.name AS plan_name,
             ms.ends_on AS membership_ends_on
      FROM members m
      LEFT JOIN memberships ms ON ms.id = (
        SELECT id FROM memberships
-       WHERE member_id = m.id
+       WHERE member_id = m.id AND gym_id = m.gym_id
        ORDER BY ends_on DESC, id DESC
        LIMIT 1
      )
-     LEFT JOIN plans p ON p.id = ms.plan_id
+     LEFT JOIN plans p ON p.id = ms.plan_id AND p.gym_id = m.gym_id
      WHERE ${conditions.join(' AND ')}
-     ORDER BY m.last_name COLLATE NOCASE, m.first_name COLLATE NOCASE
+     ORDER BY lower(m.last_name), lower(m.first_name)
      LIMIT 300`,
     params,
   );
@@ -51,82 +55,108 @@ export function listMembers(query: string, status?: MemberStatus) {
   return rows.map(mapMemberListItem);
 }
 
-export function getMemberRow(id: number): MemberRow | undefined {
-  return queryOne<MemberRow>('SELECT * FROM members WHERE id = ?', [id]);
+export async function getMemberRow(id: number): Promise<MemberRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<MemberRow>('SELECT * FROM members WHERE id = $1 AND gym_id = $2', [id, gymId]);
 }
 
-export function getHealthRow(memberId: number): HealthRow | undefined {
-  return queryOne<HealthRow>('SELECT * FROM member_health WHERE member_id = ?', [memberId]);
-}
-
-export function getLatestMembershipRow(memberId: number): MembershipRow | undefined {
-  return queryOne<MembershipRow>(
-    `SELECT ms.*, p.name AS plan_name, p.days_per_week
-     FROM memberships ms
-     JOIN plans p ON p.id = ms.plan_id
-     WHERE ms.member_id = ?
-     ORDER BY ms.ends_on DESC, ms.id DESC
-     LIMIT 1`,
-    [memberId],
+export async function getHealthRow(memberId: number): Promise<HealthRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<HealthRow>(
+    `SELECT h.*
+     FROM member_health h
+     JOIN members m ON m.id = h.member_id
+     WHERE h.member_id = $1 AND m.gym_id = $2`,
+    [memberId, gymId],
   );
 }
 
-export function getMemberships(memberId: number) {
-  return queryAll<MembershipRow>(
+export async function getLatestMembershipRow(
+  memberId: number,
+): Promise<MembershipRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<MembershipRow>(
     `SELECT ms.*, p.name AS plan_name, p.days_per_week
      FROM memberships ms
-     JOIN plans p ON p.id = ms.plan_id
-     WHERE ms.member_id = ?
+     JOIN plans p ON p.id = ms.plan_id AND p.gym_id = ms.gym_id
+     WHERE ms.member_id = $1 AND ms.gym_id = $2
+     ORDER BY ms.ends_on DESC, ms.id DESC
+     LIMIT 1`,
+    [memberId, gymId],
+  );
+}
+
+export async function getMemberships(memberId: number) {
+  const gymId = await getDefaultGymId();
+  const rows = await queryAll<MembershipRow>(
+    `SELECT ms.*, p.name AS plan_name, p.days_per_week
+     FROM memberships ms
+     JOIN plans p ON p.id = ms.plan_id AND p.gym_id = ms.gym_id
+     WHERE ms.member_id = $1 AND ms.gym_id = $2
      ORDER BY ms.ends_on DESC, ms.id DESC`,
-    [memberId],
-  ).map(mapMembershipRow);
+    [memberId, gymId],
+  );
+  return rows.map(mapMembershipRow);
 }
 
-export function getMemberDetails(id: number) {
-  const row = getMemberRow(id);
+export async function getMemberDetails(id: number) {
+  const row = await getMemberRow(id);
   if (!row) return null;
-  return mapMember(row, getHealthRow(id), getLatestMembershipRow(id));
+  const [health, membership] = await Promise.all([
+    getHealthRow(id),
+    getLatestMembershipRow(id),
+  ]);
+  return mapMember(row, health, membership);
 }
 
-export function getMemberName(id: number): string | undefined {
-  const row = queryOne<{ first_name: string; last_name: string }>(
-    'SELECT first_name, last_name FROM members WHERE id = ?',
-    [id],
+export async function getMemberName(id: number): Promise<string | undefined> {
+  const gymId = await getDefaultGymId();
+  const row = await queryOne<{ first_name: string; last_name: string }>(
+    'SELECT first_name, last_name FROM members WHERE id = $1 AND gym_id = $2',
+    [id, gymId],
   );
   return row ? `${row.last_name}, ${row.first_name}` : undefined;
 }
 
-export function createMember(input: MemberInput): number {
-  return transaction(() => {
-    const result = execute(
+export async function createMember(input: MemberInput): Promise<number> {
+  const gymId = await getDefaultGymId();
+
+  return transaction(async () => {
+    const row = await queryOne<{ id: number }>(
       `INSERT INTO members (
-        first_name, last_name, dni, birth_date, phone, email, address,
+        gym_id, first_name, last_name, dni, birth_date, phone, email, address,
         emergency_name, emergency_phone, notes, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING id`,
       [
+        gymId,
         input.firstName,
         input.lastName,
-        input.dni || null,
+        input.dni || '',
         input.birthDate,
-        input.phone || null,
-        input.email || null,
-        input.address || null,
-        input.emergencyName || null,
-        input.emergencyPhone || null,
-        input.notes || null,
+        input.phone || '',
+        input.email || '',
+        input.address || '',
+        input.emergencyName || '',
+        input.emergencyPhone || '',
+        input.notes || '',
         input.status,
       ],
     );
 
-    upsertHealth(result.lastInsertRowid, input);
-    return result.lastInsertRowid;
+    const memberId = row!.id;
+    await upsertHealth(memberId, input);
+    return memberId;
   });
 }
 
-export function updateMember(id: number, input: MemberUpdateInput): void {
-  transaction(() => {
+export async function updateMember(id: number, input: MemberUpdateInput): Promise<void> {
+  const gymId = await getDefaultGymId();
+
+  await transaction(async () => {
     const sets: string[] = [];
     const params: Array<string | number | null> = [];
+    let position = 1;
 
     const map: Array<[keyof MemberUpdateInput, string]> = [
       ['firstName', 'first_name'],
@@ -145,51 +175,58 @@ export function updateMember(id: number, input: MemberUpdateInput): void {
     for (const [key, column] of map) {
       const value = input[key] as string | number | null | undefined;
       if (value === undefined) continue;
-      sets.push(`${column} = ?`);
-      params.push(value === '' ? null : value);
+      sets.push(`${column} = $${position}`);
+      // `birth_date` es la única columna de texto/fecha nullable del formulario.
+      params.push(column === 'birth_date' && value === '' ? null : value);
+      position += 1;
     }
 
     if (sets.length) {
-      sets.push("updated_at = datetime('now')");
-      params.push(id);
-      execute(`UPDATE members SET ${sets.join(', ')} WHERE id = ?`, params);
+      params.push(id, gymId);
+      await execute(
+        `UPDATE members SET ${sets.join(', ')} WHERE id = $${position} AND gym_id = $${position + 1}`,
+        params,
+      );
     }
 
     if (input.health !== undefined) {
-      upsertHealth(id, input as MemberInput);
+      await upsertHealth(id, input as MemberInput);
     }
   });
 }
 
-function upsertHealth(memberId: number, input: MemberInput | MemberUpdateInput): void {
+async function upsertHealth(
+  memberId: number,
+  input: MemberInput | MemberUpdateInput,
+): Promise<void> {
   const health = input.health;
   if (!health) return;
 
-  const existing = getHealthRow(memberId);
+  const existing = await getHealthRow(memberId);
   const consentSignedAt = health.consentSigned
-    ? (existing?.consent_signed_at ?? new Date().toISOString())
+    ? (existing?.consent_signed_at ?? new Date())
     : null;
 
-  execute(
+  await execute(
     `INSERT INTO member_health (
-      member_id, conditions_json, injuries, medications, medical_clearance,
-      medical_clearance_expires_on, consent_signed_at, notes, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(member_id) DO UPDATE SET
-      conditions_json = excluded.conditions_json,
+      member_id, conditions, injuries, medications, medical_clearance,
+      medical_clearance_expires_on, consent_signed_at, notes
+    ) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, $8)
+    ON CONFLICT (member_id) DO UPDATE SET
+      conditions = excluded.conditions,
       injuries = excluded.injuries,
       medications = excluded.medications,
       medical_clearance = excluded.medical_clearance,
       medical_clearance_expires_on = excluded.medical_clearance_expires_on,
       consent_signed_at = excluded.consent_signed_at,
       notes = excluded.notes,
-      updated_at = datetime('now')`,
+      updated_at = now()`,
     [
       memberId,
       JSON.stringify(health.conditions ?? []),
       health.injuries ?? '',
       health.medications ?? '',
-      health.medicalClearance ? 1 : 0,
+      health.medicalClearance,
       health.medicalClearanceExpiresOn ?? null,
       consentSignedAt,
       health.notes ?? '',
@@ -197,42 +234,50 @@ function upsertHealth(memberId: number, input: MemberInput | MemberUpdateInput):
   );
 }
 
-export function archiveMember(id: number): void {
-  execute(
-    `UPDATE members SET status = 'archived', updated_at = datetime('now') WHERE id = ?`,
-    [id],
+export async function archiveMember(id: number): Promise<void> {
+  const gymId = await getDefaultGymId();
+  await execute("UPDATE members SET status = 'archived' WHERE id = $1 AND gym_id = $2", [
+    id,
+    gymId,
+  ]);
+}
+
+export async function listRoutinesForMember(memberId: number) {
+  const gymId = await getDefaultGymId();
+  const rows = await queryAll<RoutineRow>(
+    `SELECT * FROM routines
+     WHERE member_id = $1 AND gym_id = $2
+     ORDER BY version DESC, id DESC`,
+    [memberId, gymId],
   );
+  return rows.map(mapRoutineListItem);
 }
 
-export function listRoutinesForMember(memberId: number) {
-  return queryAll<RoutineRow>(
-    `SELECT * FROM routines WHERE member_id = ? ORDER BY version DESC, id DESC`,
-    [memberId],
-  ).map(mapRoutineListItem);
-}
-
-export function createMembership(
+export async function createMembership(
   memberId: number,
   planId: number,
   priceCents: number,
   startsOn: string,
   endsOn: string,
   notes: string,
-): number {
-  return transaction(() => {
-    execute(
+): Promise<number> {
+  const gymId = await getDefaultGymId();
+
+  return transaction(async () => {
+    await execute(
       `UPDATE memberships
        SET status = 'expired'
-       WHERE member_id = ? AND status = 'active'`,
-      [memberId],
+       WHERE member_id = $1 AND gym_id = $2 AND status = 'active'`,
+      [memberId, gymId],
     );
 
-    const result = execute(
-      `INSERT INTO memberships (member_id, plan_id, price_cents, starts_on, ends_on, status, notes)
-       VALUES (?, ?, ?, ?, ?, 'active', ?)`,
-      [memberId, planId, priceCents, startsOn, endsOn, notes],
+    const row = await queryOne<{ id: number }>(
+      `INSERT INTO memberships (gym_id, member_id, plan_id, price_cents, starts_on, ends_on, status, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, 'active', $7)
+       RETURNING id`,
+      [gymId, memberId, planId, priceCents, startsOn, endsOn, notes],
     );
 
-    return result.lastInsertRowid;
+    return row!.id;
   });
 }

@@ -1,26 +1,40 @@
-import { db, execute, queryAll, transaction } from './index';
+import { exec, execute, queryAll, transaction } from './index';
 import { MIGRATIONS } from './migrations.generated';
 
 type AppliedMigration = { version: string };
 
-export function runMigrations(): void {
-  db.exec(`
+/**
+ * Aplica las migraciones embebidas de PostgreSQL.
+ *
+ * Las migraciones son idempotentes, así que también se pueden correr sobre una
+ * base que ya fue inicializada con la CLI de Supabase.
+ */
+export async function runMigrations(): Promise<void> {
+  await exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version TEXT PRIMARY KEY,
-      applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
 
   const applied = new Set(
-    queryAll<AppliedMigration>('SELECT version FROM schema_migrations').map((row) => row.version),
+    (await queryAll<AppliedMigration>('SELECT version FROM schema_migrations')).map(
+      (row) => row.version,
+    ),
   );
 
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.version)) continue;
-    transaction(() => {
-      db.exec(migration.sql);
-      execute('INSERT INTO schema_migrations (version) VALUES (?)', [migration.version]);
+
+    await transaction(async () => {
+      await exec(migration.sql);
+      await execute(
+        `INSERT INTO schema_migrations (version) VALUES ($1)
+         ON CONFLICT (version) DO NOTHING`,
+        [migration.version],
+      );
     });
+
     console.log(`Migración aplicada: ${migration.version}`);
   }
 }

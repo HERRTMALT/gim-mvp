@@ -17,40 +17,40 @@ import {
 
 export const membersRouter = Router();
 
-membersRouter.get('/', (request, response) => {
+membersRouter.get('/', async (request, response) => {
   const query = typeof request.query.q === 'string' ? request.query.q : '';
   const statusValue = typeof request.query.status === 'string' ? request.query.status : undefined;
   const status =
     statusValue && MEMBER_STATUSES.includes(statusValue as MemberStatus)
       ? (statusValue as MemberStatus)
       : undefined;
-  response.json({ members: searchMembers(query, status) });
+  response.json({ members: await searchMembers(query, status) });
 });
 
-membersRouter.post('/', (request, response) => {
+membersRouter.post('/', async (request, response) => {
   const input = parseBody(memberInputSchema, request.body);
-  response.status(201).json(addMember(input));
+  response.status(201).json(await addMember(input));
 });
 
-membersRouter.get('/:id', (request, response) => {
+membersRouter.get('/:id', async (request, response) => {
   const id = parseId(request.params.id);
-  response.json(getMemberWithHistory(id));
+  response.json(await getMemberWithHistory(id));
 });
 
-membersRouter.patch('/:id', (request, response) => {
+membersRouter.patch('/:id', async (request, response) => {
   const id = parseId(request.params.id);
   const input = parseBody(memberUpdateSchema, request.body);
-  response.json(editMember(id, input));
+  response.json(await editMember(id, input));
 });
 
-membersRouter.post('/:id/archive', (request, response) => {
+membersRouter.post('/:id/archive', async (request, response) => {
   const id = parseId(request.params.id);
-  removeMember(id);
+  await removeMember(id);
   response.json({ ok: true });
 });
 
-membersRouter.post('/:id/memberships', (request, response) => {
+membersRouter.post('/:id/memberships', async (request, response) => {
   const id = parseId(request.params.id);
   const input = parseBody(membershipInputSchema, request.body);
-  response.status(201).json(addMembership(id, input));
+  response.status(201).json(await addMembership(id, input));
 });

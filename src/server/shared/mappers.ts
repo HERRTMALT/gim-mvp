@@ -28,20 +28,20 @@ export type MemberRow = {
   emergency_phone: string | null;
   notes: string | null;
   status: MemberStatus;
-  created_at: string;
-  updated_at: string;
+  created_at: string | Date;
+  updated_at: string | Date;
 };
 
 export type HealthRow = {
   member_id: number;
-  conditions_json: string;
+  conditions: unknown;
   injuries: string;
   medications: string;
-  medical_clearance: number;
+  medical_clearance: boolean;
   medical_clearance_expires_on: string | null;
-  consent_signed_at: string | null;
+  consent_signed_at: string | Date | null;
   notes: string;
-  updated_at: string;
+  updated_at: string | Date;
 };
 
 export type PlanRow = {
@@ -49,9 +49,9 @@ export type PlanRow = {
   name: string;
   days_per_week: number;
   price_cents: number;
-  active: number;
-  created_at: string;
-  updated_at: string;
+  active: boolean;
+  created_at: string | Date;
+  updated_at: string | Date;
 };
 
 export type MembershipRow = {
@@ -63,7 +63,7 @@ export type MembershipRow = {
   ends_on: string;
   status: 'active' | 'expired' | 'cancelled';
   notes: string | null;
-  created_at: string;
+  created_at: string | Date;
   plan_name?: string;
   days_per_week?: number;
 };
@@ -80,33 +80,39 @@ export type RoutineRow = {
   status: RoutineStatus;
   source: RoutineSource;
   rules_version: string;
-  input_json: string;
-  plan_json: string;
-  warnings_json: string;
+  input: unknown;
+  plan: unknown;
+  warnings: unknown;
   seed: number;
-  created_at: string;
-  updated_at: string;
+  created_at: string | Date;
+  updated_at: string | Date;
   member_name?: string;
 };
 
-export function parseJsonArray<T = string>(value: string): T[] {
+function parseJson<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value !== 'string') return value as T;
   try {
-    const parsed = JSON.parse(value) as T[];
-    return Array.isArray(parsed) ? parsed : [];
+    return JSON.parse(value) as T;
   } catch {
-    return [];
+    return fallback;
   }
+}
+
+export function parseJsonArray<T = string>(value: unknown): T[] {
+  const parsed = parseJson<unknown>(value, []);
+  return Array.isArray(parsed) ? (parsed as T[]) : [];
 }
 
 export function mapHealthRow(row: HealthRow | undefined): MemberHealth | null {
   if (!row) return null;
   return {
-    conditions: parseJsonArray<Condition>(row.conditions_json),
+    conditions: parseJsonArray<Condition>(row.conditions),
     injuries: row.injuries,
     medications: row.medications,
-    medicalClearance: row.medical_clearance === 1,
+    medicalClearance: Boolean(row.medical_clearance),
     medicalClearanceExpiresOn: row.medical_clearance_expires_on,
-    consentSignedAt: row.consent_signed_at,
+    consentSignedAt: row.consent_signed_at ? toIso(row.consent_signed_at) : null,
     notes: row.notes,
     updatedAt: toIso(row.updated_at),
   };
@@ -174,7 +180,7 @@ export function mapPlan(row: PlanRow): Plan {
     name: row.name,
     daysPerWeek: row.days_per_week,
     priceCents: row.price_cents,
-    active: row.active === 1,
+    active: Boolean(row.active),
     updatedAt: toIso(row.updated_at),
   };
 }
@@ -188,16 +194,16 @@ export function mapRoutine(row: RoutineRow): Routine {
     status: row.status,
     source: row.source,
     rulesVersion: row.rules_version,
-    input: JSON.parse(row.input_json) as RoutineInput,
-    plan: JSON.parse(row.plan_json) as RoutinePlan,
-    warnings: parseJsonArray(row.warnings_json),
+    input: parseJson<RoutineInput>(row.input, {} as RoutineInput),
+    plan: parseJson<RoutinePlan>(row.plan, {} as RoutinePlan),
+    warnings: parseJsonArray(row.warnings),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   };
 }
 
 export function mapRoutineListItem(row: RoutineRow): RoutineListItem {
-  const plan = JSON.parse(row.plan_json) as RoutinePlan;
+  const plan = parseJson<RoutinePlan>(row.plan, {} as RoutinePlan);
   return {
     id: row.id,
     version: row.version,

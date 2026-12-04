@@ -4,8 +4,8 @@ import { closeDb } from './infra/db';
 import { runMigrations } from './infra/db/migrate';
 import { seedDatabase } from './infra/db/seed';
 
-runMigrations();
-seedDatabase();
+await runMigrations();
+await seedDatabase();
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
@@ -17,8 +17,8 @@ const server = app.listen(env.PORT, () => {
 
 function shutdown(signal: string) {
   logger.info({ signal }, 'Cerrando servidor');
-  server.close(() => {
-    closeDb();
+  server.close(async () => {
+    await closeDb();
     process.exit(0);
   });
   setTimeout(() => process.exit(1), 5000).unref();

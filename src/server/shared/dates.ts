@@ -49,8 +49,9 @@ export function firstDayOfMonth(): string {
   return dateOnly(startOfMonth(new Date(`${today()}T12:00:00`)));
 }
 
-export function toIso(value: string | null | undefined): string {
+export function toIso(value: string | Date | null | undefined): string {
   if (!value) return '';
+  if (value instanceof Date) return value.toISOString();
   if (value.includes('T')) return value;
   return `${value.replace(' ', 'T')}Z`;
 }

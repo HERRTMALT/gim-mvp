@@ -6,16 +6,17 @@ import { getPlanById, listPlans, updatePlanPrice } from './repository';
 
 export const plansRouter = Router();
 
-plansRouter.get('/', (_request, response) => {
-  response.json({ plans: listPlans() });
+plansRouter.get('/', async (_request, response) => {
+  response.json({ plans: await listPlans() });
 });
 
-plansRouter.patch('/:id', (request, response) => {
+plansRouter.patch('/:id', async (request, response) => {
   const id = parseId(request.params.id);
-  const plan = getPlanById(id);
+  const plan = await getPlanById(id);
   if (!plan) throw new NotFoundError('Plan no encontrado');
 
   const { priceCents } = parseBody(planUpdateSchema, request.body);
-  updatePlanPrice(id, priceCents);
-  response.json({ plan: listPlans().find((item) => item.id === id) });
+  await updatePlanPrice(id, priceCents);
+  const plans = await listPlans();
+  response.json({ plan: plans.find((item) => item.id === id) });
 });

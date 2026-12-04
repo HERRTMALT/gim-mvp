@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "functions": {
     "server.js": {
-      "includeFiles": "{node_modules/@libsql/**,node_modules/pdfkit/**,public/**}"
+      "includeFiles": "{node_modules/pg/**,node_modules/pdfkit/**,public/**}"
     }
   },
   "rewrites": [

@@ -12,7 +12,7 @@ import { join } from 'node:path';
  * devDependencies (Vercel puede instalar solo dependencias de producción).
  */
 const root = process.cwd();
-const migrationsDir = join(root, 'migrations');
+const migrationsDir = join(root, 'supabase', 'migrations');
 const outputFile = join(root, 'src/server/infra/db/migrations.generated.ts');
 
 const files = readdirSync(migrationsDir)

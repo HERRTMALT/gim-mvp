@@ -1,3 +1,4 @@
+import { env } from '../../config/env';
 import { execute, queryOne, transaction } from './index';
 import { EXERCISES } from '../../domain/routines/exercises';
 
@@ -7,34 +8,56 @@ const PLANS = [
   { name: 'Plan 5 días', daysPerWeek: 5, priceCents: 40_000 },
 ];
 
-export function seedDatabase(): void {
-  // En serverless el seed corre en cada cold start. Si el catálogo ya está
-  // completo no hace falta volver a escribir 59 ejercicios.
-  const existing = queryOne<{ plans: number; exercises: number }>(
-    `SELECT
-       (SELECT COUNT(*) FROM plans) AS plans,
-       (SELECT COUNT(*) FROM exercises) AS exercises`,
+/**
+ * Seed idempotente: crea el gimnasio por defecto (mientras la app siga siendo
+ * single-tenant), sus planes y el catálogo global de ejercicios.
+ */
+export async function seedDatabase(): Promise<void> {
+  const gym = await queryOne<{ id: number }>(
+    `INSERT INTO gyms (name, slug, status, contact_phone)
+     VALUES ($1, $2, 'active', $3)
+     ON CONFLICT (slug) DO UPDATE SET
+       name = excluded.name,
+       contact_phone = excluded.contact_phone
+     RETURNING id`,
+    [env.GYM_NAME, env.GYM_SLUG, env.GYM_PHONE],
   );
-  if ((existing?.plans ?? 0) >= PLANS.length && (existing?.exercises ?? 0) >= EXERCISES.length) {
+
+  const gymId = gym!.id;
+
+  // En serverless el seed corre en cada cold start. Si el catálogo ya está
+  // completo no hace falta volver a escribir los ejercicios.
+  const existing = await queryOne<{ plans: number; exercises: number }>(
+    `SELECT
+       (SELECT COUNT(*) FROM plans WHERE gym_id = $1) AS plans,
+       (SELECT COUNT(*) FROM exercises) AS exercises`,
+    [gymId],
+  );
+
+  if (
+    (existing?.plans ?? 0) >= PLANS.length &&
+    (existing?.exercises ?? 0) >= EXERCISES.length
+  ) {
     return;
   }
 
-  transaction(() => {
+  await transaction(async () => {
     for (const plan of PLANS) {
-      execute(
-        `INSERT OR IGNORE INTO plans (name, days_per_week, price_cents)
-         VALUES (?, ?, ?)`,
-        [plan.name, plan.daysPerWeek, plan.priceCents],
+      await execute(
+        `INSERT INTO plans (gym_id, name, days_per_week, price_cents)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (gym_id, days_per_week) DO NOTHING`,
+        [gymId, plan.name, plan.daysPerWeek, plan.priceCents],
       );
     }
 
     for (const exercise of EXERCISES) {
-      execute(
+      await execute(
         `INSERT INTO exercises (
           slug, name, pattern, primary_muscles, secondary_muscles, equipment,
           difficulty, impact, contraindications, sport_tags, instructions, alternatives
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(slug) DO UPDATE SET
+        ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10::jsonb, $11, $12)
+        ON CONFLICT (slug) DO UPDATE SET
           name = excluded.name,
           pattern = excluded.pattern,
           primary_muscles = excluded.primary_muscles,
@@ -64,6 +87,6 @@ export function seedDatabase(): void {
     }
   });
 
-  const count = queryOne<{ count: number }>('SELECT COUNT(*) AS count FROM exercises');
+  const count = await queryOne<{ count: number }>('SELECT COUNT(*) AS count FROM exercises');
   console.log(`Catálogo listo: ${count?.count ?? 0} ejercicios`);
 }

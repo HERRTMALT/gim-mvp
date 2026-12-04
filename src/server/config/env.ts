@@ -6,15 +6,22 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_URL: z.string().min(1).default('http://localhost:5173'),
-    DATABASE_PATH: z.string().min(1).default('./data/gym.sqlite'),
-    // Base remota libSQL/Turso. Obligatoria en Vercel (filesystem efímero).
-    TURSO_DATABASE_URL: z.string().url().optional(),
-    TURSO_AUTH_TOKEN: z.string().min(1).optional(),
+    // Cadena de conexión de PostgreSQL (Supabase en producción).
+    // En Vercel usá el Transaction pooler (puerto 6543); en local, Session pooler.
+    DATABASE_URL: z.string().min(1, 'DATABASE_URL es obligatoria'),
+    // `true`/`false` para forzar SSL. Si no se define, se detecta por host:
+    // localhost sin SSL y Supabase con SSL (certificado no validado).
+    DATABASE_SSL: z.enum(['true', 'false']).optional(),
     COOKIE_SECURE: z.enum(['true', 'false']).optional(),
     SESSION_SECRET: z.string().min(32, 'SESSION_SECRET debe tener al menos 32 caracteres'),
     OWNER_PASSWORD_HASH: z.string().optional(),
     OWNER_PASSWORD: z.string().optional(),
     GYM_NAME: z.string().min(1).default('Gimnasio'),
+    GYM_SLUG: z
+      .string()
+      .min(1)
+      .regex(/^[a-z0-9-]+$/, 'GYM_SLUG solo puede tener minúsculas, números y guiones')
+      .default('default'),
     GYM_PHONE: z.string().optional().default(''),
     GYM_ADDRESS: z.string().optional().default(''),
     // Vercel define `TZ=:UTC` en el runtime y no permite sobreescribirla desde
@@ -29,15 +36,6 @@ const envSchema = z
   .refine((value) => Boolean(value.OWNER_PASSWORD_HASH || value.OWNER_PASSWORD), {
     message: 'Configurá OWNER_PASSWORD_HASH o OWNER_PASSWORD',
     path: ['OWNER_PASSWORD'],
-  })
-  .refine((value) => !value.TURSO_DATABASE_URL || Boolean(value.TURSO_AUTH_TOKEN), {
-    message: 'Si usás TURSO_DATABASE_URL también tenés que configurar TURSO_AUTH_TOKEN',
-    path: ['TURSO_AUTH_TOKEN'],
-  })
-  .refine((value) => !process.env.VERCEL || Boolean(value.TURSO_DATABASE_URL), {
-    message:
-      'En Vercel el filesystem es efímero: configurá TURSO_DATABASE_URL y TURSO_AUTH_TOKEN (https://turso.tech)',
-    path: ['TURSO_DATABASE_URL'],
   });
 
 const parsed = envSchema.safeParse(process.env);

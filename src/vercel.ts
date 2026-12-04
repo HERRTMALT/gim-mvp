@@ -6,8 +6,8 @@ import { seedDatabase } from './server/infra/db/seed';
 // Vercel detecta es `server.js` (raíz), que reexporta ese bundle ya compilado.
 // En serverless el módulo se evalúa una vez por cold start; las migraciones y el
 // seed son idempotentes, así que es seguro ejecutarlos acá.
-runMigrations();
-seedDatabase();
+await runMigrations();
+await seedDatabase();
 
 const app = createApp();
 

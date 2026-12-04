@@ -1,0 +1,19 @@
+# Contenedor único: API + cliente en el mismo puerto (ver guía 11.3).
+# Requiere .env con DATABASE_URL, SESSION_SECRET y OWNER_PASSWORD_HASH/OWNER_PASSWORD.
+# Si la base PostgreSQL corre en otro contenedor, usá su nombre de servicio como host
+# y configurá DATABASE_SSL=false.
+services:
+  gimnasio:
+    build: .
+    image: gimnasio-mvp
+    container_name: gimnasio
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      # Estas claves ganan sobre las del .env (el contenedor corre el build de producción).
+      NODE_ENV: production
+      PORT: "3000"
+      APP_URL: http://localhost:3000
+      COOKIE_SECURE: "false" # solo HTTP local; quitar si hay HTTPS delante
+    restart: unless-stopped
