@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -6,6 +7,7 @@ import {
   CalendarClock,
   CreditCard,
   Dumbbell,
+  LogOut,
   Plus,
   Users,
   UserPlus,
@@ -38,11 +40,21 @@ import {
 } from '../components/ui';
 
 export function DashboardPage() {
-  const { gymName } = useAuth();
+  const { gymName, logout } = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api<DashboardData>('/dashboard'),
   });
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   if (isLoading) return <LoadingBlock label="Cargando panel…" />;
 
@@ -305,6 +317,18 @@ export function DashboardPage() {
           Los datos de salud son sensibles. Este panel es de uso interno: no compartas capturas ni
           información de socios por canales públicos.
         </p>
+      </div>
+
+      <div className="border-t border-slate-200 pt-4 lg:hidden">
+        <button
+          type="button"
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
+        >
+          <LogOut className="h-5 w-5" />
+          {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+        </button>
       </div>
     </div>
   );

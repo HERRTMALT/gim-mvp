@@ -21,10 +21,15 @@ const NAV_ITEMS = [
 const SWIPE_ROUTES = NAV_ITEMS.map((item) => item.to);
 const SWIPE_THRESHOLD = 70;
 
-function LogoIcon() {
+function LogoIcon({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-      <Dumbbell className="h-5 w-5" />
+    <div
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm',
+        compact ? 'h-9 w-9' : 'h-10 w-10',
+      )}
+    >
+      <Dumbbell className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
     </div>
   );
 }
@@ -71,7 +76,7 @@ function Navigation() {
 
 function MobileNavigation() {
   return (
-    <nav className="flex items-stretch gap-1">
+    <nav className="flex flex-1 items-center gap-1">
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -81,14 +86,14 @@ function MobileNavigation() {
             end={item.end}
             className={({ isActive }) =>
               cn(
-                'flex flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition',
+                'flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition',
                 isActive
                   ? 'bg-emerald-50 text-emerald-700'
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
               )
             }
           >
-            <Icon className="h-5 w-5" />
+            <Icon className="h-4 w-4 shrink-0" />
             {item.shortLabel}
           </NavLink>
         );
@@ -199,21 +204,10 @@ export function AppLayout() {
 
       <div className="lg:pl-72 xl:pl-[19rem]">
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
-          <div className="flex h-14 items-center justify-between px-4">
-            <Link to="/" aria-label="Ir al panel" className="flex items-center">
-              <LogoIcon />
+          <div className="flex h-14 items-center gap-2 px-3">
+            <Link to="/" aria-label="Ir al panel" className="shrink-0">
+              <LogoIcon compact />
             </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              aria-label="Cerrar sesión"
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
-            >
-              <LogOut className="h-5 w-5" />
-            </button>
-          </div>
-          <div className="px-3 pb-3">
             <MobileNavigation />
           </div>
         </header>
