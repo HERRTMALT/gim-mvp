@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
+import { LogoutConfirm } from './LogoutConfirm';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Panel', shortLabel: 'Panel', icon: LayoutDashboard, end: true },
@@ -153,20 +154,11 @@ function useSwipeNavigation(pathname: string, navigate: (to: string) => void) {
 }
 
 export function AppLayout() {
-  const { gymName, logout } = useAuth();
+  const { gymName } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const swipeHandlers = useSwipeNavigation(location.pathname, navigate);
-
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    try {
-      await logout();
-    } finally {
-      setLoggingOut(false);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -192,12 +184,11 @@ export function AppLayout() {
         <div className="border-t border-slate-200 p-4">
           <button
             type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
+            onClick={() => setLogoutOpen(true)}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
           >
             <LogOut className="h-5 w-5" />
-            {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+            Cerrar sesión
           </button>
         </div>
       </aside>
@@ -219,6 +210,8 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      <LogoutConfirm open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   );
 }

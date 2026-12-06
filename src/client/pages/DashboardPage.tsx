@@ -38,23 +38,15 @@ import {
   PageHeader,
   StatCard,
 } from '../components/ui';
+import { LogoutConfirm } from '../components/LogoutConfirm';
 
 export function DashboardPage() {
-  const { gymName, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
+  const { gymName } = useAuth();
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api<DashboardData>('/dashboard'),
   });
-
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    try {
-      await logout();
-    } finally {
-      setLoggingOut(false);
-    }
-  };
 
   if (isLoading) return <LoadingBlock label="Cargando panel…" />;
 
@@ -322,14 +314,15 @@ export function DashboardPage() {
       <div className="border-t border-slate-200 pt-4 lg:hidden">
         <button
           type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
+          onClick={() => setLogoutOpen(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
         >
           <LogOut className="h-5 w-5" />
-          {loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+          Cerrar sesión
         </button>
       </div>
+
+      <LogoutConfirm open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   );
 }
