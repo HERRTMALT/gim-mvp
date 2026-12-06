@@ -45,13 +45,13 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       throw new ApiError(
         0,
         'TIMEOUT_ERROR',
-        'El servidor tardó demasiado en responder. Revisá tu conexión e intentá de nuevo.',
+        'La respuesta tardó demasiado. Revisá tu conexión e intentá de nuevo.',
       );
     }
     throw new ApiError(
       0,
       'NETWORK_ERROR',
-      'No pudimos conectar con el servidor. Revisá tu conexión e intentá de nuevo.',
+      'No pudimos conectar. Revisá tu conexión e intentá de nuevo.',
     );
   } finally {
     window.clearTimeout(timeout);

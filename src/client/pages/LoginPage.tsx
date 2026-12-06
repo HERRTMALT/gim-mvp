@@ -84,16 +84,12 @@ export function LoginPage() {
           <div className="mb-6 space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ingresá al panel</h1>
             <p className="text-sm text-slate-500">
-              Un solo acceso para el dueño del gimnasio. La contraseña se valida contra el archivo
-              <span className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">
-                .env
-              </span>
-              del servidor.
+              Acceso exclusivo del dueño del gimnasio. Ingresá tu contraseña para continuar.
             </p>
           </div>
 
           {status === 'error' && (
-            <Alert variant="warning" title="No pudimos comprobar tu sesión" className="mb-4">
+            <Alert variant="warning" title="No pudimos verificar tu acceso" className="mb-4">
               <div className="space-y-2">
                 <p>{authError ?? 'Revisá tu conexión e intentá de nuevo.'}</p>
                 <Button type="button" variant="outline" size="sm" onClick={() => void retryAuth()}>
@@ -162,8 +158,8 @@ export function LoginPage() {
           <div className="mt-6 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <p>
-              Los datos se guardan localmente en SQLite. Tras 3 intentos fallidos, el acceso entra
-              en espera y el tiempo se duplica con cada intento siguiente.
+              Por seguridad, el acceso puede quedar temporalmente en espera después de varios
+              intentos fallidos.
             </p>
           </div>
         </div>
