@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import pino from 'pino';
@@ -81,7 +81,18 @@ export function createApp() {
   ].find((directory) => existsSync(directory));
 
   if (clientDir) {
-    app.use(express.static(clientDir, { index: false }));
+    // El HTML de entrada nunca se cachea: un index.html viejo puede apuntar a
+    // assets con hash que ya no existen y dejar la app en blanco.
+    app.use(
+      express.static(clientDir, {
+        index: false,
+        setHeaders: (response, filePath) => {
+          if (extname(filePath) === '.html') {
+            response.setHeader('Cache-Control', 'no-store, must-revalidate');
+          }
+        },
+      }),
+    );
     app.use((request, response, next) => {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         next();
@@ -91,8 +102,16 @@ export function createApp() {
         next();
         return;
       }
-      // SPA fallback: cualquier ruta de UI devuelve index.html.
-      response.setHeader('Cache-Control', 'no-store');
+      // SPA fallback solo para navegación (rutas sin extensión). Si falta un
+      // asset, devolvemos 404 en vez de index.html: un módulo que recibe HTML
+      // falla al ejecutarse y deja la pantalla en blanco.
+      const isNavigationRequest =
+        extname(request.path) === '' && request.accepts('html') !== false;
+      if (!isNavigationRequest) {
+        next();
+        return;
+      }
+      response.setHeader('Cache-Control', 'no-store, must-revalidate');
       response.sendFile(join(clientDir, 'index.html'));
     });
   }
