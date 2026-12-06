@@ -221,6 +221,7 @@ erDiagram
 - `GET /api/auth/me` devuelve `{ authenticated, gymName, gymPhone }`; el cliente lo usa al cargar para decidir si muestra el panel o el login.
 - `POST /api/auth/logout` limpia la cookie.
 - Rate limit: 20 intentos cada 15 minutos por IP (`express-rate-limit`).
+- Bloqueo progresivo: a partir del tercer fallo por IP se exige una espera de 30 s que se duplica en cada fallo siguiente (60 s, 120 s, …) hasta un tope de 15 minutos. La espera se devuelve en `Retry-After` y en `error.details.retryAfterSeconds`; el cliente muestra una cuenta regresiva y deshabilita el botón sin volver a consultar.
 - En el cliente, `AuthProvider` (`src/client/lib/auth.tsx`) mantiene `loading | authenticated | unauthenticated`. Si cualquier API responde 401, dispara el evento `auth:unauthorized`, limpia la caché de TanStack Query y redirige a `/login`.
 
 ### 5.2 Panel (`/`)
@@ -320,7 +321,7 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | Método | Ruta | Auth | Descripción |
 | --- | --- | --- | --- |
 | GET | `/api/health` | No | Health check; responde `{ ok: true, app: 'gimnasio-mvp' }`. Lo usa el HEALTHCHECK de Docker. |
-| POST | `/api/auth/login` | No | Valida contraseña, aplica rate limit y setea la cookie. |
+| POST | `/api/auth/login` | No | Valida contraseña, aplica rate limit y bloqueo progresivo, y setea la cookie. |
 | POST | `/api/auth/logout` | No* | Borra la cookie. |
 | GET | `/api/auth/me` | Sí | Estado de sesión + nombre/teléfono del gimnasio. |
 | GET | `/api/members?q=&status=` | Sí | Lista socios (excluye archivados; búsqueda por nombre/DNI/teléfono). |
@@ -355,6 +356,7 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | `scrypt` (N=16384, r=8, p=1) | `auth/password.ts` | Guardar la contraseña como hash en vez de texto plano; el script `hash-password` genera el valor para `.env`. |
 | Huella de credencial | `credentialFingerprint()` | Cambiar contraseña o `SESSION_SECRET` cierra todas las sesiones sin necesidad de una tabla de revocación. |
 | Rate limit 20/15 min | `auth/routes.ts` | Dificulta fuerza bruta en `/login`. |
+| Bloqueo progresivo | `auth/throttle.ts`, `auth/controller.ts` | Tras 3 fallos por IP exige 30 s y duplica la espera en cada intento; el cliente respeta `Retry-After` con una cuenta regresiva. |
 | CSRF `requireSameOrigin` | `auth/middleware.ts` | Rechaza escrituras cross-site y, para requests con `Origin`, exige que coincida con el origen permitido (`APP_URL`/localhost) o con el mismo host real de la request. Los GET/HEAD/OPTIONS pasan. |
 | `helmet` + CSP | `app.ts` | Cabeceras de seguridad: solo recursos `'self'`, sin `objectSrc`, sin `frameAncestors`, estilos inline permitidos (Tailwind/Vite). |
 | `trust proxy = 1` | `app.ts` | Express interpreta `X-Forwarded-For` correctamente detrás de Vercel/NGINX para el rate limit y cookies `secure`. |

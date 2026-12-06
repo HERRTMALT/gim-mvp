@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, safeCompare, verifyPassword } from '../src/server/modules/auth/password';
+import { LoginThrottle } from '../src/server/modules/auth/throttle';
 import { displayDate, plusDays, plusMonths } from '../src/server/shared/dates';
 import {
   generateRoutine,
@@ -46,6 +47,81 @@ describe('password hashing', () => {
     expect(safeCompare('admin123', 'admin123')).toBe(true);
     expect(safeCompare('admin123', 'admin124')).toBe(false);
     expect(safeCompare('corto', 'una-clave-mucho-mas-larga')).toBe(false);
+  });
+});
+
+describe('bloqueo progresivo de login', () => {
+  function createThrottle() {
+    return new LoginThrottle({
+      freeAttempts: 3,
+      baseDelayMs: 1_000,
+      maxDelayMs: 8_000,
+      resetAfterMs: 60_000,
+    });
+  }
+
+  it('no exige espera en los primeros 3 fallos y luego duplica la espera', () => {
+    const throttle = createThrottle();
+    const key = 'ip-1';
+    const start = 1_000_000;
+
+    expect(throttle.registerFailure(key, start)).toBe(0);
+    expect(throttle.attemptsRemaining(key, start)).toBe(2);
+    expect(throttle.registerFailure(key, start)).toBe(0);
+    expect(throttle.attemptsRemaining(key, start)).toBe(1);
+    expect(throttle.registerFailure(key, start)).toBe(1_000);
+    expect(throttle.attemptsRemaining(key, start)).toBe(0);
+
+    // La espera se respeta hasta que vence.
+    expect(throttle.waitMs(key, start + 400)).toBe(600);
+    expect(throttle.waitMs(key, start + 1_000)).toBe(0);
+
+    // Cada fallo nuevo duplica: 2 s, 4 s, 8 s (tope).
+    expect(throttle.registerFailure(key, start + 1_000)).toBe(2_000);
+    expect(throttle.registerFailure(key, start + 3_000)).toBe(4_000);
+    expect(throttle.registerFailure(key, start + 7_000)).toBe(8_000);
+    expect(throttle.registerFailure(key, start + 15_000)).toBe(8_000);
+  });
+
+  it('se reinicia tras un login correcto', () => {
+    const throttle = createThrottle();
+    const key = 'ip-2';
+    const start = 2_000_000;
+
+    throttle.registerFailure(key, start);
+    throttle.registerFailure(key, start);
+    throttle.registerFailure(key, start);
+    expect(throttle.waitMs(key, start + 100)).toBeGreaterThan(0);
+
+    throttle.clear(key);
+    expect(throttle.waitMs(key, start + 100)).toBe(0);
+    expect(throttle.attemptsRemaining(key, start + 100)).toBe(3);
+  });
+
+  it('se reinicia después de un periodo largo sin fallos', () => {
+    const throttle = createThrottle();
+    const key = 'ip-3';
+    const start = 3_000_000;
+
+    throttle.registerFailure(key, start);
+    throttle.registerFailure(key, start);
+    expect(throttle.attemptsRemaining(key, start)).toBe(1);
+
+    // Pasó más de resetAfterMs: vuelve a tener los 3 intentos libres.
+    expect(throttle.attemptsRemaining(key, start + 60_001)).toBe(3);
+    expect(throttle.registerFailure(key, start + 60_001)).toBe(0);
+  });
+
+  it('mantiene el estado separado por cliente', () => {
+    const throttle = createThrottle();
+    const start = 4_000_000;
+
+    throttle.registerFailure('ip-a', start);
+    throttle.registerFailure('ip-a', start);
+    throttle.registerFailure('ip-a', start);
+
+    expect(throttle.waitMs('ip-a', start)).toBe(1_000);
+    expect(throttle.waitMs('ip-b', start)).toBe(0);
   });
 });
 

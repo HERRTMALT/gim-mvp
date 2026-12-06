@@ -33,3 +33,14 @@ export class ConflictError extends AppError {
     super(409, 'CONFLICT', message);
   }
 }
+
+export class RateLimitedError extends AppError {
+  constructor(message = 'Demasiados intentos. Esperá antes de volver a intentar.', retryAfterSeconds?: number) {
+    super(
+      429,
+      'RATE_LIMITED',
+      message,
+      retryAfterSeconds ? { retryAfterSeconds } : undefined,
+    );
+  }
+}

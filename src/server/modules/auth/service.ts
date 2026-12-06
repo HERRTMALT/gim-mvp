@@ -2,9 +2,12 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { parseCookie } from 'cookie';
 import { cookieSecure, env, ownerPassword, ownerPasswordHash } from '../../config/env';
 import { safeCompare, verifyPassword } from './password';
+import { LoginThrottle } from './throttle';
 
 export const SESSION_COOKIE = 'gym_session';
 const SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
+
+export const loginThrottle = new LoginThrottle();
 
 function credentialFingerprint(): string {
   const credential = ownerPasswordHash || ownerPassword;

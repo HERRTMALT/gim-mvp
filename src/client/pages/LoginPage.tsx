@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation } from '@tanstack/react-query';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Dumbbell, Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { Dumbbell, Eye, EyeOff, LockKeyhole, ShieldCheck, Timer } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../lib/auth';
-import { getErrorMessage } from '../lib/api';
+import { ApiError, getErrorMessage } from '../lib/api';
 import { Alert, Button, Field, Input, Spinner } from '../components/ui';
 
 type LoginValues = { password: string };
@@ -15,6 +15,20 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
+  const [cooldownEndsAt, setCooldownEndsAt] = useState<number | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (cooldownEndsAt === null) return;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((cooldownEndsAt - Date.now()) / 1000));
+      setCooldownSeconds(remaining);
+      if (remaining === 0) setCooldownEndsAt(null);
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownEndsAt]);
 
   const from = (location.state as { from?: { pathname: string; search?: string } } | null)?.from;
   const target = from ? `${from.pathname}${from.search ?? ''}` : '/';
@@ -33,7 +47,19 @@ export function LoginPage() {
       toast.success('Bienvenido al panel');
       navigate(target, { replace: true });
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 429) {
+        const seconds = (error.details as { retryAfterSeconds?: number } | undefined)
+          ?.retryAfterSeconds;
+        if (seconds && seconds > 0) {
+          // El servidor ya envía la espera exacta: no hace falta consultar de nuevo.
+          setCooldownEndsAt(Date.now() + seconds * 1000);
+          setCooldownSeconds(seconds);
+          return;
+        }
+      }
+      toast.error(getErrorMessage(error));
+    },
   });
 
   if (status === 'authenticated') return <Navigate to={target} replace />;
@@ -77,6 +103,13 @@ export function LoginPage() {
             </Alert>
           )}
 
+          {cooldownSeconds > 0 && (
+            <Alert variant="warning" title="Demasiados intentos fallidos" className="mb-4">
+              Esperá {cooldownSeconds} {cooldownSeconds === 1 ? 'segundo' : 'segundos'} antes de
+              volver a intentar.
+            </Alert>
+          )}
+
           <form
             className="space-y-4"
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
@@ -105,17 +138,32 @@ export function LoginPage() {
               </div>
             </Field>
 
-            <Button type="submit" size="lg" className="w-full" disabled={mutation.isPending}>
-              {mutation.isPending ? <Spinner /> : <LockKeyhole className="h-4 w-4" />}
-              {mutation.isPending ? 'Ingresando…' : 'Ingresar'}
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              disabled={mutation.isPending || cooldownSeconds > 0}
+            >
+              {mutation.isPending ? (
+                <Spinner />
+              ) : cooldownSeconds > 0 ? (
+                <Timer className="h-4 w-4" />
+              ) : (
+                <LockKeyhole className="h-4 w-4" />
+              )}
+              {mutation.isPending
+                ? 'Ingresando…'
+                : cooldownSeconds > 0
+                  ? `Esperá ${cooldownSeconds}s`
+                  : 'Ingresar'}
             </Button>
           </form>
 
           <div className="mt-6 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <p>
-              Los datos se guardan localmente en SQLite. Si te equivocás varias veces, el acceso se
-              bloquea unos minutos por seguridad.
+              Los datos se guardan localmente en SQLite. Tras 3 intentos fallidos, el acceso entra
+              en espera y el tiempo se duplica con cada intento siguiente.
             </p>
           </div>
         </div>
