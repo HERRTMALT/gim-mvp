@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AppLayout } from './components/AppLayout';
-import { SplashScreen } from './components/ui';
+import { Alert, Button, Card, SplashScreen } from './components/ui';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
@@ -14,6 +14,7 @@ import { PlansPage } from './pages/PlansPage';
 import { RoutineEditorPage } from './pages/RoutineEditorPage';
 import { RoutineViewPage } from './pages/RoutineViewPage';
 import { RoutineWizardPage } from './pages/RoutineWizardPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,12 +27,27 @@ const queryClient = new QueryClient({
 });
 
 function ProtectedRoutes() {
-  const { status } = useAuth();
+  const { status, authError, retryAuth } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') return <SplashScreen />;
   if (status === 'unauthenticated') {
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+  if (status === 'error') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+        <Card className="w-full max-w-md space-y-4 p-6">
+          <Alert variant="danger" title="No pudimos comprobar tu sesión">
+            {authError ?? 'Revisá tu conexión e intentá de nuevo.'}
+          </Alert>
+          <div className="flex gap-2">
+            <Button onClick={() => void retryAuth()}>Reintentar</Button>
+            <Button variant="outline" onClick={() => window.location.reload()}>Recargar</Button>
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   return <Outlet />;
@@ -55,7 +71,7 @@ export default function App() {
                 <Route path="rutinas/:id" element={<RoutineViewPage />} />
                 <Route path="rutinas/:id/editar" element={<RoutineEditorPage />} />
                 <Route path="planes" element={<PlansPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
           </Routes>

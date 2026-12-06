@@ -313,7 +313,7 @@ export function MemberDetailPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card>
-            <CardHeader className="flex-row items-start justify-between gap-3">
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <CardTitle>Membresía actual</CardTitle>
                 <CardDescription>Plan y vigencia más reciente.</CardDescription>
@@ -389,7 +389,7 @@ export function MemberDetailPage() {
           </Card>
 
           <Card>
-            <CardHeader className="flex-row items-start justify-between gap-3">
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <CardTitle>Rutinas</CardTitle>
                 <CardDescription>Planes de entrenamiento guardados del socio.</CardDescription>
@@ -438,13 +438,13 @@ export function MemberDetailPage() {
                           {formatDate(routine.createdAt)}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <LinkButton to={`/rutinas/${routine.id}`} size="sm" variant="outline">
+                      <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+                        <LinkButton to={`/rutinas/${routine.id}`} size="sm" variant="outline" className="flex-1 sm:flex-none">
                           <FileText className="h-4 w-4" /> Ver
                         </LinkButton>
                         <a
                           href={`/api/routines/${routine.id}/pdf`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
+                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 sm:flex-none sm:border-transparent"
                         >
                           <Download className="h-4 w-4" /> PDF
                         </a>
@@ -467,38 +467,56 @@ export function MemberDetailPage() {
                   Todavía no hay cuotas en el historial.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-left text-sm">
-                    <thead className="text-xs uppercase tracking-wide text-slate-400">
-                      <tr>
-                        <th className="pb-2 font-semibold">Plan</th>
-                        <th className="pb-2 font-semibold">Inicio</th>
-                        <th className="pb-2 font-semibold">Fin</th>
-                        <th className="pb-2 font-semibold">Precio</th>
-                        <th className="pb-2 font-semibold">Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {memberships.map((membership) => (
-                        <tr key={membership.id}>
-                          <td className="py-2.5 pr-3 font-medium text-slate-800">
-                            {membership.planName}
-                          </td>
-                          <td className="py-2.5 pr-3 text-slate-600">
-                            {formatDate(membership.startsOn)}
-                          </td>
-                          <td className="py-2.5 pr-3 text-slate-600">
-                            {formatDate(membership.endsOn)}
-                          </td>
-                          <td className="py-2.5 pr-3 text-slate-600">
-                            {formatCurrency(membership.priceCents)}
-                          </td>
-                          <td className="py-2.5">{membershipStatusBadge(membership, today)}</td>
+                <>
+                  <ul className="space-y-3 md:hidden">
+                    {memberships.map((membership) => (
+                      <li key={membership.id} className="rounded-xl border border-slate-200 p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-medium text-slate-800">{membership.planName}</p>
+                            <p className="text-xs text-slate-500">
+                              {formatDate(membership.startsOn)} - {formatDate(membership.endsOn)}
+                            </p>
+                          </div>
+                          {membershipStatusBadge(membership, today)}
+                        </div>
+                        <p className="mt-2 text-sm font-medium text-slate-700">{formatCurrency(membership.priceCents)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[560px] text-left text-sm">
+                      <thead className="text-xs uppercase tracking-wide text-slate-400">
+                        <tr>
+                          <th className="pb-2 font-semibold">Plan</th>
+                          <th className="pb-2 font-semibold">Inicio</th>
+                          <th className="pb-2 font-semibold">Fin</th>
+                          <th className="pb-2 font-semibold">Precio</th>
+                          <th className="pb-2 font-semibold">Estado</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {memberships.map((membership) => (
+                          <tr key={membership.id}>
+                            <td className="py-2.5 pr-3 font-medium text-slate-800">
+                              {membership.planName}
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-600">
+                              {formatDate(membership.startsOn)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-600">
+                              {formatDate(membership.endsOn)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-600">
+                              {formatCurrency(membership.priceCents)}
+                            </td>
+                            <td className="py-2.5">{membershipStatusBadge(membership, today)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>

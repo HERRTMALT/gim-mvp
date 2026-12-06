@@ -133,20 +133,6 @@ export function RoutineViewPage() {
 
       <RoutinePlanView plan={routine.plan} warnings={routine.warnings} />
 
-      <Card>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium text-slate-800">¿Necesitás otra variante?</p>
-            <p className="text-sm text-slate-500">
-              Regenerar crea una nueva versión con el mismo objetivo y otras variantes de ejercicios.
-            </p>
-          </div>
-          <Button variant="outline" onClick={() => setRegenerateOpen(true)}>
-            <RefreshCw className="h-4 w-4" /> Regenerar rutina
-          </Button>
-        </CardContent>
-      </Card>
-
       <Modal
         open={regenerateOpen}
         onClose={() => setRegenerateOpen(false)}

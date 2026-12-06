@@ -6,12 +6,12 @@ import { Dumbbell, Eye, EyeOff, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../lib/auth';
 import { getErrorMessage } from '../lib/api';
-import { Button, Field, Input, Spinner } from '../components/ui';
+import { Alert, Button, Field, Input, Spinner } from '../components/ui';
 
 type LoginValues = { password: string };
 
 export function LoginPage() {
-  const { status, login, gymName } = useAuth();
+  const { status, login, gymName, authError, retryAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
@@ -65,6 +65,17 @@ export function LoginPage() {
               del servidor.
             </p>
           </div>
+
+          {status === 'error' && (
+            <Alert variant="warning" title="No pudimos comprobar tu sesión" className="mb-4">
+              <div className="space-y-2">
+                <p>{authError ?? 'Revisá tu conexión e intentá de nuevo.'}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void retryAuth()}>
+                  Reintentar conexión
+                </Button>
+              </div>
+            </Alert>
+          )}
 
           <form
             className="space-y-4"

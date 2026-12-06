@@ -6,6 +6,16 @@ body,
   min-height: 100%;
 }
 
+html {
+  font-size: 16px;
+}
+
+@media (min-width: 1280px) {
+  html {
+    font-size: 17px;
+  }
+}
+
 body {
   background-color: #f8fafc;
   color: #0f172a;

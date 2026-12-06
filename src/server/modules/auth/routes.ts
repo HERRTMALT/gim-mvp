@@ -1,16 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { env } from '../../config/env';
-import { parseBody } from '../../shared/validation';
-import { loginSchema } from '../../../shared/schemas';
 import { requireAuth } from './middleware';
-import {
-  SESSION_COOKIE,
-  createSessionValue,
-  sessionCookieOptions,
-  verifyOwnerPassword,
-} from './service';
-import { UnauthorizedError } from '../../shared/errors';
+import { login, logout, me } from './controller';
 
 export const authRouter = Router();
 
@@ -27,26 +18,6 @@ const loginLimiter = rateLimit({
   },
 });
 
-authRouter.post('/login', loginLimiter, (request, response) => {
-  const { password } = parseBody(loginSchema, request.body);
-
-  if (!verifyOwnerPassword(password)) {
-    throw new UnauthorizedError('Contraseña incorrecta');
-  }
-
-  response.cookie(SESSION_COOKIE, createSessionValue(), sessionCookieOptions());
-  response.json({ ok: true });
-});
-
-authRouter.post('/logout', (_request, response) => {
-  response.clearCookie(SESSION_COOKIE, { path: '/' });
-  response.json({ ok: true });
-});
-
-authRouter.get('/me', requireAuth, (_request, response) => {
-  response.json({
-    authenticated: true,
-    gymName: env.GYM_NAME,
-    gymPhone: env.GYM_PHONE,
-  });
-});
+authRouter.post('/login', loginLimiter, login);
+authRouter.post('/logout', logout);
+authRouter.get('/me', requireAuth, me);

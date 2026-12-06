@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -228,6 +228,10 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [step]);
+
   const initialDays = member.currentMembership?.daysPerWeek;
   const [form, setForm] = useState<WizardForm>({
     goal: 'general_health',
@@ -305,33 +309,22 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
     saveMutation.mutate(buildInput(form, preview.seed));
   };
 
+  const goToStep = (next: number) => {
+    setStep(next);
+  };
+
+  const backToForm = () => {
+    previewMutation.reset();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (preview) {
     return (
       <div className="space-y-6">
-        <div>
-          <button
-            type="button"
-            onClick={() => previewMutation.reset()}
-            className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800"
-          >
-            <ArrowLeft className="h-4 w-4" /> Ajustar datos
-          </button>
-          <PageHeader
-            title="Vista previa de la rutina"
-            description={`Para ${fullName(member)}. Revisá el plan antes de guardarlo.`}
-            actions={
-              <>
-                <Button variant="outline" onClick={() => previewMutation.reset()}>
-                  Ajustar datos
-                </Button>
-                <Button onClick={save} disabled={saveMutation.isPending}>
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Guardando…' : 'Guardar rutina'}
-                </Button>
-              </>
-            }
-          />
-        </div>
+        <PageHeader
+          title="Vista previa de la rutina"
+          description={`Para ${fullName(member)}. Revisá el plan antes de guardarlo.`}
+        />
 
         <Alert variant="info" title="Todavía no está guardada">
           Esta es una previsualización generada con tus datos. Al guardar se crea una nueva versión
@@ -343,8 +336,8 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
         <RoutinePlanView plan={preview.plan} warnings={preview.warnings} />
 
         <div className="flex flex-col-reverse gap-2 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => previewMutation.reset()}>
-            Ajustar datos
+          <Button variant="outline" onClick={backToForm}>
+            <ArrowLeft className="h-4 w-4" /> Ajustar datos
           </Button>
           <Button onClick={save} disabled={saveMutation.isPending}>
             <Save className="h-4 w-4" />
@@ -367,11 +360,6 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
         <PageHeader
           title="Nueva rutina"
           description={`Generador automático para ${fullName(member)}.`}
-          actions={
-            <LinkButton to={`/socios/${member.id}`} variant="outline">
-              Cancelar
-            </LinkButton>
-          }
         />
       </div>
 
@@ -697,19 +685,15 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
           Paso {step + 1} de {STEPS.length}
         </p>
         <div className="flex flex-col gap-2 sm:flex-row">
-          {step > 0 ? (
-            <Button variant="outline" onClick={() => setStep((value) => value - 1)}>
+          {step > 0 && (
+            <Button variant="outline" onClick={() => goToStep(step - 1)}>
               <ArrowLeft className="h-4 w-4" /> Atrás
             </Button>
-          ) : (
-            <LinkButton to={`/socios/${member.id}`} variant="outline">
-              Cancelar
-            </LinkButton>
           )}
 
           {step < STEPS.length - 1 ? (
             <Button
-              onClick={() => setStep((value) => value + 1)}
+              onClick={() => goToStep(step + 1)}
               disabled={step === 1 && form.equipment.length === 0}
             >
               Continuar <ArrowRight className="h-4 w-4" />

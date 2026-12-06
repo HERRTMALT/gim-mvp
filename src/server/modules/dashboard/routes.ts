@@ -1,8 +1,6 @@
 import { Router } from 'express';
-import { getDashboard } from './repository';
+import { getDashboard } from './controller';
 
 export const dashboardRouter = Router();
 
-dashboardRouter.get('/', async (_request, response) => {
-  response.json(await getDashboard());
-});
+dashboardRouter.get('/', getDashboard);

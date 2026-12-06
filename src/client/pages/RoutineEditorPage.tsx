@@ -422,7 +422,7 @@ function RoutineEditorContent({ routine }: { routine: Routine }) {
                         </Button>
                       </div>
 
-                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      <div className="mt-2 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 xl:grid-cols-5">
                         <Field label="Patrón">
                           <Input
                             value={exercise.pattern}

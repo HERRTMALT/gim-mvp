@@ -16,27 +16,46 @@ type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
+  timeoutMs?: number;
 };
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, signal } = options;
+  const { method = 'GET', body, signal, timeoutMs = 15000 } = options;
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
 
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      signal,
+      signal: controller.signal,
       credentials: 'same-origin',
       headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      if (signal?.aborted) throw error;
+      throw new ApiError(
+        0,
+        'TIMEOUT_ERROR',
+        'El servidor tardó demasiado en responder. Revisá tu conexión e intentá de nuevo.',
+      );
+    }
     throw new ApiError(
       0,
       'NETWORK_ERROR',
       'No pudimos conectar con el servidor. Revisá tu conexión e intentá de nuevo.',
     );
+  } finally {
+    window.clearTimeout(timeout);
+    signal?.removeEventListener('abort', onAbort);
   }
 
   const isJson = response.headers.get('content-type')?.includes('application/json') ?? false;

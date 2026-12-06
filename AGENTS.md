@@ -12,7 +12,7 @@ Panel interno para un gimnasio pequeño: **un único usuario** (la dueña), soci
 ## Reglas que no se negocian
 
 - El historial nunca se destruye: archivar socios (no borrar), toda edición/regeneración de rutina crea una versión nueva (`UNIQUE(member_id, version)`), cada cuota guarda su `price_cents` histórico.
-- Arquitectura: `src/shared` = contratos Zod compartidos; `src/server/domain` = lógica pura (sin DB ni Express); `src/server/infra` = DB y PDF; `src/server/modules/<nombre>` = `routes → service → repository`.
+- Arquitectura: `src/shared` = contratos Zod compartidos; `src/server/domain` = lógica pura (sin DB ni Express); `src/server/infra` = DB y PDF; `src/server/modules/<nombre>` = `routes → controller → service → repository` (la ruta define wiring/middlewares; el controller maneja HTTP/req-res; el service aplica reglas; el repository habla con SQL).
 - Validá toda entrada con Zod y usá SQL parametrizado. Los datos de salud son sensibles: no los loguees ni los expongas en respuestas de auditoría.
 - No edites artefactos generados: `src/server/infra/db/migrations.generated.ts` (se regenera con `npm run migrations:generate`), `public/`, `dist/`, `data/gym.sqlite*`, `package-lock.json`.
 - No escribas secretos en el código ni los compartas. `.env`, `.env.local` y `.vercel/` están fuera de git; si necesitás revisar variables, leé solo las claves, nunca los valores. `.env.example` es la plantilla.

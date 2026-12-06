@@ -83,10 +83,16 @@ export function createApp() {
   if (clientDir) {
     app.use(express.static(clientDir, { index: false }));
     app.use((request, response, next) => {
-      if (request.method !== 'GET' || request.path.startsWith('/api')) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
         next();
         return;
       }
+      if (request.path.startsWith('/api')) {
+        next();
+        return;
+      }
+      // SPA fallback: cualquier ruta de UI devuelve index.html.
+      response.setHeader('Cache-Control', 'no-store');
       response.sendFile(join(clientDir, 'index.html'));
     });
   }

@@ -203,8 +203,8 @@ export function MembersPage() {
             />
           ) : (
             <>
-              <div className="hidden overflow-hidden rounded-xl border border-slate-200 md:block">
-                <table className="w-full text-left text-sm">
+              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 lg:block">
+                <table className="w-full min-w-[720px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Socio</th>
@@ -262,7 +262,7 @@ export function MembersPage() {
                 </table>
               </div>
 
-              <ul className="space-y-2 md:hidden">
+              <ul className="space-y-2 lg:hidden">
                 {members.map((member) => (
                   <li key={member.id}>
                     <Link

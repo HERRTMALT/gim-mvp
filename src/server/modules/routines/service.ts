@@ -94,6 +94,10 @@ export async function getRoutinePdfData(id: number) {
   return { routine, member };
 }
 
+export function listExerciseCatalog() {
+  return listExercises();
+}
+
 export function handleRoutineError(error: unknown): never {
   if (error instanceof RoutineSafetyError) {
     throw new AppError(422, 'ROUTINE_SAFETY', error.message);

@@ -85,7 +85,7 @@ function PlanCard({ plan }: { plan: Plan }) {
             hint="Se usa al registrar nuevas cuotas."
             error={!isValid && price.trim() !== '' ? 'Ingresá un precio válido' : undefined}
           >
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 id={`plan-price-${plan.id}`}
                 type="number"
@@ -95,7 +95,7 @@ function PlanCard({ plan }: { plan: Plan }) {
                 value={price}
                 onChange={(event) => setPrice(event.target.value)}
               />
-              <Button type="submit" disabled={!isDirty || mutation.isPending}>
+              <Button type="submit" disabled={!isDirty || mutation.isPending} className="sm:w-auto">
                 {mutation.isPending ? <Spinner /> : isDirty ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
                 Guardar
               </Button>

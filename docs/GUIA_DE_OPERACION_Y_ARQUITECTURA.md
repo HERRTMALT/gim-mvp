@@ -117,7 +117,7 @@ gimnasio-mvp/
 - **`src/shared`** evita que cliente y servidor tengan definiciones distintas de los mismos datos. Zod valida en el servidor y los tipos derivados se usan en React.
 - **`domain`** es lógica pura: `generateRoutine()` no toca la base ni Express. Por eso se puede testear con una semilla fija y sin levantar el servidor.
 - **`infra`** concentra las dependencias externas (base de datos y PDF). Si mañana se cambia SQLite por Postgres, el cambio queda acotado acá y en los repositorios.
-- **`modules/<nombre>`** sigue el patrón *routes → service → repository*: la ruta valida y responde, el service aplica reglas de negocio, el repository habla con SQL.
+- **`modules/<nombre>`** sigue el patrón *routes → controller → service → repository*: la ruta define el wiring (URL + middlewares), el controller valida HTTP/parsea req-res, el service aplica reglas de negocio y el repository habla con SQL.
 - **`src/vercel.ts`** existe porque en serverless no se llama a `app.listen()`: la plataforma invoca la app exportada.
 
 ---
@@ -133,7 +133,7 @@ flowchart TB
         MW["Helmet → JSON → pino-http"]
         OR["requireSameOrigin (CSRF)"]
         AU["requireAuth (cookie firmada)"]
-        RT["Routes / Services / Repositories"]
+        RT["Routes / Controllers / Services / Repositories"]
         DM["Dominio: motor de rutinas"]
         IF["Infra: libSQL + @react-pdf/renderer"]
     end
@@ -355,7 +355,7 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | `scrypt` (N=16384, r=8, p=1) | `auth/password.ts` | Guardar la contraseña como hash en vez de texto plano; el script `hash-password` genera el valor para `.env`. |
 | Huella de credencial | `credentialFingerprint()` | Cambiar contraseña o `SESSION_SECRET` cierra todas las sesiones sin necesidad de una tabla de revocación. |
 | Rate limit 20/15 min | `auth/routes.ts` | Dificulta fuerza bruta en `/login`. |
-| CSRF `requireSameOrigin` | `auth/middleware.ts` | Rechaza escrituras con `Sec-Fetch-Site: cross-site` u `Origin` fuera de `allowedOrigins`. Los GET/HEAD/OPTIONS pasan. |
+| CSRF `requireSameOrigin` | `auth/middleware.ts` | Rechaza escrituras cross-site y, para requests con `Origin`, exige que coincida con el origen permitido (`APP_URL`/localhost) o con el mismo host real de la request. Los GET/HEAD/OPTIONS pasan. |
 | `helmet` + CSP | `app.ts` | Cabeceras de seguridad: solo recursos `'self'`, sin `objectSrc`, sin `frameAncestors`, estilos inline permitidos (Tailwind/Vite). |
 | `trust proxy = 1` | `app.ts` | Express interpreta `X-Forwarded-For` correctamente detrás de Vercel/NGINX para el rate limit y cookies `secure`. |
 | Zod en todas las entradas | `shared/schemas.ts`, `shared/validation.ts` | Rechaza datos mal formados antes de tocar la base; `parseId()` evita IDs inválidos. |
@@ -439,7 +439,7 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `OWNER_PASSWORD` | Una de las dos | — | Contraseña en texto plano (cómoda en desarrollo). Si ambas existen, gana el hash. |
 | `NODE_ENV` | No | `development` | `development`, `test` o `production`. Define el default de `COOKIE_SECURE` y el formato de logs. |
 | `PORT` | No | `3000` | Puerto de Express (ignorado por Vercel). |
-| `APP_URL` | No | `http://localhost:5173` | Origen público permitido para CSRF. En Vercel/Docker conviene ajustarlo. Siempre se permiten también `http://localhost:3000`, `http://localhost:5173` y `http://127.0.0.1:5173`. |
+| `APP_URL` | No | `http://localhost:5173` | Origen público permitido para CSRF. En Vercel/Docker conviene ajustarlo. Siempre se permiten también `http://localhost:3000`, `http://localhost:5173` y `http://127.0.0.1:5173`; además se acepta el mismo origen real de la request para soportar acceso por otra URL/host válido. |
 | `DATABASE_PATH` | No | `./data/gym.sqlite` | Ruta de la base local; `:memory:` se usa en tests. |
 | `TURSO_DATABASE_URL` | En Vercel | — | URL `libsql://...`. Si existe, reemplaza a `DATABASE_PATH`. |
 | `TURSO_AUTH_TOKEN` | Si usa Turso | — | Token de la base remota; Zod exige que esté junto a la URL. |
@@ -714,8 +714,8 @@ Al cambiar la credencial se invalidan todas las sesiones abiertas.
 | `Configuración inválida (.env)` al arrancar | Falta `SESSION_SECRET`, tiene menos de 32 caracteres o falta alguna credencial | Completar `.env` con `openssl rand -hex 32` y `OWNER_PASSWORD`/`OWNER_PASSWORD_HASH`. |
 | `En Vercel el filesystem es efímero…` | Falta `TURSO_DATABASE_URL` | Configurar `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` en Vercel. |
 | Login correcto pero las API responden 401 | Cookie `Secure` sobre HTTP | `COOKIE_SECURE=false` en Docker local o en `npm start` sin HTTPS. |
-| Escrituras con 403 `CSRF` | `Origin` distinto de `APP_URL` o petición cross-site | Ajustar `APP_URL` al origen real del navegador. |
-| Pantalla en blanco o rutas `/socios/3` dan 404 al recargar | Falta fallback SPA | En local/NPM se sirve desde `express.static` + `index.html`; en Vercel revisar `rewrites` y que `public/**` esté incluido. |
+| Escrituras con 403 `CSRF` | `Origin` cross-site o no coincidente con el host/origen permitido | Ajustar `APP_URL` al origen público real; si accedés por otro host válido, el servidor ahora también acepta same-origin real. |
+| Pantalla en blanco o rutas `/socios/3` dan 404 al recargar | Falta fallback SPA o assets viejos desfasados | En local/NPM se sirve desde `express.static` + `index.html` (fallback SPA con `Cache-Control: no-store`); en Vercel revisar `rewrites` y que `public/**` esté incluido. Si queda en blanco por un error de render, la UI muestra un fallback con opción de recargar/volver al inicio. |
 | `no such table: members` | La base es nueva y no se aplicaron migraciones | `npm run db:migrate` (o `db:setup`) y reiniciar. |
 | `EADDRINUSE :3000` | Otro proceso ocupa el puerto | Cambiar `PORT` o matar el proceso según [sección 12](#12-cómo-detenerlo-en-cada-entorno). |
 | El PDF falla solo en Vercel | Faltan archivos en el bundle de la función | Verificar `includeFiles` en `vercel.json` y que `npm run build` haya terminado bien. |

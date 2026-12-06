@@ -35,8 +35,8 @@ function Brand({ gymName }: { gymName: string }) {
         <Dumbbell className="h-5 w-5" />
       </div>
       <div className="min-w-0">
-        <p className="truncate text-base font-bold leading-tight text-slate-900">{gymName}</p>
-        <p className="text-xs font-medium text-slate-500">Panel de gestión</p>
+        <p className="truncate text-lg font-bold leading-tight text-slate-900">{gymName}</p>
+        <p className="text-sm font-medium text-slate-500">Panel de gestión</p>
       </div>
     </Link>
   );
@@ -55,7 +55,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                'flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] font-medium transition',
                 isActive
                   ? 'bg-emerald-50 text-emerald-700'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
@@ -92,26 +92,26 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="p-5">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-slate-200 bg-white lg:flex xl:w-[19rem]">
+        <div className="px-6 py-6">
           <Brand gymName={gymName} />
         </div>
-        <div className="flex-1 overflow-y-auto px-3 pb-4">
+        <div className="flex-1 overflow-y-auto px-4 pb-4">
           <Navigation />
           <div className="mt-6 rounded-2xl bg-slate-50 p-4">
             <p className="text-sm font-semibold text-slate-800">¿Alta de un socio?</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 text-sm leading-relaxed text-slate-500">
               Registrá sus datos, su cuota y generá la rutina desde el mismo perfil.
             </p>
             <Link
               to="/socios/nuevo"
-              className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+              className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
             >
               <Plus className="h-4 w-4" /> Nuevo socio
             </Link>
           </div>
         </div>
-        <div className="border-t border-slate-200 p-3">
+        <div className="border-t border-slate-200 p-4">
           <button
             type="button"
             onClick={handleLogout}
@@ -124,7 +124,7 @@ export function AppLayout() {
         </div>
       </aside>
 
-      <div className="lg:pl-64">
+      <div className="lg:pl-72 xl:pl-[19rem]">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6 lg:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <Button
@@ -180,7 +180,7 @@ export function AppLayout() {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8 xl:max-w-[1560px] 2xl:max-w-[1760px] 2xl:px-10 2xl:py-10">
           <Outlet />
         </main>
       </div>
