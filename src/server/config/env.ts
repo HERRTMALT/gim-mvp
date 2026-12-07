@@ -14,8 +14,24 @@ const envSchema = z
     DATABASE_SSL: z.enum(['true', 'false']).optional(),
     COOKIE_SECURE: z.enum(['true', 'false']).optional(),
     SESSION_SECRET: z.string().min(32, 'SESSION_SECRET debe tener al menos 32 caracteres'),
+    OWNER_EMAIL: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('OWNER_EMAIL debe ser un email válido')
+      .default('admin@gimnasio.local'),
     OWNER_PASSWORD_HASH: z.string().optional(),
     OWNER_PASSWORD: z.string().optional(),
+    // Cuenta inicial de plataforma (admin-general). Opcional: si no se define,
+    // el super_admin se crea luego desde la base o con un script.
+    SUPER_ADMIN_EMAIL: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('SUPER_ADMIN_EMAIL debe ser un email válido')
+      .optional(),
+    SUPER_ADMIN_PASSWORD_HASH: z.string().optional(),
+    SUPER_ADMIN_PASSWORD: z.string().optional(),
     GYM_NAME: z.string().min(1).default('Gimnasio'),
     GYM_SLUG: z
       .string()
@@ -32,6 +48,11 @@ const envSchema = z
       .transform((value) => value.replace(/^:/, '').trim() || 'America/Argentina/Buenos_Aires'),
     APP_TZ: z.string().optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    // Brevo (API HTTP) para emails transaccionales. Sin ambas variables el
+    // envío se omite y solo se registra el evento, nunca el token.
+    BREVO_API_KEY: z.string().optional(),
+    EMAIL_FROM: z.string().trim().email('EMAIL_FROM debe ser un email válido').optional(),
+    EMAIL_FROM_NAME: z.string().trim().min(1).optional(),
   })
   .refine((value) => Boolean(value.OWNER_PASSWORD_HASH || value.OWNER_PASSWORD), {
     message: 'Configurá OWNER_PASSWORD_HASH o OWNER_PASSWORD',

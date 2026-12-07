@@ -2,15 +2,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
-import { AuthProvider, useAuth } from './lib/auth';
+import type { Role } from '../shared/types';
+import { AuthProvider, homePathForRole, useAuth } from './lib/auth';
 import { AppLayout } from './components/AppLayout';
+import { MemberLayout } from './components/MemberLayout';
 import { Alert, Button, Card, SplashScreen } from './components/ui';
+import { AccountsPage } from './pages/AccountsPage';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { GeneralPage } from './pages/GeneralPage';
 import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MemberFormPage } from './pages/MemberFormPage';
+import { MemberPortalPage } from './pages/MemberPortalPage';
+import { MemberRoutinePage } from './pages/MemberRoutinePage';
 import { MembersPage } from './pages/MembersPage';
 import { PlansPage } from './pages/PlansPage';
+import { PortalSettingsPage } from './pages/PortalSettingsPage';
+import { RegisterPage } from './pages/RegisterPage';
 import { RoutineEditorPage } from './pages/RoutineEditorPage';
 import { RoutineViewPage } from './pages/RoutineViewPage';
 import { RoutineWizardPage } from './pages/RoutineWizardPage';
@@ -53,6 +64,28 @@ function ProtectedRoutes() {
   return <Outlet />;
 }
 
+// Si el admin forzó un cambio de contraseña, no se puede usar el resto del panel.
+function PasswordChangeGate() {
+  const { user } = useAuth();
+  const location = useLocation();
+
+  if (user?.mustChangePassword && location.pathname !== '/cambiar-contrasena') {
+    return <Navigate to="/cambiar-contrasena" replace />;
+  }
+
+  return <Outlet />;
+}
+
+// Solo deja pasar a los roles indicados; si no, manda a su panel.
+function RoleRoute({ allow }: { allow: Role[] }) {
+  const { user } = useAuth();
+
+  if (!user) return <Navigate to="/login" replace />;
+  if (!allow.includes(user.role)) return <Navigate to={homePathForRole(user.role)} replace />;
+
+  return <Outlet />;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -60,17 +93,43 @@ export default function App() {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/recuperar-contrasena" element={<ForgotPasswordPage />} />
+            <Route path="/restablecer-contrasena" element={<ResetPasswordPage />} />
             <Route element={<ProtectedRoutes />}>
-              <Route element={<AppLayout />}>
-                <Route index element={<DashboardPage />} />
-                <Route path="socios" element={<MembersPage />} />
-                <Route path="socios/nuevo" element={<MemberFormPage />} />
-                <Route path="socios/:id" element={<MemberDetailPage />} />
-                <Route path="socios/:id/editar" element={<MemberFormPage />} />
-                <Route path="socios/:id/rutina/nueva" element={<RoutineWizardPage />} />
-                <Route path="rutinas/:id" element={<RoutineViewPage />} />
-                <Route path="rutinas/:id/editar" element={<RoutineEditorPage />} />
-                <Route path="planes" element={<PlansPage />} />
+              <Route path="cambiar-contrasena" element={<ChangePasswordPage />} />
+
+              <Route element={<PasswordChangeGate />}>
+                {/* Admin y dueño del gimnasio */}
+                <Route element={<RoleRoute allow={['admin']} />}>
+                  <Route element={<AppLayout />}>
+                    <Route index element={<DashboardPage />} />
+                    <Route path="socios" element={<MembersPage />} />
+                    <Route path="socios/nuevo" element={<MemberFormPage />} />
+                    <Route path="socios/:id" element={<MemberDetailPage />} />
+                    <Route path="socios/:id/editar" element={<MemberFormPage />} />
+                    <Route path="socios/:id/rutina/nueva" element={<RoutineWizardPage />} />
+                    <Route path="rutinas/:id" element={<RoutineViewPage />} />
+                    <Route path="rutinas/:id/editar" element={<RoutineEditorPage />} />
+                    <Route path="planes" element={<PlansPage />} />
+                    <Route path="cuentas" element={<AccountsPage />} />
+                    <Route path="portal-socios" element={<PortalSettingsPage />} />
+                  </Route>
+                </Route>
+
+                {/* Socio */}
+                <Route element={<RoleRoute allow={['member']} />}>
+                  <Route element={<MemberLayout />}>
+                    <Route path="portal" element={<MemberPortalPage />} />
+                    <Route path="portal/rutinas/:id" element={<MemberRoutinePage />} />
+                  </Route>
+                </Route>
+
+                {/* Admin general */}
+                <Route element={<RoleRoute allow={['super_admin']} />}>
+                  <Route path="general" element={<GeneralPage />} />
+                </Route>
+
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

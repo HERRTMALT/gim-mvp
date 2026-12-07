@@ -1,0 +1,280 @@
+import type { RegisterInput } from '../../../shared/schemas';
+import type { Role } from '../../../shared/types';
+import { execute, queryAll, queryOne, transaction } from '../../infra/db';
+import { getDefaultGymId } from '../../infra/db/tenant';
+
+export type UserRow = {
+  id: number;
+  gym_id: number | null;
+  email: string;
+  password_hash: string;
+  role: Role;
+  member_id: number | null;
+  status: 'active' | 'disabled';
+  must_change_password: boolean;
+  failed_attempts: number;
+  locked_until: string | Date | null;
+  last_login_at: string | Date | null;
+  gym_name: string | null;
+  gym_phone: string | null;
+  gym_status: string | null;
+  member_portal_enabled: boolean | null;
+};
+
+export type GymPortalRow = {
+  id: number;
+  status: string;
+  member_portal_enabled: boolean;
+  member_portal_password_hash: string;
+};
+
+export function findUserByEmail(email: string): Promise<UserRow | undefined> {
+  return queryOne<UserRow>(
+    `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+            g.status AS gym_status, g.member_portal_enabled
+     FROM users u
+     LEFT JOIN gyms g ON g.id = u.gym_id
+     WHERE lower(u.email) = lower($1)`,
+    [email],
+  );
+}
+
+export function findSessionUser(tokenHash: string): Promise<UserRow | undefined> {
+  return queryOne<UserRow>(
+    `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+            g.status AS gym_status, g.member_portal_enabled
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     LEFT JOIN gyms g ON g.id = u.gym_id
+     WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`,
+    [tokenHash],
+  );
+}
+
+export async function createSession(
+  userId: number,
+  tokenHash: string,
+  expiresAt: Date,
+): Promise<void> {
+  await execute('INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)', [
+    userId,
+    tokenHash,
+    expiresAt,
+  ]);
+}
+
+export async function revokeSession(tokenHash: string): Promise<void> {
+  await execute('UPDATE sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [
+    tokenHash,
+  ]);
+}
+
+export async function registerSuccessfulLogin(userId: number): Promise<void> {
+  await execute(
+    'UPDATE users SET failed_attempts = 0, locked_until = null, last_login_at = now() WHERE id = $1',
+    [userId],
+  );
+}
+
+export function registerFailedAttempt(
+  userId: number,
+  maxAttempts: number,
+  lockMinutes: number,
+): Promise<{ failed_attempts: number; locked_until: string | Date | null } | undefined> {
+  return queryOne(
+    `UPDATE users
+     SET failed_attempts = failed_attempts + 1,
+         locked_until = CASE
+           WHEN failed_attempts + 1 >= $2 THEN now() + ($3 * interval '1 minute')
+           ELSE locked_until
+         END
+     WHERE id = $1
+     RETURNING failed_attempts, locked_until`,
+    [userId, maxAttempts, lockMinutes],
+  );
+}
+
+export function getDefaultGymPortal(): Promise<GymPortalRow | undefined> {
+  return getDefaultGymId().then((gymId) =>
+    queryOne<GymPortalRow>(
+      `SELECT id, status, member_portal_enabled, member_portal_password_hash
+       FROM gyms WHERE id = $1`,
+      [gymId],
+    ),
+  );
+}
+
+export async function createMemberAccount(
+  gymId: number,
+  input: RegisterInput,
+  passwordHash: string,
+): Promise<number> {
+  return transaction(async () => {
+    const member = await queryOne<{ id: number }>(
+      `INSERT INTO members (gym_id, first_name, last_name, email, dni, phone)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id`,
+      [gymId, input.firstName, input.lastName, input.email, input.dni, input.phone],
+    );
+
+    await queryOne(
+      `INSERT INTO users (gym_id, email, password_hash, role, member_id, status, must_change_password)
+       VALUES ($1, $2, $3, 'member', $4, 'active', false)
+       RETURNING id`,
+      [gymId, input.email, passwordHash, member!.id],
+    );
+
+    return member!.id;
+  });
+}
+
+/**
+ * Socios del gimnasio que coinciden por email o DNI, con o sin cuenta.
+ * Se limita a 2 filas: alcanza para detectar datos ambiguos sin traer de más.
+ */
+export function findMemberAccountCandidates(
+  gymId: number,
+  email: string,
+  dni: string,
+): Promise<Array<{ id: number; has_account: boolean }>> {
+  return queryAll<{ id: number; has_account: boolean }>(
+    `SELECT m.id,
+            EXISTS (
+              SELECT 1 FROM users u WHERE u.gym_id = m.gym_id AND u.member_id = m.id
+            ) AS has_account
+     FROM members m
+     WHERE m.gym_id = $1
+       AND (
+         (m.email <> '' AND lower(m.email) = lower($2))
+         OR ($3 <> '' AND m.dni = $3)
+       )
+     LIMIT 2`,
+    [gymId, email, dni],
+  );
+}
+
+export async function createAccountForMember(
+  gymId: number,
+  memberId: number,
+  email: string,
+  passwordHash: string,
+): Promise<void> {
+  await execute(
+    `INSERT INTO users (gym_id, email, password_hash, role, member_id, status, must_change_password)
+     VALUES ($1, $2, $3, 'member', $4, 'active', false)`,
+    [gymId, email, passwordHash, memberId],
+  );
+}
+
+export function findUserById(id: number): Promise<UserRow | undefined> {
+  return queryOne<UserRow>(
+    `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+            g.status AS gym_status, g.member_portal_enabled
+     FROM users u
+     LEFT JOIN gyms g ON g.id = u.gym_id
+     WHERE u.id = $1`,
+    [id],
+  );
+}
+
+export async function createPasswordResetToken(
+  userId: number,
+  tokenHash: string,
+  expiresAt: Date,
+): Promise<void> {
+  await transaction(async () => {
+    // Un token nuevo invalida los anteriores sin usar.
+    await execute(
+      'UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL',
+      [userId],
+    );
+    await execute(
+      'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)',
+      [userId, tokenHash, expiresAt],
+    );
+  });
+}
+
+/** Marca el token como usado de forma atómica y devuelve el usuario. */
+export async function consumePasswordResetToken(tokenHash: string): Promise<number | undefined> {
+  const row = await queryOne<{ user_id: number }>(
+    `UPDATE password_reset_tokens
+     SET used_at = now()
+     WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+     RETURNING user_id`,
+    [tokenHash],
+  );
+  return row?.user_id;
+}
+
+export async function updateUserPassword(userId: number, passwordHash: string): Promise<void> {
+  await execute(
+    `UPDATE users
+     SET password_hash = $2, must_change_password = false,
+         failed_attempts = 0, locked_until = null
+     WHERE id = $1`,
+    [userId, passwordHash],
+  );
+}
+
+export async function revokeUserSessions(userId: number): Promise<void> {
+  await execute(
+    'UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+    [userId],
+  );
+}
+
+export async function completePasswordReset(
+  userId: number,
+  passwordHash: string,
+): Promise<void> {
+  await transaction(async () => {
+    await updateUserPassword(userId, passwordHash);
+    await revokeUserSessions(userId);
+  });
+}
+
+export type GymUserRow = {
+  id: number;
+  member_id: number;
+  email: string;
+  status: 'active' | 'disabled';
+  must_change_password: boolean;
+  last_login_at: string | Date | null;
+  created_at: string | Date;
+  first_name: string;
+  last_name: string;
+};
+
+export async function listGymMemberUsers(): Promise<GymUserRow[]> {
+  const gymId = await getDefaultGymId();
+  return queryAll<GymUserRow>(
+    `SELECT u.id, u.member_id, u.email, u.status, u.must_change_password,
+            u.last_login_at, u.created_at, m.first_name, m.last_name
+     FROM users u
+     JOIN members m ON m.id = u.member_id AND m.gym_id = u.gym_id
+     WHERE u.gym_id = $1 AND u.role = 'member'
+     ORDER BY lower(m.last_name), lower(m.first_name)`,
+    [gymId],
+  );
+}
+
+export async function findGymMemberUser(id: number): Promise<GymUserRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<GymUserRow>(
+    `SELECT u.id, u.member_id, u.email, u.status, u.must_change_password,
+            u.last_login_at, u.created_at, m.first_name, m.last_name
+     FROM users u
+     JOIN members m ON m.id = u.member_id AND m.gym_id = u.gym_id
+     WHERE u.id = $1 AND u.gym_id = $2 AND u.role = 'member'`,
+    [id, gymId],
+  );
+}
+
+export async function setUserStatus(id: number, status: 'active' | 'disabled'): Promise<void> {
+  await execute('UPDATE users SET status = $2 WHERE id = $1', [id, status]);
+}
+
+export async function setMustChangePassword(id: number, value: boolean): Promise<void> {
+  await execute('UPDATE users SET must_change_password = $2 WHERE id = $1', [id, value]);
+}

@@ -1,61 +1,80 @@
 import type { Request, Response } from 'express';
-import { env } from '../../config/env';
-import { RateLimitedError, UnauthorizedError } from '../../shared/errors';
-import { parseBody } from '../../shared/validation';
-import { loginSchema } from '../../../shared/schemas';
 import {
+  changePasswordSchema,
+  passwordResetConfirmSchema,
+  passwordResetRequestSchema,
+  registerSchema,
+  loginSchema,
+} from '../../../shared/schemas';
+import { env } from '../../config/env';
+import { parseBody } from '../../shared/validation';
+import {
+  changePassword,
+  confirmPasswordReset,
+  login as loginUser,
+  logout as logoutUser,
+  readSessionCookie,
+  requestPasswordReset,
   SESSION_COOKIE,
-  createSessionValue,
-  loginThrottle,
   sessionCookieOptions,
-  verifyOwnerPassword,
+  registerMember,
 } from './service';
 
-function clientKey(request: Request): string {
-  return request.ip ?? 'desconocido';
-}
-
-function failWithWait(response: Response, waitMs: number): never {
-  const retryAfterSeconds = Math.max(1, Math.ceil(waitMs / 1000));
-  response.setHeader('Retry-After', String(retryAfterSeconds));
-  throw new RateLimitedError(
-    `Demasiados intentos fallidos. Esperá ${retryAfterSeconds} segundos antes de volver a intentar.`,
-    retryAfterSeconds,
-  );
-}
-
-export function login(request: Request, response: Response): void {
-  const key = clientKey(request);
-  const pendingWaitMs = loginThrottle.waitMs(key);
-  if (pendingWaitMs > 0) failWithWait(response, pendingWaitMs);
-
-  const { password } = parseBody(loginSchema, request.body);
-
-  if (!verifyOwnerPassword(password)) {
-    const waitMs = loginThrottle.registerFailure(key);
-    if (waitMs > 0) failWithWait(response, waitMs);
-    const remaining = loginThrottle.attemptsRemaining(key);
-    throw new UnauthorizedError(
-      remaining > 0
-        ? `Contraseña incorrecta. Te quedan ${remaining} ${remaining === 1 ? 'intento' : 'intentos'}.`
-        : 'Contraseña incorrecta',
-    );
-  }
-
-  loginThrottle.clear(key);
-  response.cookie(SESSION_COOKIE, createSessionValue(), sessionCookieOptions());
+export async function login(request: Request, response: Response): Promise<void> {
+  const { email, password } = parseBody(loginSchema, request.body);
+  const { token } = await loginUser(email, password);
+  response.cookie(SESSION_COOKIE, token, sessionCookieOptions());
   response.json({ ok: true });
 }
 
-export function logout(_request: Request, response: Response): void {
+export async function register(request: Request, response: Response): Promise<void> {
+  const input = parseBody(registerSchema, request.body);
+  await registerMember(input);
+  response.status(201).json({ ok: true });
+}
+
+export async function logout(request: Request, response: Response): Promise<void> {
+  const token = readSessionCookie(request.headers.cookie);
+  if (token) await logoutUser(token);
   response.clearCookie(SESSION_COOKIE, { path: '/' });
   response.json({ ok: true });
 }
 
-export function me(_request: Request, response: Response): void {
+export function me(request: Request, response: Response): void {
+  const actor = request.actor!;
   response.json({
     authenticated: true,
-    gymName: env.GYM_NAME,
-    gymPhone: env.GYM_PHONE,
+    user: actor,
+    gymName: actor.gymName ?? env.GYM_NAME,
+    gymPhone: actor.gymPhone ?? env.GYM_PHONE,
   });
+}
+
+export async function requestPasswordResetHandler(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const input = parseBody(passwordResetRequestSchema, request.body);
+  await requestPasswordReset(input.email);
+  response.json({ ok: true });
+}
+
+export async function confirmPasswordResetHandler(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const input = parseBody(passwordResetConfirmSchema, request.body);
+  await confirmPasswordReset(input.token, input.password);
+  response.json({ ok: true });
+}
+
+export async function changePasswordHandler(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const input = parseBody(changePasswordSchema, request.body);
+  await changePassword(request.actor!.id, input.currentPassword, input.newPassword);
+  // El cambio revoca todas las sesiones, incluida la actual.
+  response.clearCookie(SESSION_COOKIE, { path: '/' });
+  response.json({ ok: true });
 }

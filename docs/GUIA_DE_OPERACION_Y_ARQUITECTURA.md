@@ -6,6 +6,7 @@ Documentación de referencia para entender **qué hace cada parte del proyecto, 
 - **Código fuente:** `/home/herrtmalt/gimnasio-mvp`.
 - **Documentos relacionados:**
   - `README.md`: resumen rápido, instalación y despliegue.
+  - `docs/MIGRACION_FASES.md`: estado real de la migración multi-usuario y fases pendientes (empezar por acá).
   - `docs/DOCUMENTACION_TECNICA.md`: diagnóstico y plan de migración a un producto con cuentas de socio, eventos, PostgreSQL y VPS (escenario *futuro*, no lo que hoy corre).
 - **Convención:** las rutas de archivo se indican relativas a la raíz del repositorio. Los comandos se ejecutan desde esa raíz.
 

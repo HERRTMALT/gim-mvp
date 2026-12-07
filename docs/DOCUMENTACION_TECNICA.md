@@ -3,6 +3,7 @@
 **Proyecto:** Sistema de gestión para gimnasio + sisrema de usuarios + inscripción a eventos
 **Fecha:** 20 de noviembre de 2026
 **Estado:** Documentación de arquitectura actual y diseño de la migración al producto final
+**Avance real:** ver `docs/MIGRACION_FASES.md`. La Fase 1 (auth multi-usuario y portal del socio) ya está implementada; las secciones sobre SQLite/Turso/Drizzle y gimnasio único quedaron desactualizadas frente al código actual (PostgreSQL con SQL crudo y multi-gimnasio).
 
 ---
 

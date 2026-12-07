@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation } from '@tanstack/react-query';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Dumbbell, Eye, EyeOff, LockKeyhole, ShieldCheck, Timer } from 'lucide-react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Dumbbell, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Timer } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '../lib/auth';
+import { homePathForRole, useAuth } from '../lib/auth';
 import { ApiError, getErrorMessage } from '../lib/api';
 import { Alert, Button, Field, Input, Spinner } from '../components/ui';
 
-type LoginValues = { password: string };
+type LoginValues = { email: string; password: string };
 
 export function LoginPage() {
-  const { status, login, gymName, authError, retryAuth } = useAuth();
+  const { status, user, login, gymName, authError, retryAuth } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [cooldownEndsAt, setCooldownEndsAt] = useState<number | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
@@ -30,22 +29,19 @@ export function LoginPage() {
     return () => window.clearInterval(timer);
   }, [cooldownEndsAt]);
 
-  const from = (location.state as { from?: { pathname: string; search?: string } } | null)?.from;
-  const target = from ? `${from.pathname}${from.search ?? ''}` : '/';
-
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<LoginValues>({ defaultValues: { password: '' } });
+  } = useForm<LoginValues>({ defaultValues: { email: '', password: '' } });
 
   const mutation = useMutation({
     mutationFn: async (values: LoginValues) => {
-      await login(values.password);
+      return login(values.email, values.password);
     },
-    onSuccess: () => {
-      toast.success('Bienvenido al panel');
-      navigate(target, { replace: true });
+    onSuccess: (authenticatedUser) => {
+      toast.success('Bienvenido');
+      navigate(homePathForRole(authenticatedUser.role), { replace: true });
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 429) {
@@ -62,7 +58,9 @@ export function LoginPage() {
     },
   });
 
-  if (status === 'authenticated') return <Navigate to={target} replace />;
+  if (status === 'authenticated' && user) {
+    return <Navigate to={homePathForRole(user.role)} replace />;
+  }
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-10">
@@ -84,7 +82,7 @@ export function LoginPage() {
           <div className="mb-6 space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ingresá al panel</h1>
             <p className="text-sm text-slate-500">
-              Acceso exclusivo del dueño del gimnasio. Ingresá tu contraseña para continuar.
+              Entrá con tu email y contraseña. Si sos socio y todavía no tenés cuenta, podés crearla.
             </p>
           </div>
 
@@ -111,6 +109,21 @@ export function LoginPage() {
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
             noValidate
           >
+            <Field label="Email" htmlFor="email" error={errors.email?.message} required>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  autoFocus
+                  className="pl-9"
+                  placeholder="tu@email.com"
+                  {...register('email', { required: 'Ingresá tu email' })}
+                />
+              </div>
+            </Field>
+
             <Field label="Contraseña" htmlFor="password" error={errors.password?.message} required>
               <div className="relative">
                 <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -154,6 +167,22 @@ export function LoginPage() {
                   : 'Ingresar'}
             </Button>
           </form>
+
+          <p className="mt-4 text-center text-sm text-slate-500">
+            <Link
+              to="/recuperar-contrasena"
+              className="font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </p>
+
+          <p className="mt-2 text-center text-sm text-slate-500">
+            ¿Todavía no tenés cuenta?{' '}
+            <Link to="/register" className="font-semibold text-emerald-700 hover:text-emerald-800">
+              Crear cuenta de socio
+            </Link>
+          </p>
 
           <div className="mt-6 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />

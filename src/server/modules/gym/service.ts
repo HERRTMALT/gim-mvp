@@ -1,0 +1,94 @@
+import type { PortalSettingsInput, GymUserUpdateInput } from '../../../shared/schemas';
+import type { GymUserAccount } from '../../../shared/types';
+import { NotFoundError, ValidationError } from '../../shared/errors';
+import { recordAudit } from '../audit/repository';
+import {
+  findGymMemberUser,
+  listGymMemberUsers,
+  revokeUserSessions,
+  setMustChangePassword,
+  setUserStatus,
+  type GymUserRow,
+} from '../auth/repository';
+import { hashPassword } from '../auth/password';
+import { getPortalSettings, updatePortalSettings } from './repository';
+
+function mapAccount(row: GymUserRow): GymUserAccount {
+  return {
+    id: row.id,
+    memberId: row.member_id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    email: row.email,
+    status: row.status,
+    mustChangePassword: Boolean(row.must_change_password),
+    lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+export async function getPortal() {
+  const settings = await getPortalSettings();
+  return {
+    enabled: Boolean(settings?.member_portal_enabled),
+    hasPassword: Boolean(settings?.member_portal_password_hash),
+  };
+}
+
+export async function setPortal(input: PortalSettingsInput, actorId: number, gymId: number | null) {
+  const current = await getPortalSettings();
+  if (input.enabled && !input.password && !current?.member_portal_password_hash) {
+    throw new ValidationError('Definí una contraseña para habilitar el portal');
+  }
+
+  await updatePortalSettings(input.enabled, input.password ? hashPassword(input.password) : null);
+  await recordAudit({
+    actorId,
+    gymId,
+    action: 'portal.updated',
+    entityType: 'gym',
+    metadata: { enabled: input.enabled },
+  });
+  return getPortal();
+}
+
+export async function listAccounts() {
+  const rows = await listGymMemberUsers();
+  return rows.map(mapAccount);
+}
+
+export async function updateAccount(
+  id: number,
+  input: GymUserUpdateInput,
+  actor: { id: number; gymId: number | null },
+): Promise<void> {
+  const row = await findGymMemberUser(id);
+  if (!row) throw new NotFoundError('Cuenta no encontrada');
+
+  if (input.status !== undefined) {
+    await setUserStatus(id, input.status);
+    if (input.status === 'disabled') await revokeUserSessions(id);
+    await recordAudit({
+      actorId: actor.id,
+      gymId: actor.gymId,
+      action: input.status === 'disabled' ? 'user.disabled' : 'user.reactivated',
+      entityType: 'user',
+      entityId: id,
+    });
+  }
+
+  if (input.mustChangePassword !== undefined) {
+    await setMustChangePassword(id, input.mustChangePassword);
+    // Al forzar el cambio se cortan las sesiones abiertas.
+    if (input.mustChangePassword) await revokeUserSessions(id);
+    await recordAudit({
+      actorId: actor.id,
+      gymId: actor.gymId,
+      action: input.mustChangePassword
+        ? 'user.force_password_change'
+        : 'user.force_password_change_cleared',
+      entityType: 'user',
+      entityId: id,
+    });
+  }
+}

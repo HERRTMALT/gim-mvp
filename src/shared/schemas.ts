@@ -15,9 +15,64 @@ const dateString = z
 
 const optionalText = z.string().trim().max(2000).optional().default('');
 
+const emailInput = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Ingresá un email válido')
+  .max(200);
+
+const passwordInput = z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(200);
+
 export const loginSchema = z.object({
+  email: emailInput,
   password: z.string().min(1, 'Ingresá la contraseña').max(200),
 });
+
+export const registerSchema = z.object({
+  firstName: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
+  lastName: z.string().trim().min(1, 'El apellido es obligatorio').max(80),
+  email: emailInput,
+  password: passwordInput,
+  // Contraseña única que el gimnasio entrega a sus socios para validar el alta.
+  portalPassword: z.string().min(1, 'Ingresá la contraseña del gimnasio').max(200),
+  dni: z.string().trim().max(30).optional().default(''),
+  phone: z.string().trim().max(40).optional().default(''),
+});
+
+export const adminCreateSchema = z.object({
+  email: emailInput,
+  password: passwordInput,
+  gymId: z.number().int().positive(),
+});
+
+export const portalSettingsSchema = z.object({
+  enabled: z.boolean(),
+  password: passwordInput.optional(),
+});
+
+export const passwordResetRequestSchema = z.object({
+  email: emailInput,
+});
+
+export const passwordResetConfirmSchema = z.object({
+  token: z.string().trim().min(20, 'El enlace no es válido').max(300),
+  password: passwordInput,
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Ingresá tu contraseña actual').max(200),
+  newPassword: passwordInput,
+});
+
+export const gymUserUpdateSchema = z
+  .object({
+    status: z.enum(['active', 'disabled']).optional(),
+    mustChangePassword: z.boolean().optional(),
+  })
+  .refine((value) => value.status !== undefined || value.mustChangePassword !== undefined, {
+    message: 'Indicá qué querés cambiar de la cuenta',
+  });
 
 export const healthInputSchema = z.object({
   conditions: z.array(z.enum(CONDITIONS)).default([]),
@@ -141,6 +196,13 @@ export const routineUpdateSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type AdminCreateInput = z.infer<typeof adminCreateSchema>;
+export type PortalSettingsInput = z.infer<typeof portalSettingsSchema>;
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
+export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type GymUserUpdateInput = z.infer<typeof gymUserUpdateSchema>;
 export type MemberInput = z.infer<typeof memberInputSchema>;
 export type MemberUpdateInput = z.infer<typeof memberUpdateSchema>;
 export type HealthInput = z.infer<typeof healthInputSchema>;

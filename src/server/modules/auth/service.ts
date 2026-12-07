@@ -1,68 +1,220 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { parseCookie } from 'cookie';
-import { cookieSecure, env, ownerPassword, ownerPasswordHash } from '../../config/env';
-import { safeCompare, verifyPassword } from './password';
-import { LoginThrottle } from './throttle';
+import type { RegisterInput } from '../../../shared/schemas';
+import type { AuthUser } from '../../../shared/types';
+import { cookieSecure, env } from '../../config/env';
+import { sendPasswordResetEmail } from '../../infra/email';
+import { ConflictError, RateLimitedError, UnauthorizedError, ValidationError } from '../../shared/errors';
+import { recordAudit } from '../audit/repository';
+import { hashPassword, verifyPassword } from './password';
+import {
+  completePasswordReset,
+  consumePasswordResetToken,
+  createAccountForMember,
+  createMemberAccount,
+  createPasswordResetToken,
+  createSession,
+  findMemberAccountCandidates,
+  findSessionUser,
+  findUserByEmail,
+  findUserById,
+  getDefaultGymPortal,
+  registerFailedAttempt,
+  registerSuccessfulLogin,
+  revokeSession,
+  type UserRow,
+} from './repository';
 
 export const SESSION_COOKIE = 'gym_session';
 const SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
+const RESET_TOKEN_DURATION_MS = 60 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
 
-export const loginThrottle = new LoginThrottle();
-
-function credentialFingerprint(): string {
-  const credential = ownerPasswordHash || ownerPassword;
-  return createHash('sha256')
-    .update(`${credential}:${env.SESSION_SECRET}`)
-    .digest('hex')
-    .slice(0, 24);
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
-function sign(payload: string): string {
-  return createHmac('sha256', env.SESSION_SECRET).update(payload).digest('base64url');
+function toAuthUser(row: UserRow): AuthUser {
+  return {
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    gymId: row.gym_id,
+    memberId: row.member_id,
+    mustChangePassword: Boolean(row.must_change_password),
+    gymName: row.gym_name,
+    gymPhone: row.gym_phone,
+  };
 }
 
-export function verifyOwnerPassword(password: string): boolean {
-  if (ownerPasswordHash) return verifyPassword(password, ownerPasswordHash);
-  return safeCompare(password, ownerPassword);
+function waitSeconds(until: string | Date | null): number {
+  if (!until) return 0;
+  return Math.max(0, Math.ceil((new Date(until).getTime() - Date.now()) / 1000));
 }
 
-export function createSessionValue(): string {
-  const payload = Buffer.from(
-    JSON.stringify({
-      exp: Date.now() + SESSION_DURATION_MS,
-      v: credentialFingerprint(),
-    }),
-  ).toString('base64url');
-  return `${payload}.${sign(payload)}`;
-}
-
-export function verifySessionValue(value: string): boolean {
-  const [payload, signature] = value.split('.');
-  if (!payload || !signature) return false;
-
-  const expected = sign(payload);
-  const actualBuffer = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-  if (actualBuffer.length !== expectedBuffer.length) return false;
-  if (!timingSafeEqual(actualBuffer, expectedBuffer)) return false;
-
-  try {
-    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
-      exp?: number;
-      v?: string;
-    };
-    if (!data.exp || data.exp < Date.now()) return false;
-    return data.v === credentialFingerprint();
-  } catch {
-    return false;
+function assertGymAccess(row: UserRow): void {
+  if (row.role === 'super_admin') return;
+  if (!row.gym_id) throw new UnauthorizedError('La cuenta no tiene gimnasio asignado');
+  if (row.gym_status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+  if (row.role === 'member' && !row.member_portal_enabled) {
+    throw new UnauthorizedError('El portal de socios no está habilitado');
   }
 }
 
-export function readSessionFromCookie(header: string | undefined): boolean {
-  if (!header) return false;
-  const cookies = parseCookie(header);
-  const value = cookies[SESSION_COOKIE];
-  return value ? verifySessionValue(value) : false;
+export async function login(
+  email: string,
+  password: string,
+): Promise<{ token: string; user: AuthUser }> {
+  const row = await findUserByEmail(email);
+  if (!row) throw new UnauthorizedError('Email o contraseña incorrectos');
+
+  const lockedFor = waitSeconds(row.locked_until);
+  if (lockedFor > 0) {
+    throw new RateLimitedError(`Cuenta bloqueada. Esperá ${lockedFor} segundos.`, lockedFor);
+  }
+
+  if (row.status !== 'active') throw new UnauthorizedError('La cuenta está deshabilitada');
+
+  if (!verifyPassword(password, row.password_hash)) {
+    const failed = await registerFailedAttempt(row.id, MAX_ATTEMPTS, LOCK_MINUTES);
+    const lockSeconds = waitSeconds(failed?.locked_until ?? null);
+    if (lockSeconds > 0) {
+      throw new RateLimitedError(
+        `Demasiados intentos. Esperá ${lockSeconds} segundos antes de volver a intentar.`,
+        lockSeconds,
+      );
+    }
+    const remaining = Math.max(0, MAX_ATTEMPTS - (failed?.failed_attempts ?? 0));
+    throw new UnauthorizedError(
+      remaining > 0
+        ? `Email o contraseña incorrectos. Te quedan ${remaining} ${remaining === 1 ? 'intento' : 'intentos'}.`
+        : 'Email o contraseña incorrectos',
+    );
+  }
+
+  assertGymAccess(row);
+  await registerSuccessfulLogin(row.id);
+
+  const token = randomBytes(32).toString('base64url');
+  await createSession(row.id, hashToken(token), new Date(Date.now() + SESSION_DURATION_MS));
+
+  return { token, user: toAuthUser(row) };
+}
+
+export async function authenticate(token: string): Promise<AuthUser | null> {
+  const row = await findSessionUser(hashToken(token));
+  if (!row || row.status !== 'active') return null;
+  if (row.role === 'super_admin') return toAuthUser(row);
+  if (!row.gym_id || row.gym_status === 'suspended') return null;
+  if (row.role === 'member' && !row.member_portal_enabled) return null;
+  return toAuthUser(row);
+}
+
+export async function logout(token: string): Promise<void> {
+  await revokeSession(hashToken(token));
+}
+
+export async function registerMember(input: RegisterInput): Promise<void> {
+  const gym = await getDefaultGymPortal();
+  if (!gym || !gym.member_portal_enabled || !gym.member_portal_password_hash) {
+    throw new ConflictError('El alta de socios no está habilitada');
+  }
+  if (gym.status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+  if (!verifyPassword(input.portalPassword, gym.member_portal_password_hash)) {
+    throw new UnauthorizedError('La contraseña del gimnasio es incorrecta');
+  }
+  if (await findUserByEmail(input.email)) {
+    throw new ConflictError('Ese email ya está registrado');
+  }
+
+  const candidates = await findMemberAccountCandidates(gym.id, input.email, input.dni);
+  if (candidates.length > 1) {
+    throw new ConflictError(
+      'Hay más de un socio con esos datos. Pedile al gimnasio que revise tu ficha.',
+    );
+  }
+  if (candidates[0]?.has_account) {
+    throw new ConflictError(
+      'Ese socio ya tiene una cuenta. Ingresá con tu contraseña o recuperala.',
+    );
+  }
+
+  try {
+    if (candidates.length === 1) {
+      // El gimnasio ya cargó al socio: se vincula la cuenta sin duplicarlo.
+      await createAccountForMember(gym.id, candidates[0].id, input.email, hashPassword(input.password));
+    } else {
+      await createMemberAccount(gym.id, input, hashPassword(input.password));
+    }
+  } catch (error) {
+    // Violación de un índice único (email o vínculo simultáneo).
+    if ((error as { code?: string }).code === '23505') {
+      throw new ConflictError('Ese email ya está registrado');
+    }
+    throw error;
+  }
+}
+
+/** Responde siempre igual para no revelar si el email existe. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const row = await findUserByEmail(email);
+  if (!row || row.status !== 'active') return;
+
+  const token = randomBytes(32).toString('base64url');
+  await createPasswordResetToken(
+    row.id,
+    hashToken(token),
+    new Date(Date.now() + RESET_TOKEN_DURATION_MS),
+  );
+
+  const resetUrl = `${env.APP_URL.replace(/\/$/, '')}/restablecer-contrasena?token=${encodeURIComponent(token)}`;
+  await sendPasswordResetEmail(row.email, resetUrl, row.gym_name ?? env.GYM_NAME);
+
+  await recordAudit({
+    actorId: null,
+    gymId: row.gym_id,
+    action: 'password.reset_requested',
+    entityType: 'user',
+    entityId: row.id,
+  });
+}
+
+export async function confirmPasswordReset(token: string, password: string): Promise<void> {
+  const userId = await consumePasswordResetToken(hashToken(token));
+  if (!userId) throw new ValidationError('El enlace no es válido o venció. Pedí uno nuevo.');
+
+  const user = await findUserById(userId);
+  if (!user || user.status !== 'active') {
+    throw new ValidationError('La cuenta está deshabilitada. Contactá al gimnasio.');
+  }
+
+  await completePasswordReset(userId, hashPassword(password));
+  await recordAudit({
+    actorId: userId,
+    gymId: user.gym_id,
+    action: 'password.reset_completed',
+    entityType: 'user',
+    entityId: userId,
+  });
+}
+
+export async function changePassword(
+  actorId: number,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await findUserById(actorId);
+  if (!user || !verifyPassword(currentPassword, user.password_hash)) {
+    throw new UnauthorizedError('La contraseña actual es incorrecta');
+  }
+
+  await completePasswordReset(actorId, hashPassword(newPassword));
+}
+
+export function readSessionCookie(header: string | undefined): string | undefined {
+  if (!header) return undefined;
+  return parseCookie(header)[SESSION_COOKIE];
 }
 
 export function sessionCookieOptions() {

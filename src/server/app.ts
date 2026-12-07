@@ -6,9 +6,17 @@ import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { env, isProduction } from './config/env';
 import { AppError } from './shared/errors';
-import { requireAuth, requireSameOrigin } from './modules/auth/middleware';
+import {
+  requireAuth,
+  requirePasswordChanged,
+  requireRole,
+  requireSameOrigin,
+} from './modules/auth/middleware';
 import { authRouter } from './modules/auth/routes';
 import { dashboardRouter } from './modules/dashboard/routes';
+import { generalRouter } from './modules/general/routes';
+import { gymRouter } from './modules/gym/routes';
+import { meRouter } from './modules/me/routes';
 import { membersRouter } from './modules/members/routes';
 import { plansRouter } from './modules/plans/routes';
 import {
@@ -59,6 +67,13 @@ export function createApp() {
   app.use('/api/auth', authRouter);
 
   app.use('/api', requireAuth);
+  app.use('/api', requirePasswordChanged);
+  app.use('/api/me', requireRole('member'), meRouter);
+  app.use('/api/general', requireRole('super_admin'), generalRouter);
+  app.use('/api/gym', requireRole('admin'), gymRouter);
+
+  // Desde acá solo el admin del gimnasio; el super_admin no ve datos de socios.
+  app.use('/api', requireRole('admin'));
   app.use('/api/members/:memberId/routines', memberRoutinesRouter);
   app.use('/api/members', membersRouter);
   app.use('/api/plans', plansRouter);

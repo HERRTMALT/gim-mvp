@@ -8,49 +8,66 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AuthMe } from '../../shared/types';
+import type { AuthMe, AuthUser, Role } from '../../shared/types';
 import { ApiError, api, getErrorMessage } from './api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 
 type AuthContextValue = {
   status: AuthStatus;
+  user: AuthUser | null;
   gymName: string;
   gymPhone: string;
   authError: string | null;
   retryAuth: () => Promise<void>;
-  login: (password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+export function homePathForRole(role: Role): string {
+  if (role === 'super_admin') return '/general';
+  if (role === 'member') return '/portal';
+  return '/';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [gymName, setGymName] = useState('Gimnasio');
   const [gymPhone, setGymPhone] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
-  const checkSession = useCallback(async (active?: () => boolean) => {
-    setStatus('loading');
-    setAuthError(null);
-    try {
-      const me = await api<AuthMe>('/auth/me', { timeoutMs: 8000 });
-      if (active && !active()) return;
-      setGymName(me.gymName);
-      setGymPhone(me.gymPhone);
-      setStatus('authenticated');
-    } catch (error) {
-      if (active && !active()) return;
-      if (error instanceof ApiError && error.status === 401) {
-        setStatus('unauthenticated');
-        return;
-      }
-      setAuthError(getErrorMessage(error));
-      setStatus('error');
-    }
+  const applySession = useCallback((me: AuthMe) => {
+    setUser(me.user);
+    setGymName(me.gymName);
+    setGymPhone(me.gymPhone);
+    setStatus('authenticated');
   }, []);
+
+  const checkSession = useCallback(
+    async (active?: () => boolean) => {
+      setStatus('loading');
+      setAuthError(null);
+      try {
+        const me = await api<AuthMe>('/auth/me', { timeoutMs: 8000 });
+        if (active && !active()) return;
+        applySession(me);
+      } catch (error) {
+        if (active && !active()) return;
+        if (error instanceof ApiError && error.status === 401) {
+          setUser(null);
+          setStatus('unauthenticated');
+          return;
+        }
+        setAuthError(getErrorMessage(error));
+        setStatus('error');
+      }
+    },
+    [applySession],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -63,32 +80,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleUnauthorized = () => {
       queryClient.clear();
+      setUser(null);
       setStatus('unauthenticated');
     };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, [queryClient]);
 
-  const login = useCallback(async (password: string) => {
-    await api('/auth/login', { method: 'POST', body: { password } });
-    const me = await api<AuthMe>('/auth/me');
-    setGymName(me.gymName);
-    setGymPhone(me.gymPhone);
-    setStatus('authenticated');
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      await api('/auth/login', { method: 'POST', body: { email, password } });
+      const me = await api<AuthMe>('/auth/me');
+      applySession(me);
+      return me.user;
+    },
+    [applySession],
+  );
 
   const logout = useCallback(async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
     } finally {
       queryClient.clear();
+      setUser(null);
       setStatus('unauthenticated');
     }
   }, [queryClient]);
 
   const value = useMemo(
-    () => ({ status, gymName, gymPhone, authError, retryAuth: checkSession, login, logout }),
-    [status, gymName, gymPhone, authError, checkSession, login, logout],
+    () => ({ status, user, gymName, gymPhone, authError, retryAuth: checkSession, login, logout }),
+    [status, user, gymName, gymPhone, authError, checkSession, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -3,9 +3,11 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   CreditCard,
   Dumbbell,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Plus,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -16,6 +18,8 @@ const NAV_ITEMS = [
   { to: '/', label: 'Panel', shortLabel: 'Panel', icon: LayoutDashboard, end: true },
   { to: '/socios', label: 'Socios', shortLabel: 'Socios', icon: Users, end: false },
   { to: '/planes', label: 'Planes y precios', shortLabel: 'Planes', icon: CreditCard, end: false },
+  { to: '/cuentas', label: 'Cuentas de socios', shortLabel: 'Cuentas', icon: UserCog, end: false },
+  { to: '/portal-socios', label: 'Portal de socios', shortLabel: 'Portal', icon: KeyRound, end: false },
 ];
 
 // Rutas entre las que se puede deslizar (los paneles principales).

@@ -322,8 +322,41 @@ export type DashboardData = {
   }>;
 };
 
+export const ROLES = ['super_admin', 'admin', 'member'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  super_admin: 'Admin general',
+  admin: 'Admin de gimnasio',
+  member: 'Socio',
+};
+
+export type AuthUser = {
+  id: number;
+  email: string;
+  role: Role;
+  gymId: number | null;
+  memberId: number | null;
+  mustChangePassword: boolean;
+  gymName: string | null;
+  gymPhone: string | null;
+};
+
 export type AuthMe = {
   authenticated: true;
+  user: AuthUser;
   gymName: string;
   gymPhone: string;
+};
+
+export type GymUserAccount = {
+  id: number;
+  memberId: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  status: 'active' | 'disabled';
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
 };

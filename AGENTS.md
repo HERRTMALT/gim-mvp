@@ -34,9 +34,14 @@ Los detalles de ejecución, Docker, Vercel y resolución de problemas están en 
 | `motor-rutinas` | Cambios en el generador determinístico o en el versionado de rutinas. |
 | `operacion-entornos` | Arrancar, detener o diagnosticar dev/Docker/Vercel. |
 | `migracion-producto-final` | Solo si se pide planificar o ejecutar el producto final. |
+| `caveman` | Respuestas ultra breves, sin perder datos técnicos ni código. |
+| `ponytail` | Cambios mínimos: evitar sobreingeniería y código que nadie pidió. |
+
+`caveman` y `ponytail` se instalaron con la CLI `skills` en `.agents/skills/` y se versionan con `skills-lock.json`. Para restaurarlas en otra máquina: `npx skills install`.
 
 ## Documentación de referencia
 
+- Estado de la migración multi-usuario y fases pendientes: `docs/MIGRACION_FASES.md` (empezar por acá).
 - Estado real, API, seguridad, scripts y operación: `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`.
 - Diseño objetivo y plan de migración: `docs/DOCUMENTACION_TECNICA.md`.
 - Resumen rápido de instalación y despliegue: `README.md`.

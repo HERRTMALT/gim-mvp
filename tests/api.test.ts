@@ -1,15 +1,24 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 
 process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'test-secret-con-mas-de-32-caracteres-para-firmar';
+process.env.OWNER_EMAIL = 'admin@gimnasio.local';
 process.env.OWNER_PASSWORD = 'clave-de-prueba';
 process.env.OWNER_PASSWORD_HASH = '';
+process.env.SUPER_ADMIN_EMAIL = 'super@plataforma.com';
+process.env.SUPER_ADMIN_PASSWORD = 'clave-super-admin';
 process.env.GYM_NAME = 'Gimnasio Test';
 process.env.GYM_SLUG = 'default';
 process.env.APP_URL = 'http://localhost:5173';
 process.env.LOG_LEVEL = 'silent';
+
+const OWNER_EMAIL = 'admin@gimnasio.local';
+const OWNER_PASSWORD = 'clave-de-prueba';
+const PORTAL_PASSWORD = 'portal-clave-123';
+const stamp = Date.now();
 
 const hasTestDatabase = Boolean(process.env.TEST_DATABASE_URL);
 const describeApi = hasTestDatabase ? describe : describe.skip;
@@ -35,11 +44,11 @@ describeApi('API con PostgreSQL', () => {
     await closeDb?.();
   });
 
-  async function loginAgent() {
+  async function loginAgent(email = OWNER_EMAIL, password = OWNER_PASSWORD) {
     const agent = request.agent(app);
     await agent
       .post('/api/auth/login')
-      .send({ password: 'clave-de-prueba' })
+      .send({ email, password })
       .expect(200);
     return agent;
   }
@@ -56,10 +65,17 @@ describeApi('API con PostgreSQL', () => {
       await request(app).get('/api/plans').expect(401);
     });
 
+    it('rechaza un login sin email', async () => {
+      await request(app)
+        .post('/api/auth/login')
+        .send({ password: OWNER_PASSWORD })
+        .expect(400);
+    });
+
     it('rechaza una contraseña incorrecta', async () => {
       const response = await request(app)
         .post('/api/auth/login')
-        .send({ password: 'incorrecta' })
+        .send({ email: OWNER_EMAIL, password: 'incorrecta' })
         .expect(401);
       expect(response.body.error.code).toBe('UNAUTHORIZED');
     });
@@ -67,7 +83,11 @@ describeApi('API con PostgreSQL', () => {
     it('inicia sesión y devuelve los datos del gimnasio', async () => {
       const agent = await loginAgent();
       const me = await agent.get('/api/auth/me').expect(200);
-      expect(me.body).toMatchObject({ authenticated: true, gymName: 'Gimnasio Test' });
+      expect(me.body).toMatchObject({
+        authenticated: true,
+        gymName: 'Gimnasio Test',
+        user: { email: OWNER_EMAIL, role: 'admin' },
+      });
     });
 
     it('bloquea escrituras con un origen no permitido', async () => {
@@ -230,6 +250,323 @@ describeApi('API con PostgreSQL', () => {
       await agent.post(`/api/members/${memberId}/archive`).expect(200);
       const detail = await agent.get(`/api/members/${memberId}`).expect(200);
       expect(detail.body.member.status).toBe('archived');
+    });
+  });
+
+  describe('cuentas de socio y admin general', () => {
+    const memberEmail = `socio-${stamp}@example.com`;
+    const lockEmail = `bloqueo-${stamp}@example.com`;
+    const newAdminEmail = `admin-${stamp}@example.com`;
+
+    it('el admin configura la contraseña de alta del portal', async () => {
+      const agent = await loginAgent();
+      const response = await agent
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+      expect(response.body).toMatchObject({ enabled: true, hasPassword: true });
+    });
+
+    it('el socio se registra con la contraseña del gimnasio', async () => {
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName: 'Sofía',
+          lastName: 'López',
+          email: memberEmail,
+          password: 'clave-socio-123',
+          portalPassword: PORTAL_PASSWORD,
+          dni: '32111222',
+        })
+        .expect(201);
+    });
+
+    it('rechaza el alta con una contraseña de gimnasio incorrecta', async () => {
+      const response = await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName: 'Nadie',
+          lastName: 'Nadie',
+          email: `mal-${stamp}@example.com`,
+          password: 'clave-socio-123',
+          portalPassword: 'incorrecta',
+        })
+        .expect(401);
+      expect(response.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('el socio ve sus datos y no accede a rutas de admin', async () => {
+      const agent = await loginAgent(memberEmail, 'clave-socio-123');
+      const me = await agent.get('/api/auth/me').expect(200);
+      expect(me.body.user).toMatchObject({ role: 'member', email: memberEmail });
+
+      const profile = await agent.get('/api/me/profile').expect(200);
+      expect(profile.body.profile.firstName).toBe('Sofía');
+
+      const routines = await agent.get('/api/me/routines').expect(200);
+      expect(Array.isArray(routines.body.routines)).toBe(true);
+
+      await agent.get('/api/members').expect(403);
+      await agent.get('/api/gym/portal').expect(403);
+      await agent.get('/api/general/gyms').expect(403);
+    });
+
+    it('el super_admin crea un gim-admin y no ve datos de socios', async () => {
+      const agent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const me = await agent.get('/api/auth/me').expect(200);
+      expect(me.body.user).toMatchObject({ role: 'super_admin', gymId: null });
+
+      const gyms = await agent.get('/api/general/gyms').expect(200);
+      const gym = gyms.body.gyms.find(
+        (item: { slug: string }) => item.slug === 'default',
+      );
+      expect(gym).toBeTruthy();
+
+      await agent.get('/api/members').expect(403);
+
+      await agent
+        .post('/api/general/admins')
+        .send({ email: newAdminEmail, password: 'clave-admin-123', gymId: gym.id })
+        .expect(201);
+
+      const admins = await agent.get('/api/general/admins').expect(200);
+      expect(
+        admins.body.admins.some((item: { email: string }) => item.email === newAdminEmail),
+      ).toBe(true);
+
+      // El admin recién creado puede entrar al panel de su gimnasio.
+      const newAdmin = await loginAgent(newAdminEmail, 'clave-admin-123');
+      await newAdmin.get('/api/members').expect(200);
+    });
+
+    it('bloquea la cuenta tras varios intentos fallidos', async () => {
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName: 'Bloqueo',
+          lastName: 'Prueba',
+          email: lockEmail,
+          password: 'clave-socio-123',
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(201);
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: lockEmail, password: 'incorrecta' })
+          .expect(401);
+      }
+
+      const locked = await request(app)
+        .post('/api/auth/login')
+        .send({ email: lockEmail, password: 'incorrecta' })
+        .expect(429);
+      expect(locked.body.error.code).toBe('RATE_LIMITED');
+
+      // Aun con la contraseña correcta sigue bloqueada.
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email: lockEmail, password: 'clave-socio-123' })
+        .expect(429);
+    });
+  });
+
+  describe('ciclo de vida de la cuenta', () => {
+    const password = 'clave-socio-123';
+
+    beforeAll(async () => {
+      const agent = await loginAgent();
+      await agent
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+    });
+
+    async function registerSocio(email: string, extra: Record<string, string> = {}) {
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName: 'Cuenta',
+          lastName: 'Prueba',
+          email,
+          password,
+          portalPassword: PORTAL_PASSWORD,
+          ...extra,
+        })
+        .expect(201);
+    }
+
+    async function findAccount(email: string) {
+      const agent = await loginAgent();
+      const list = await agent.get('/api/gym/users').expect(200);
+      const account = list.body.users.find((item: { email: string }) => item.email === email);
+      expect(account).toBeTruthy();
+      return { agent, account };
+    }
+
+    it('vincula el alta con un socio ya cargado sin duplicarlo', async () => {
+      const admin = await loginAgent();
+      const email = `vinculo-${stamp}@example.com`;
+      const dni = `VINC-${stamp}`;
+
+      const created = await admin
+        .post('/api/members')
+        .send({ firstName: 'Valeria', lastName: 'Original', email, dni })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+
+      await registerSocio(email, { firstName: 'Otra', lastName: 'Persona', dni });
+
+      const found = await admin.get(`/api/members?q=${encodeURIComponent(dni)}`).expect(200);
+      expect(found.body.members).toHaveLength(1);
+      expect(found.body.members[0].id).toBe(memberId);
+
+      const account = await findAccount(email);
+      expect(account.account.memberId).toBe(memberId);
+
+      const memberAgent = await loginAgent(email, password);
+      const profile = await memberAgent.get('/api/me/profile').expect(200);
+      expect(profile.body.profile.firstName).toBe('Valeria');
+
+      const duplicate = await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName: 'Otra',
+          lastName: 'Persona',
+          email,
+          password,
+          portalPassword: PORTAL_PASSWORD,
+          dni,
+        })
+        .expect(409);
+      expect(duplicate.body.error.code).toBe('CONFLICT');
+    });
+
+    it('deshabilita una cuenta y corta su sesión', async () => {
+      const email = `deshabilito-${stamp}@example.com`;
+      await registerSocio(email);
+      const memberAgent = await loginAgent(email, password);
+
+      const { agent: admin, account } = await findAccount(email);
+      await admin
+        .patch(`/api/gym/users/${account.id}`)
+        .send({ status: 'disabled' })
+        .expect(200);
+
+      await memberAgent.get('/api/me/profile').expect(401);
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email, password })
+        .expect(401);
+
+      const db = await import('../src/server/infra/db/index');
+      const audit = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'user.disabled' AND entity_id = $1`,
+        [account.id],
+      );
+      expect(audit?.count ?? 0).toBeGreaterThanOrEqual(1);
+
+      await admin
+        .patch(`/api/gym/users/${account.id}`)
+        .send({ status: 'active' })
+        .expect(200);
+      await request(app).post('/api/auth/login').send({ email, password }).expect(200);
+    });
+
+    it('recupera la contraseña con un token de un solo uso', async () => {
+      const email = `reset-${stamp}@example.com`;
+      await registerSocio(email);
+      const memberAgent = await loginAgent(email, password);
+
+      // El endpoint público responde igual exista o no la cuenta.
+      await request(app)
+        .post('/api/auth/password-reset')
+        .send({ email })
+        .expect(200);
+      await request(app)
+        .post('/api/auth/password-reset')
+        .send({ email: `nadie-${stamp}@example.com` })
+        .expect(200);
+
+      const db = await import('../src/server/infra/db/index');
+      const user = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE lower(email) = lower($1)',
+        [email],
+      );
+      expect(user).toBeTruthy();
+
+      const token = `token-reset-${stamp}-suficientemente-largo`;
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      await db.execute(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + interval '1 hour')`,
+        [user!.id, tokenHash],
+      );
+
+      const newPassword = 'nueva-clave-456';
+      await request(app)
+        .post('/api/auth/password-reset/confirm')
+        .send({ token, password: newPassword })
+        .expect(200);
+
+      await memberAgent.get('/api/auth/me').expect(401);
+      await request(app).post('/api/auth/login').send({ email, password }).expect(401);
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email, password: newPassword })
+        .expect(200);
+
+      // Un token usado no se puede reutilizar.
+      await request(app)
+        .post('/api/auth/password-reset/confirm')
+        .send({ token, password: 'otra-clave-789' })
+        .expect(400);
+
+      const expired = `token-vencido-${stamp}-suficientemente-largo`;
+      await db.execute(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() - interval '1 minute')`,
+        [user!.id, createHash('sha256').update(expired).digest('hex')],
+      );
+      await request(app)
+        .post('/api/auth/password-reset/confirm')
+        .send({ token: expired, password: 'otra-clave-789' })
+        .expect(400);
+    });
+
+    it('fuerza el cambio de contraseña y bloquea el panel hasta hacerlo', async () => {
+      const email = `forzado-${stamp}@example.com`;
+      await registerSocio(email);
+      const memberAgent = await loginAgent(email, password);
+      await memberAgent.get('/api/me/profile').expect(200);
+
+      const { agent: admin, account } = await findAccount(email);
+      await admin
+        .patch(`/api/gym/users/${account.id}`)
+        .send({ mustChangePassword: true })
+        .expect(200);
+
+      // Forzar el cambio corta la sesión abierta.
+      await memberAgent.get('/api/me/profile').expect(401);
+
+      // Al volver a entrar, el panel queda bloqueado hasta cambiarla.
+      const forcedAgent = await loginAgent(email, password);
+      const blocked = await forcedAgent.get('/api/me/profile').expect(403);
+      expect(blocked.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+
+      const newPassword = 'clave-forzada-789';
+      await forcedAgent
+        .post('/api/auth/password')
+        .send({ currentPassword: password, newPassword })
+        .expect(200);
+
+      await forcedAgent.get('/api/me/profile').expect(401);
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email, password: newPassword })
+        .expect(200);
     });
   });
 });

@@ -1,0 +1,269 @@
+# Fases de migración — estado y pendientes
+
+**Propósito:** dejar constancia del avance real de la migración multi-usuario y de las fases que faltan, para que cualquier sesión nueva sepa qué está hecho, qué no y con qué criterios continuar.
+
+**Última actualización:** 7 de diciembre de 2026.
+
+> Este archivo manda sobre el estado de la migración. `docs/DOCUMENTACION_TECNICA.md` describe el diseño objetivo, pero algunas secciones quedaron desactualizadas (ver «Reglas de lectura»).
+
+---
+
+## Reglas de lectura
+
+- El repositorio **ya usa PostgreSQL** (`pg`, SQL parametrizado). Las secciones de `DOCUMENTACION_TECNICA.md` que hablan de SQLite, Turso o `libsql` describen el MVP viejo: **no aplican**.
+- **Decisión vigente:** se mantiene SQL crudo con `queryAll/queryOne/execute/transaction`. **No** se migra a Drizzle ORM salvo pedido explícito; no aporta valor al alcance actual y agranda el diff.
+- La app ya es multi-gimnasio a nivel datos (`gyms`, `gym_id`) y multi-rol (`super_admin`, `admin`, `member`). El producto final original de la documentación era de un solo gimnasio; el alcance actual es multi-gimnasio con panel general.
+- Antes de tocar código, leer `src/server/AGENTS.md` y `src/client/AGENTS.md`.
+- No editar artefactos generados: `src/server/infra/db/migrations.generated.ts`, `public/`, `dist/`, `data/`, `package-lock.json`.
+
+---
+
+## Fase 1 — Auth multi-usuario y portal del socio (HECHA)
+
+Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta sesión**.
+
+### Entregado
+
+- Usuarios y sesiones en PostgreSQL (`users`, `sessions`). Cookie `gym_session` con token opaco guardado hasheado (sha256), 12 h, revocable.
+- Login por email + contraseña. Bloqueo persistido en `users.failed_attempts` / `locked_until`: 5 fallos, 15 minutos.
+- Roles:
+  - `super_admin` (Admin general): panel `/general`, lista gimnasios y crea gim-admins. No accede a datos de socios.
+  - `admin` (Admin de gimnasio): panel completo de su gimnasio.
+  - `member` (Socio): portal con sus rutinas y cuota.
+- Registro público de socios validado con la contraseña única del gimnasio (`gyms.member_portal_password_hash`), configurable por el gim-admin en `/portal-socios`.
+- Scope por gimnasio con `AsyncLocalStorage` (`runWithTenant`). Los repositorios siguen llamando a `getDefaultGymId()`, que ahora resuelve el gimnasio del actor autenticado.
+- Seed idempotente: el dueño actual pasa a `admin` del gimnasio por defecto; `super_admin` opcional por entorno.
+- API: `/api/auth/*`, `/api/me/*`, `/api/general/*`, `/api/gym/portal`.
+- Tests de API: login por email, alta de socio, aislamiento por rol, creación de gim-admin y lockout persistido.
+- Migración `supabase/migrations/20261207000000_member_portal_password.sql`.
+
+### Variables nuevas
+
+- `OWNER_EMAIL` (default `admin@gimnasio.local`).
+- `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`, `SUPER_ADMIN_PASSWORD_HASH` (opcionales).
+- Se reutilizan `OWNER_PASSWORD` / `OWNER_PASSWORD_HASH`.
+
+### Atajos conscientes / deuda de Fase 1
+
+- El alta de socio apunta siempre al gimnasio por defecto (`GYM_SLUG`): es single-tenant en la puerta de registro. Si el gimnasio ya cargó a la persona a mano, el alta crea **otro** `member` (posible duplicado).
+- No hay reseteo de contraseña ni invitaciones.
+- `audit_logs` existe en el esquema pero todavía no se escribe.
+- El rate limit por IP sigue en memoria; en serverless es por instancia. El lockout por cuenta sí es persistente.
+- No hay tabla de registros de entrenamiento; por eso el portal muestra rutina, cuota e historial de rutinas, no «entrenamientos de la semana/mes».
+- `getDefaultGymId()` conserva el nombre viejo aunque ya respeta el tenant.
+
+### Verificación usada
+
+```bash
+npm run typecheck
+npm run build
+# Los tests de API se saltean sin TEST_DATABASE_URL.
+TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
+```
+
+---
+
+## Fase 2 — Ciclo de vida completo de la cuenta de socio (HECHA)
+
+Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta sesión**.
+
+### Entregado
+
+- **Vinculación del alta.** Al registrarse se busca un socio del gimnasio por email o DNI. Si existe uno sin cuenta, se asocia el `user` sin duplicar `members`; si ya tiene cuenta o los datos coinciden con más de un socio, responde `CONFLICT` con mensaje claro.
+- **Reseteo de contraseña.**
+  - Tabla `password_reset_tokens` (`user_id`, `token_hash` sha256, `expires_at` 1 h, `used_at`).
+  - Endpoints `POST /api/auth/password-reset` (respuesta genérica, sin revelar si el email existe) y `POST /api/auth/password-reset/confirm` (token de un solo uso).
+  - Envío con **Brevo por API HTTP** (`BREVO_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME`). Sin proveedor configurado, el evento se loguea sin token y el flujo responde igual.
+  - El reseteo revoca todas las sesiones del usuario.
+- **Cambio de contraseña propio.** `POST /api/auth/password` con contraseña actual; revoca sesiones y limpia la cookie.
+- **Gestión de cuentas del gimnasio.** `GET /api/gym/users` y `PATCH /api/gym/users/:id` para deshabilitar/reactivar y forzar `must_change_password`. Deshabilitar y forzar el cambio revocan las sesiones abiertas; `requirePasswordChanged` bloquea el resto del panel hasta cambiarla.
+- **UI.** Páginas de «olvidé mi contraseña», «nueva contraseña», «cambiar contraseña» y «Cuentas de socios» en `/cuentas`; enlace desde el login y aviso de cambio obligatorio.
+- **Auditoría.** `audit_logs` registra `admin.created`, `portal.updated`, `user.disabled`, `user.reactivated`, `user.force_password_change`, `user.force_password_change_cleared`, `password.reset_requested` y `password.reset_completed`. Solo IDs y metadatos mínimos; nunca contraseñas, tokens ni datos de salud.
+- **Migración** `supabase/migrations/20261207010000_account_lifecycle.sql` (con RLS y revoke para `anon`/`authenticated`).
+- **Tests de API:** vinculación sin duplicado, conflicto de alta repetida, deshabilitación con corte de sesión, token válido/vencido/usado, reseteo con revocación de sesiones, cambio forzado y auditoría.
+
+### Variables nuevas
+
+- `BREVO_API_KEY` (opcional).
+- `EMAIL_FROM` (opcional; email verificado en Brevo).
+- `EMAIL_FROM_NAME` (opcional; default `GYM_NAME`).
+
+### Atajos conscientes / deuda de Fase 2
+
+- No hay flujo de invitación separado: crear cuenta sigue siendo por alta pública con la contraseña del gimnasio. El reseteo cubre la recuperación.
+- El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». Sin proveedor de email configurado no llega el enlace.
+- El reseteo responde igual exista o no la cuenta, pero el tiempo de respuesta puede variar. Suficiente para el alcance actual.
+- Los tokens vencidos no se purgan aún; Fase 7 incluye limpieza periódica.
+- No se puede cambiar el email de la cuenta desde el portal.
+- Sigue pendiente el rate limit por IP con store compartido (hoy en memoria).
+
+### Verificación usada
+
+```bash
+npm run typecheck
+npm test
+TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
+npm run build
+```
+
+---
+
+## Fase 3 — Registro de entrenamiento semanal/mensual
+
+**Objetivo original:** que el socio vea sus rutinas **y sus datos de entrenamiento** por semana/mes. Hoy no existe la tabla.
+
+### Alcance
+
+1. Tabla `workout_logs` (nombre a confirmar), por ejemplo:
+   - `id`, `gym_id`, `member_id`, `routine_id`, `routine_version`, `performed_on` (date), `day_index`, `completed` (boolean), `duration_minutes` (opcional), `notes` (opcional), `created_at`.
+   - Índice por `(gym_id, member_id, performed_on desc)`.
+   - `UNIQUE(member_id, routine_id, routine_version, performed_on, day_index)` para idempotencia.
+2. API del socio:
+   - `POST /api/me/training` (marcar sesión hecha).
+   - `GET /api/me/training?from=...&to=...` (semana/mes).
+   - `DELETE /api/me/training/:id` si se permite deshacer.
+3. UI del portal: calendario semanal/mensual simple, con adherencia (sesiones hechas vs. planificadas) y detalle por día.
+4. Opcional en panel admin: ver adherencia del socio. No exponer notas íntimas ni datos de salud.
+
+### Reglas
+
+- Validar con Zod fechas y rangos; no confiar en `memberId` del cliente (se toma del actor).
+- No permitir registrar contra rutinas de otro socio.
+- Fechas de negocio con el helper `today()` / `APP_TZ`, no con la zona del proceso.
+
+### Criterio de terminado
+
+- Socio marca una sesión y la ve reflejada en la semana y el mes.
+- No puede leer ni escribir registros de otro socio.
+- Migración regenerada, tests de rangos y de aislamiento.
+
+---
+
+## Fase 4 — Eventos e inscripciones
+
+**Objetivo:** absorber el proyecto `form-refaccionado` dentro de la app.
+
+### Alcance
+
+- Tablas `events` y `event_inscriptions` (ver modelo en `DOCUMENTACION_TECNICA.md` §6.3).
+- Máquina de estados en un solo lugar: `draft → published → closed → archived`.
+- Endpoints admin: ABM de eventos y listado de inscriptos.
+- Endpoints socio: ver evento publicado, inscribirse y cancelar.
+- Reglas heredadas: nombre/apellido ≥ 3, email válido, teléfono `^[\d\s+-]{8,20}$`, cierre de inscripción 1 h antes, cancelación hasta 2 h antes.
+- `event_inscriptions` guarda snapshot de nombre/apellido/email/teléfono. `UNIQUE(event_id, member_id)` da idempotencia.
+- Auditar inscripción/cancelación.
+
+### Archivos
+
+- Módulo nuevo `src/server/modules/events/{routes,controller,service,repository}.ts`.
+- Schemas compartidos y páginas admin/socio.
+- Migración nueva + regenerar.
+
+### Criterio de terminado
+
+- Admin publica un evento y un socio se inscribe una sola vez.
+- Cancelación respeta la ventana; estados inválidos se rechazan.
+- Tests de ventanas, estados, cupo y snapshot.
+
+---
+
+## Fase 5 — Panel general (plataforma)
+
+**Objetivo:** que el `super_admin` administre gimnasios y admins sin SQL.
+
+### Alcance
+
+- CRUD de gimnasios: crear, editar datos, suspender/reactivar.
+- Alta de gim-admin (ya existe), deshabilitar y resetear contraseña de admins.
+- Ver estado de suscripción/pagos (`subscription_payments` ya existe en el esquema) sin exponer datos de socios.
+- Métricas básicas por gimnasio (socios activos, cuotas vencidas) agregadas, no datos sensibles.
+- Auditar cada acción.
+
+### Criterio de terminado
+
+- Suspender un gimnasio impide login de sus admins y socios.
+- No hay forma de que un `super_admin` llegue a endpoints de socios.
+- Tests de aislamiento y de suspensión.
+
+---
+
+## Fase 6 — Producción en VPS y operación
+
+**Objetivo:** salir de Vercel/Supabase si se confirma ese destino.
+
+### Alcance
+
+- PostgreSQL local en el VPS con rol de app con grants limitados (nunca superuser).
+- NGINX + TLS (Certbot), `proxy_pass /api`, estáticos del build del cliente.
+- Ajustar `trust proxy` al chain real (Cloudflare + NGINX).
+- Backups: `pg_dump` diario → gzip → cifrado (`age`/`gpg`) → Storage Box; retención 30 diarios + 12 mensuales; restore drill trimestral.
+- Monitoreo de `/api/health`, logs y alerta de backup fallido.
+- Eliminar `vercel.json` y `src/vercel.ts` **solo** cuando el corte esté confirmado.
+
+### Criterio de terminado
+
+- Deploy reproducible con runbook de restore probado.
+- Secretos rotados y documentados.
+- Smoke tests post-deploy y paridad de conteos.
+
+---
+
+## Fase 7 — Endurecimiento y deuda técnica
+
+Ítems chicos que no bloquean producto pero conviene cerrar:
+
+- Rate limit por IP con store compartido (DB/Redis) si se mantiene serverless.
+- Limpieza periódica de sesiones expiradas y tokens usados.
+- CI con servicio PostgreSQL para correr los tests de API (hoy se saltean sin `TEST_DATABASE_URL`).
+- Revisar CSP/headers y CORS implícito al cambiar de dominio.
+- Exportación de datos del gimnasio (socios, cuotas, rutinas) para portabilidad.
+- Renombrar `getDefaultGymId()` a algo como `getRequestGymId()` cuando se toque ese archivo.
+- Evaluar Drizzle **solo** si aparece una necesidad concreta; la decisión actual es no migrar.
+
+---
+
+## Orden recomendado
+
+```
+Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 → Fase 4 → Fase 5 → Fase 6
+                                    ↘ Fase 7 (continuo, sin bloquear)
+```
+
+Dependencias:
+
+- Fase 2 antes de Fase 3: sin cuentas recuperables, el registro de entrenamiento queda frágil.
+- Fase 4 puede ir en paralelo con Fase 3 si hay dos personas.
+- Fase 6 depende de que el alcance de eventos/portal esté cerrado para no migrar dos veces.
+
+---
+
+## Archivos clave de la Fase 1
+
+- `src/server/modules/auth/` — repositorio, servicio, controlador, rutas y middlewares.
+- `src/server/infra/db/tenant.ts` — scope por gimnasio con `AsyncLocalStorage`.
+- `src/server/infra/db/seed.ts` — bootstrap idempotente de admin y super_admin.
+- `src/server/app.ts` — orden de guards por rol.
+- `src/server/modules/me/` — API del portal del socio.
+- `src/server/modules/general/` — API del panel general.
+- `src/server/modules/gym/` — contraseña del portal de socios.
+- `src/shared/types.ts`, `src/shared/schemas.ts` — contratos de auth.
+- `src/client/lib/auth.tsx`, `src/client/App.tsx` — sesión y rutas por rol.
+- `src/client/pages/RegisterPage.tsx`, `MemberPortalPage.tsx`, `MemberRoutinePage.tsx`, `GeneralPage.tsx`, `PortalSettingsPage.tsx`.
+- `tests/api.test.ts` — cobertura de roles, alta y lockout.
+- `supabase/migrations/20261207000000_member_portal_password.sql`.
+
+---
+
+## Checklist al cerrar cualquier fase
+
+```bash
+npm run typecheck
+npm test                                  # unitarios
+TEST_DATABASE_URL='postgres://...' npm test  # API contra PostgreSQL de prueba
+npm run build
+# Si hubo SQL:
+npm run migrations:generate
+git status --short                        # confirmar migración generada
+```
+
+Recordar: no loguear datos de salud, contraseñas ni tokens; SQL siempre parametrizado; entrada validada con Zod.

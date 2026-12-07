@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { execute, queryOne, transaction } from './index';
+import { hashPassword } from '../../modules/auth/password';
 import { EXERCISES } from '../../domain/routines/exercises';
 
 const PLANS = [
@@ -7,6 +8,32 @@ const PLANS = [
   { name: 'Plan 4 días', daysPerWeek: 4, priceCents: 35_000 },
   { name: 'Plan 5 días', daysPerWeek: 5, priceCents: 40_000 },
 ];
+
+type SeedUser = {
+  email: string;
+  role: 'super_admin' | 'admin';
+  gymId: number | null;
+  password: string | undefined;
+  passwordHash: string | undefined;
+};
+
+/**
+ * Crea la cuenta si el email no existe. No pisa contraseñas ya establecidas.
+ */
+async function ensureUser(user: SeedUser): Promise<void> {
+  const existing = await queryOne<{ id: number }>(
+    'SELECT id FROM users WHERE lower(email) = lower($1)',
+    [user.email],
+  );
+  if (existing) return;
+
+  const passwordHash = user.passwordHash || hashPassword(user.password ?? '');
+  await execute(
+    `INSERT INTO users (gym_id, email, password_hash, role, status, must_change_password)
+     VALUES ($1, $2, $3, $4, 'active', false)`,
+    [user.gymId, user.email, passwordHash, user.role],
+  );
+}
 
 /**
  * Seed idempotente: crea el gimnasio por defecto (mientras la app siga siendo
@@ -24,6 +51,26 @@ export async function seedDatabase(): Promise<void> {
   );
 
   const gymId = gym!.id;
+
+  // El dueño actual pasa a ser admin del gimnasio por defecto.
+  await ensureUser({
+    email: env.OWNER_EMAIL,
+    role: 'admin',
+    gymId,
+    password: env.OWNER_PASSWORD,
+    passwordHash: env.OWNER_PASSWORD_HASH,
+  });
+
+  // admin-general opcional, sin gimnasio.
+  if (env.SUPER_ADMIN_EMAIL) {
+    await ensureUser({
+      email: env.SUPER_ADMIN_EMAIL,
+      role: 'super_admin',
+      gymId: null,
+      password: env.SUPER_ADMIN_PASSWORD,
+      passwordHash: env.SUPER_ADMIN_PASSWORD_HASH,
+    });
+  }
 
   // En serverless el seed corre en cada cold start. Si el catálogo ya está
   // completo no hace falta volver a escribir los ejercicios.

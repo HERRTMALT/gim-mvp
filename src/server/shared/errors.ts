@@ -22,6 +22,12 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class ForbiddenError extends AppError {
+  constructor(message = 'No tenés permiso para esta acción') {
+    super(403, 'FORBIDDEN', message);
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(message = 'Datos inválidos', details?: unknown) {
     super(400, 'VALIDATION_ERROR', message, details);

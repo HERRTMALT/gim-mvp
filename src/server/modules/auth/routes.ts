@@ -1,13 +1,23 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { env } from '../../config/env';
 import { requireAuth } from './middleware';
-import { login, logout, me } from './controller';
+import {
+  changePasswordHandler,
+  confirmPasswordResetHandler,
+  login,
+  logout,
+  me,
+  register,
+  requestPasswordResetHandler,
+} from './controller';
 
 export const authRouter = Router();
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  // En tests el límite se eleva para no interferir con los casos de bloqueo.
+  limit: env.NODE_ENV === 'test' ? 1000 : 20,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: {
@@ -19,5 +29,9 @@ const loginLimiter = rateLimit({
 });
 
 authRouter.post('/login', loginLimiter, login);
+authRouter.post('/register', loginLimiter, register);
+authRouter.post('/password-reset', loginLimiter, requestPasswordResetHandler);
+authRouter.post('/password-reset/confirm', loginLimiter, confirmPasswordResetHandler);
 authRouter.post('/logout', logout);
 authRouter.get('/me', requireAuth, me);
+authRouter.post('/password', requireAuth, changePasswordHandler);
