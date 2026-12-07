@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Dumbbell, LayoutDashboard, LogOut } from 'lucide-react';
+import { CalendarCheck, Dumbbell, LayoutDashboard, LogOut } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 
@@ -34,6 +34,19 @@ export function MemberLayout() {
               }
             >
               <LayoutDashboard className="h-4 w-4" /> Mis rutinas
+            </NavLink>
+            <NavLink
+              to="/portal/entrenamiento"
+              className={({ isActive }) =>
+                cn(
+                  'hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition sm:flex',
+                  isActive
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'text-slate-600 hover:bg-slate-100',
+                )
+              }
+            >
+              <CalendarCheck className="h-4 w-4" /> Entrenamiento
             </NavLink>
             <button
               type="button"

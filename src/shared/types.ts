@@ -271,6 +271,18 @@ export type RoutineListItem = {
   createdAt: string;
 };
 
+export type WorkoutLog = {
+  id: number;
+  routineId: number;
+  routineVersion: number;
+  performedOn: string;
+  dayIndex: number;
+  completed: boolean;
+  durationMinutes: number | null;
+  notes: string;
+  createdAt: string;
+};
+
 export type RoutineInput = {
   goal: Goal;
   level: Level;

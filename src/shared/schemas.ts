@@ -195,6 +195,30 @@ export const routineUpdateSchema = z.object({
   plan: routinePlanSchema,
 });
 
+export const trainingLogSchema = z.object({
+  routineId: z.number().int().positive(),
+  dayIndex: z.number().int().min(0).max(6),
+  performedOn: dateString.optional(),
+  durationMinutes: z.number().int().min(0).max(600).optional(),
+  notes: z.string().trim().max(500).optional().default(''),
+});
+
+export const trainingQuerySchema = z
+  .object({
+    from: dateString.optional(),
+    to: dateString.optional(),
+  })
+  .refine(
+    (value) => {
+      if (!value.from || !value.to) return true;
+      const days = (Date.parse(value.to) - Date.parse(value.from)) / 86_400_000;
+      return days >= 0 && days <= 366;
+    },
+    { message: 'El rango de fechas no es válido', path: ['to'] },
+  );
+
+export type TrainingLogInput = z.infer<typeof trainingLogSchema>;
+export type TrainingQueryInput = z.infer<typeof trainingQuerySchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type AdminCreateInput = z.infer<typeof adminCreateSchema>;

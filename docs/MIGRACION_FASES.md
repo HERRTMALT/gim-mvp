@@ -108,34 +108,48 @@ npm run build
 
 ---
 
-## Fase 3 — Registro de entrenamiento semanal/mensual
+## Fase 3 — Registro de entrenamiento semanal/mensual (HECHA)
 
-**Objetivo original:** que el socio vea sus rutinas **y sus datos de entrenamiento** por semana/mes. Hoy no existe la tabla.
+Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta sesión**.
 
-### Alcance
+### Entregado
 
-1. Tabla `workout_logs` (nombre a confirmar), por ejemplo:
-   - `id`, `gym_id`, `member_id`, `routine_id`, `routine_version`, `performed_on` (date), `day_index`, `completed` (boolean), `duration_minutes` (opcional), `notes` (opcional), `created_at`.
-   - Índice por `(gym_id, member_id, performed_on desc)`.
-   - `UNIQUE(member_id, routine_id, routine_version, performed_on, day_index)` para idempotencia.
-2. API del socio:
-   - `POST /api/me/training` (marcar sesión hecha).
-   - `GET /api/me/training?from=...&to=...` (semana/mes).
-   - `DELETE /api/me/training/:id` si se permite deshacer.
-3. UI del portal: calendario semanal/mensual simple, con adherencia (sesiones hechas vs. planificadas) y detalle por día.
-4. Opcional en panel admin: ver adherencia del socio. No exponer notas íntimas ni datos de salud.
+- **Tabla `workout_logs`** (`supabase/migrations/20261207020000_workout_logs.sql`):
+  - `id`, `gym_id`, `member_id`, `routine_id`, `routine_version`, `performed_on` (date), `day_index`, `completed`, `duration_minutes` (0–600), `notes`, `created_at`.
+  - Índice `(gym_id, member_id, performed_on desc)`.
+  - `UNIQUE(member_id, routine_id, routine_version, performed_on, day_index)` para idempotencia.
+  - FK compuesta `(gym_id, member_id)` a `members`, RLS y revoke para `anon`/`authenticated`.
+- **API del socio** (módulo `me`):
+  - `POST /api/me/training`: marca una sesión. `performedOn` es opcional y usa `today()` (TZ de negocio). `routineId` se valida contra el socio del actor; `dayIndex` debe existir en la rutina.
+  - `GET /api/me/training?from=...&to=...`: rango ISO; por defecto mes actual hasta hoy; máximo 366 días. Solo devuelve registros del socio autenticado.
+  - `DELETE /api/me/training/:id`: deshace el registro; 404 si no es del socio.
+- **UI del portal**: página `/portal/entrenamiento` con navegación de semanas, fecha seleccionable, adherencia semanal y mensual, detalle de la semana y marcado/desmarcado por día de rutina. Enlace desde el portal y el menú del socio.
+- **Contratos**: `WorkoutLog` en `src/shared/types.ts`; `trainingLogSchema` y `trainingQuerySchema` en `src/shared/schemas.ts`.
+- **Tests de API:** registro y listado, idempotencia, `dayIndex` inválido, rango invertido, aislamiento entre socios, borrado propio y borrado cruzado rechazado.
 
-### Reglas
+### Reglas respetadas
 
-- Validar con Zod fechas y rangos; no confiar en `memberId` del cliente (se toma del actor).
-- No permitir registrar contra rutinas de otro socio.
-- Fechas de negocio con el helper `today()` / `APP_TZ`, no con la zona del proceso.
+- El `memberId` sale del actor, nunca del body.
+- No se puede leer ni escribir contra rutinas o registros de otro socio.
+- Fechas de negocio con `today()` / `APP_TZ`.
+- Sin datos de salud ni notas íntimas en respuestas de administración (el admin no consume estos endpoints).
 
-### Criterio de terminado
+### Atajos conscientes / deuda de Fase 3
 
-- Socio marca una sesión y la ve reflejada en la semana y el mes.
-- No puede leer ni escribir registros de otro socio.
-- Migración regenerada, tests de rangos y de aislamiento.
+- `completed` siempre se guarda en `true`: deshacer borra la fila en vez de marcar `false`.
+- No se registran series, repeticiones ni peso por ejercicio: alcanza con la sesión hecha.
+- No hay vista de adherencia en el panel admin (era opcional en el alcance).
+- La adherencia mensual se estima con `daysPerWeek × semanas del mes`, no con un calendario de sesiones planificadas.
+- No se purgan registros viejos.
+
+### Verificación usada
+
+```bash
+npm run typecheck
+npm test
+TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
+npm run build
+```
 
 ---
 
@@ -225,8 +239,8 @@ npm run build
 ## Orden recomendado
 
 ```
-Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 → Fase 4 → Fase 5 → Fase 6
-                                    ↘ Fase 7 (continuo, sin bloquear)
+Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 → Fase 5 → Fase 6
+                                          ↘ Fase 7 (continuo, sin bloquear)
 ```
 
 Dependencias:

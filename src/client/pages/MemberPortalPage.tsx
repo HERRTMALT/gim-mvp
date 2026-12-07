@@ -90,6 +90,12 @@ export function MemberPortalPage() {
                 >
                   Ver rutina <ChevronRight className="h-4 w-4" />
                 </Link>
+                <Link
+                  to="/portal/entrenamiento"
+                  className="mt-2 flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                >
+                  Registrar entrenamiento <ChevronRight className="h-4 w-4" />
+                </Link>
               </>
             ) : (
               <p className="text-sm text-slate-500">

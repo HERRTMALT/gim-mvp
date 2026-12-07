@@ -12,6 +12,7 @@ import type {
   RoutinePlan,
   RoutineSource,
   RoutineStatus,
+  WorkoutLog,
 } from '../../shared/types';
 import { toIso } from './dates';
 
@@ -71,6 +72,18 @@ export type MembershipRow = {
 export type MemberListRow = MemberRow & {
   plan_name: string | null;
   membership_ends_on: string | null;
+};
+
+export type WorkoutLogRow = {
+  id: number;
+  routine_id: number;
+  routine_version: number;
+  performed_on: string;
+  day_index: number;
+  completed: boolean;
+  duration_minutes: number | null;
+  notes: string;
+  created_at: string | Date;
 };
 
 export type RoutineRow = {
@@ -211,6 +224,20 @@ export function mapRoutineListItem(row: RoutineRow): RoutineListItem {
     source: row.source,
     goalLabel: plan.summary.goalLabel,
     daysPerWeek: plan.summary.daysPerWeek,
+    createdAt: toIso(row.created_at),
+  };
+}
+
+export function mapWorkoutLog(row: WorkoutLogRow): WorkoutLog {
+  return {
+    id: row.id,
+    routineId: row.routine_id,
+    routineVersion: row.routine_version,
+    performedOn: row.performed_on,
+    dayIndex: row.day_index,
+    completed: Boolean(row.completed),
+    durationMinutes: row.duration_minutes,
+    notes: row.notes,
     createdAt: toIso(row.created_at),
   };
 }

@@ -569,4 +569,150 @@ describeApi('API con PostgreSQL', () => {
         .expect(200);
     });
   });
+
+  describe('registro de entrenamiento', () => {
+    const memberPassword = 'clave-socio-123';
+    const emailA = `entreno-a-${stamp}@example.com`;
+    const emailB = `entreno-b-${stamp}@example.com`;
+    const performedOn = '2026-06-15';
+    const from = '2026-06-01';
+    const to = '2026-06-30';
+    let routineA: { id: number; version: number; days: number };
+
+    beforeAll(async () => {
+      const admin = await loginAgent();
+      await admin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+    });
+
+    async function createMemberWithRoutine(email: string, dni: string, firstName: string) {
+      const admin = await loginAgent();
+      const created = await admin
+        .post('/api/members')
+        .send({ firstName, lastName: 'Entreno', email, dni })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+      const input = {
+        goal: 'general_health',
+        level: 'beginner',
+        daysPerWeek: 3,
+        sessionMinutes: 60,
+        equipment: ['bodyweight', 'dumbbells', 'machines', 'bench', 'bands'],
+        sport: 'none',
+        conditions: [],
+        injuries: '',
+        medicalClearance: true,
+        parq: [],
+        notes: '',
+      };
+      const preview = await admin
+        .post(`/api/members/${memberId}/routines/preview`)
+        .send(input)
+        .expect(200);
+      const saved = await admin
+        .post(`/api/members/${memberId}/routines`)
+        .send({ input: { ...input, seed: preview.body.seed }, plan: preview.body.plan })
+        .expect(201);
+      return {
+        memberId,
+        routine: {
+          id: saved.body.routine.id as number,
+          version: saved.body.routine.version as number,
+          days: preview.body.plan.days.length as number,
+        },
+      };
+    }
+
+    async function registerAndLogin(email: string, dni: string, firstName: string) {
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName,
+          lastName: 'Entreno',
+          email,
+          password: memberPassword,
+          portalPassword: PORTAL_PASSWORD,
+          dni,
+        })
+        .expect(201);
+      return loginAgent(email, memberPassword);
+    }
+
+    it('registra una sesión, la lista y evita duplicados', async () => {
+      const { routine } = await createMemberWithRoutine(
+        emailA,
+        `ENT-A-${stamp}`,
+        'Entreno A',
+      );
+      routineA = routine;
+      const agent = await registerAndLogin(emailA, `ENT-A-${stamp}`, 'Entreno A');
+
+      const created = await agent
+        .post('/api/me/training')
+        .send({ routineId: routineA.id, dayIndex: 0, performedOn })
+        .expect(201);
+      const logId = created.body.log.id as number;
+      expect(created.body.log).toMatchObject({
+        routineId: routineA.id,
+        routineVersion: routineA.version,
+        performedOn,
+        dayIndex: 0,
+      });
+
+      // Marcar la misma sesión otra vez no duplica.
+      const again = await agent
+        .post('/api/me/training')
+        .send({ routineId: routineA.id, dayIndex: 0, performedOn })
+        .expect(201);
+      expect(again.body.log.id).toBe(logId);
+
+      const list = await agent.get(`/api/me/training?from=${from}&to=${to}`).expect(200);
+      expect(list.body.logs).toHaveLength(1);
+      expect(list.body.logs[0].id).toBe(logId);
+
+      // Un día que la rutina no tiene se rechaza.
+      await agent
+        .post('/api/me/training')
+        .send({ routineId: routineA.id, dayIndex: 6, performedOn })
+        .expect(400);
+
+      // Rango invertido: error de validación.
+      await agent.get(`/api/me/training?from=${to}&to=${from}`).expect(400);
+    });
+
+    it('aísla los registros entre socios', async () => {
+      const { routine: routineB } = await createMemberWithRoutine(
+        emailB,
+        `ENT-B-${stamp}`,
+        'Entreno B',
+      );
+      const agentB = await registerAndLogin(emailB, `ENT-B-${stamp}`, 'Entreno B');
+
+      // No puede registrar contra la rutina de otro socio.
+      await agentB
+        .post('/api/me/training')
+        .send({ routineId: routineA.id, dayIndex: 0, performedOn })
+        .expect(404);
+
+      // Solo ve sus propios registros (ninguno).
+      const listB = await agentB.get(`/api/me/training?from=${from}&to=${to}`).expect(200);
+      expect(listB.body.logs).toHaveLength(0);
+
+      // El socio A sigue viendo el suyo y B no puede borrarlo.
+      const agentA = await loginAgent(emailA, memberPassword);
+      const listA = await agentA.get(`/api/me/training?from=${from}&to=${to}`).expect(200);
+      const logId = listA.body.logs[0].id as number;
+      await agentB.delete(`/api/me/training/${logId}`).expect(404);
+
+      // El dueño puede deshacer y el registro desaparece.
+      await agentA.delete(`/api/me/training/${logId}`).expect(204);
+      const after = await agentA.get(`/api/me/training?from=${from}&to=${to}`).expect(200);
+      expect(after.body.logs).toHaveLength(0);
+      await agentA.delete(`/api/me/training/${logId}`).expect(404);
+
+      expect(routineB.days).toBeGreaterThan(0);
+    });
+  });
 });

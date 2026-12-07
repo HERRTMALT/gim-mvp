@@ -18,6 +18,7 @@ import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MemberFormPage } from './pages/MemberFormPage';
 import { MemberPortalPage } from './pages/MemberPortalPage';
 import { MemberRoutinePage } from './pages/MemberRoutinePage';
+import { MemberTrainingPage } from './pages/MemberTrainingPage';
 import { MembersPage } from './pages/MembersPage';
 import { PlansPage } from './pages/PlansPage';
 import { PortalSettingsPage } from './pages/PortalSettingsPage';
@@ -121,6 +122,7 @@ export default function App() {
                 <Route element={<RoleRoute allow={['member']} />}>
                   <Route element={<MemberLayout />}>
                     <Route path="portal" element={<MemberPortalPage />} />
+                    <Route path="portal/entrenamiento" element={<MemberTrainingPage />} />
                     <Route path="portal/rutinas/:id" element={<MemberRoutinePage />} />
                   </Route>
                 </Route>
