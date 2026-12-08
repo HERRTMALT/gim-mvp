@@ -83,7 +83,7 @@ function Navigation() {
 
 function MobileNavigation() {
   return (
-    <nav className="flex flex-1 items-center gap-1">
+    <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -93,9 +93,9 @@ function MobileNavigation() {
             end={item.end}
             className={({ isActive }) =>
               cn(
-                'flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition',
+                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition',
                 isActive
-                  ? 'bg-emerald-50 text-emerald-700'
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 ring-inset'
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
               )
             }
@@ -201,12 +201,33 @@ export function AppLayout() {
 
       <div className="lg:pl-72 xl:pl-[19rem]">
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
-          <div className="flex h-14 items-center gap-2 px-3">
-            <Link to="/" aria-label="Ir al panel" className="shrink-0">
+          <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-4">
+            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-2.5">
               <LogoIcon compact />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold leading-tight text-slate-900">{gymName}</p>
+                <p className="truncate text-[11px] font-medium text-slate-500">Panel de gestión</p>
+              </div>
             </Link>
-            <MobileNavigation />
+            <div className="flex shrink-0 items-center gap-1">
+              <Link
+                to="/socios/nuevo"
+                aria-label="Nuevo socio"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
+              >
+                <Plus className="h-4 w-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setLogoutOpen(true)}
+                aria-label="Cerrar sesión"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
+          <MobileNavigation />
         </header>
 
         <main
