@@ -2,7 +2,7 @@
 
 **Propósito:** dejar constancia del avance real de la migración multi-usuario y de las fases que faltan, para que cualquier sesión nueva sepa qué está hecho, qué no y con qué criterios continuar.
 
-**Última actualización:** 7 de diciembre de 2026.
+**Última actualización:** 8 de diciembre de 2026.
 
 > Este archivo manda sobre el estado de la migración. `docs/DOCUMENTACION_TECNICA.md` describe el diseño objetivo, pero algunas secciones quedaron desactualizadas (ver «Reglas de lectura»).
 
@@ -153,31 +153,43 @@ npm run build
 
 ---
 
-## Fase 4 — Eventos e inscripciones
+## Fase 4 — Eventos e inscripciones (HECHA)
 
-**Objetivo:** absorber el proyecto `form-refaccionado` dentro de la app.
+Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta sesión**.
 
-### Alcance
+### Entregado
 
-- Tablas `events` y `event_inscriptions` (ver modelo en `DOCUMENTACION_TECNICA.md` §6.3).
-- Máquina de estados en un solo lugar: `draft → published → closed → archived`.
-- Endpoints admin: ABM de eventos y listado de inscriptos.
-- Endpoints socio: ver evento publicado, inscribirse y cancelar.
-- Reglas heredadas: nombre/apellido ≥ 3, email válido, teléfono `^[\d\s+-]{8,20}$`, cierre de inscripción 1 h antes, cancelación hasta 2 h antes.
-- `event_inscriptions` guarda snapshot de nombre/apellido/email/teléfono. `UNIQUE(event_id, member_id)` da idempotencia.
-- Auditar inscripción/cancelación.
+- **Tablas `events` y `event_inscriptions`** (`supabase/migrations/20261208000000_events.sql`):
+  - `events`: título, descripción, `event_at`, `registration_closes_at` (evento − 1 h), `cancellation_deadline` (evento − 2 h), estado, cupo y `created_by`.
+  - `event_inscriptions`: snapshot de nombre/apellido/email/teléfono, `cancelled_at`, FK compuesta a `members` y `UNIQUE(event_id, member_id)`.
+  - RLS y revoke para `anon`/`authenticated`.
+- **Máquina de estados** en `src/server/modules/events/service.ts`: `draft → published → closed → archived`, más `published → archived` y `draft → archived`. Las transiciones inválidas responden `CONFLICT`.
+- **API admin** (`/api/gym/events`): listar, crear (siempre en borrador), editar mientras no esté cerrado/archivado, cambiar estado y listar inscriptos (incluye cancelados).
+- **API socio** (`/api/me/events`): ver eventos publicados, inscribirse y cancelar. El `memberId` sale del actor; un socio solo ve sus propios datos y su inscripción.
+- **Reglas heredadas de `form-refaccionado`:** nombre/apellido ≥ 3, email válido, teléfono `^[\d\s+-]{8,20}$`, inscripción hasta 1 h antes y cancelación hasta 2 h antes.
+- **Cupo:** validado dentro de la transacción con lock de la fila del evento y conteo de inscripciones activas.
+- **Reinscripción:** cancelar conserva la fila; volver a inscribirse actualiza el snapshot y limpia `cancelled_at`.
+- **Auditoría:** `event.inscription_created` y `event.inscription_cancelled`.
+- **UI:** página admin `/eventos` (alta/edición, publicación/cierre/archivo e inscriptos) y página socio `/portal/eventos` (inscripción con datos precargados y cancelación).
+- **Tests de API:** snapshot e idempotencia, estados inválidos, ventanas de inscripción/cancelación, cupo, aislamiento entre socios y auditoría.
 
-### Archivos
+### Atajos conscientes / deuda de Fase 4
 
-- Módulo nuevo `src/server/modules/events/{routes,controller,service,repository}.ts`.
-- Schemas compartidos y páginas admin/socio.
-- Migración nueva + regenerar.
+- No hay notificaciones por email de inscripción ni cancelación.
+- Los estados no cambian solos: publicar/cerrar/archivar es manual. Las fechas bloquean inscripciones aunque el estado siga en `published`.
+- El listado del admin incluye inscripciones canceladas; el conteo y el cupo usan solo las activas.
+- No hay ubicación, imágenes ni preguntas personalizadas por evento.
+- Sin paginación: alcanza para el volumen actual de eventos e inscriptos.
+- El socio no puede editar una inscripción activa; debe cancelar y volver a inscribirse dentro de la ventana.
 
-### Criterio de terminado
+### Verificación usada
 
-- Admin publica un evento y un socio se inscribe una sola vez.
-- Cancelación respeta la ventana; estados inválidos se rechazan.
-- Tests de ventanas, estados, cupo y snapshot.
+```bash
+npm run typecheck
+npm test
+TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
+npm run build
+```
 
 ---
 
@@ -239,7 +251,7 @@ npm run build
 ## Orden recomendado
 
 ```
-Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 → Fase 5 → Fase 6
+Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 (hecha) → Fase 5 → Fase 6
                                           ↘ Fase 7 (continuo, sin bloquear)
 ```
 

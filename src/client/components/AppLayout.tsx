@@ -1,6 +1,7 @@
 import { useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  CalendarDays,
   CreditCard,
   Dumbbell,
   KeyRound,
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Panel', shortLabel: 'Panel', icon: LayoutDashboard, end: true },
   { to: '/socios', label: 'Socios', shortLabel: 'Socios', icon: Users, end: false },
   { to: '/planes', label: 'Planes y precios', shortLabel: 'Planes', icon: CreditCard, end: false },
+  { to: '/eventos', label: 'Eventos', shortLabel: 'Eventos', icon: CalendarDays, end: false },
   { to: '/cuentas', label: 'Cuentas de socios', shortLabel: 'Cuentas', icon: UserCog, end: false },
   { to: '/portal-socios', label: 'Portal de socios', shortLabel: 'Portal', icon: KeyRound, end: false },
 ];

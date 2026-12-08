@@ -1,5 +1,8 @@
 import type {
   Condition,
+  Event,
+  EventInscription,
+  EventStatus,
   Member,
   MemberHealth,
   MemberListItem,
@@ -72,6 +75,32 @@ export type MembershipRow = {
 export type MemberListRow = MemberRow & {
   plan_name: string | null;
   membership_ends_on: string | null;
+};
+
+export type EventRow = {
+  id: number;
+  title: string;
+  description: string;
+  event_at: string | Date;
+  registration_closes_at: string | Date;
+  cancellation_deadline: string | Date;
+  status: EventStatus;
+  max_attendees: number | null;
+  inscription_count: number;
+  created_at: string | Date;
+  updated_at: string | Date;
+};
+
+export type EventInscriptionRow = {
+  id: number;
+  event_id: number;
+  member_id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  cancelled_at: string | Date | null;
+  created_at: string | Date;
 };
 
 export type WorkoutLogRow = {
@@ -224,6 +253,36 @@ export function mapRoutineListItem(row: RoutineRow): RoutineListItem {
     source: row.source,
     goalLabel: plan.summary.goalLabel,
     daysPerWeek: plan.summary.daysPerWeek,
+    createdAt: toIso(row.created_at),
+  };
+}
+
+export function mapEvent(row: EventRow): Event {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    eventAt: toIso(row.event_at),
+    registrationClosesAt: toIso(row.registration_closes_at),
+    cancellationDeadline: toIso(row.cancellation_deadline),
+    status: row.status,
+    maxAttendees: row.max_attendees,
+    inscriptionCount: row.inscription_count,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+export function mapEventInscription(row: EventInscriptionRow): EventInscription {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    memberId: row.member_id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    email: row.email,
+    phone: row.phone,
+    cancelledAt: row.cancelled_at ? toIso(row.cancelled_at) : null,
     createdAt: toIso(row.created_at),
   };
 }

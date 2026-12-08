@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CONDITIONS,
   EQUIPMENT,
+  EVENT_STATUSES,
   FOOTBALL_SEASONS,
   GOALS,
   LEVELS,
@@ -217,8 +218,36 @@ export const trainingQuerySchema = z
     { message: 'El rango de fechas no es válido', path: ['to'] },
   );
 
+export const eventInputSchema = z.object({
+  title: z.string().trim().min(3, 'El título debe tener al menos 3 caracteres').max(120),
+  description: z.string().trim().max(2000).optional().default(''),
+  eventAt: z
+    .string()
+    .datetime({ offset: true, message: 'Ingresá la fecha y hora del evento' }),
+  maxAttendees: z.number().int().positive().max(10_000).nullable().optional().default(null),
+});
+
+export const eventStatusSchema = z.object({
+  status: z.enum(EVENT_STATUSES),
+});
+
+// Reglas heredadas de form-refaccionado: nombre/apellido >= 3, email válido,
+// teléfono con 8 a 20 dígitos, espacios, + o -.
+export const inscriptionInputSchema = z.object({
+  firstName: z.string().trim().min(3, 'El nombre debe tener al menos 3 caracteres').max(80),
+  lastName: z.string().trim().min(3, 'El apellido debe tener al menos 3 caracteres').max(80),
+  email: emailInput,
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[\d\s+-]{8,20}$/, 'Ingresá un teléfono válido de 8 a 20 caracteres'),
+});
+
 export type TrainingLogInput = z.infer<typeof trainingLogSchema>;
 export type TrainingQueryInput = z.infer<typeof trainingQuerySchema>;
+export type EventInput = z.infer<typeof eventInputSchema>;
+export type EventStatusInput = z.infer<typeof eventStatusSchema>;
+export type InscriptionInput = z.infer<typeof inscriptionInputSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type AdminCreateInput = z.infer<typeof adminCreateSchema>;

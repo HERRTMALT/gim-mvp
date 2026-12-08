@@ -14,6 +14,7 @@ import {
 } from './modules/auth/middleware';
 import { authRouter } from './modules/auth/routes';
 import { dashboardRouter } from './modules/dashboard/routes';
+import { adminEventsRouter, memberEventsRouter } from './modules/events/routes';
 import { generalRouter } from './modules/general/routes';
 import { gymRouter } from './modules/gym/routes';
 import { meRouter } from './modules/me/routes';
@@ -69,8 +70,10 @@ export function createApp() {
   app.use('/api', requireAuth);
   app.use('/api', requirePasswordChanged);
   app.use('/api/me', requireRole('member'), meRouter);
+  app.use('/api/me/events', requireRole('member'), memberEventsRouter);
   app.use('/api/general', requireRole('super_admin'), generalRouter);
   app.use('/api/gym', requireRole('admin'), gymRouter);
+  app.use('/api/gym/events', requireRole('admin'), adminEventsRouter);
 
   // Desde acá solo el admin del gimnasio; el super_admin no ve datos de socios.
   app.use('/api', requireRole('admin'));

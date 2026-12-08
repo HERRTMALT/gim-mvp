@@ -715,4 +715,245 @@ describeApi('API con PostgreSQL', () => {
       expect(routineB.days).toBeGreaterThan(0);
     });
   });
+
+  describe('eventos e inscripciones', () => {
+    const memberPassword = 'clave-socio-123';
+    const future = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
+    beforeAll(async () => {
+      const admin = await loginAgent();
+      await admin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+    });
+
+    async function registerAndLogin(email: string, firstName: string) {
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName,
+          lastName: 'Evento',
+          email,
+          password: memberPassword,
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(201);
+      return loginAgent(email, memberPassword);
+    }
+
+    async function createPublishedEvent(
+      admin: Awaited<ReturnType<typeof loginAgent>>,
+      overrides: Record<string, unknown> = {},
+    ) {
+      const created = await admin
+        .post('/api/gym/events')
+        .send({
+          title: `Evento ${stamp}`,
+          description: 'Actividad de prueba',
+          eventAt: future(72),
+          maxAttendees: null,
+          ...overrides,
+        })
+        .expect(201);
+      const eventId = created.body.event.id as number;
+      await admin
+        .patch(`/api/gym/events/${eventId}/status`)
+        .send({ status: 'published' })
+        .expect(200);
+      return { eventId, created: created.body.event };
+    }
+
+    it('publica un evento y el socio se inscribe una sola vez con snapshot', async () => {
+      const admin = await loginAgent();
+      const email = `evento-a-${stamp}@example.com`;
+      const member = await registerAndLogin(email, 'Socio Evento');
+
+      const eventAt = future(72);
+      const draft = await admin
+        .post('/api/gym/events')
+        .send({ title: 'Clase de prueba', description: 'Traé agua', eventAt, maxAttendees: 10 })
+        .expect(201);
+      const eventId = draft.body.event.id as number;
+      expect(draft.body.event.status).toBe('draft');
+      // Las ventanas se derivan de la fecha del evento.
+      expect(
+        Date.parse(eventAt) - Date.parse(draft.body.event.registrationClosesAt),
+      ).toBe(3_600_000);
+      expect(
+        Date.parse(eventAt) - Date.parse(draft.body.event.cancellationDeadline),
+      ).toBe(7_200_000);
+
+      // Un borrador no se lista ni acepta inscripciones.
+      const before = await member.get('/api/me/events').expect(200);
+      expect(before.body.events.some((item: { id: number }) => item.id === eventId)).toBe(false);
+      await member
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({ firstName: 'Socio', lastName: 'Evento', email, phone: '11 5555-5555' })
+        .expect(409);
+
+      // Transición inválida: de borrador a cerrado.
+      await admin
+        .patch(`/api/gym/events/${eventId}/status`)
+        .send({ status: 'closed' })
+        .expect(409);
+
+      await admin
+        .patch(`/api/gym/events/${eventId}/status`)
+        .send({ status: 'published' })
+        .expect(200);
+      // Publicar dos veces no es una transición válida.
+      await admin
+        .patch(`/api/gym/events/${eventId}/status`)
+        .send({ status: 'published' })
+        .expect(409);
+
+      const list = await member.get('/api/me/events').expect(200);
+      const listed = list.body.events.find((item: { id: number }) => item.id === eventId);
+      expect(listed).toBeTruthy();
+      expect(listed.myInscription).toBeNull();
+
+      // Regla heredada: teléfono inválido.
+      await member
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({ firstName: 'Socio', lastName: 'Evento', email, phone: '123' })
+        .expect(400);
+
+      const inscription = await member
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({
+          firstName: 'Nombre',
+          lastName: 'Snapshot',
+          email,
+          phone: '11 5555-5555',
+        })
+        .expect(201);
+      expect(inscription.body.inscription).toMatchObject({
+        firstName: 'Nombre',
+        lastName: 'Snapshot',
+        email,
+        phone: '11 5555-5555',
+      });
+
+      // Idempotencia: no se puede inscribir dos veces.
+      await member
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({ firstName: 'Nombre', lastName: 'Snapshot', email, phone: '11 5555-5555' })
+        .expect(409);
+
+      const inscriptions = await admin
+        .get(`/api/gym/events/${eventId}/inscriptions`)
+        .expect(200);
+      expect(inscriptions.body.inscriptions).toHaveLength(1);
+      expect(inscriptions.body.inscriptions[0]).toMatchObject({
+        firstName: 'Nombre',
+        lastName: 'Snapshot',
+        cancelledAt: null,
+      });
+
+      const afterInscription = await member.get('/api/me/events').expect(200);
+      const mine = afterInscription.body.events.find(
+        (item: { id: number }) => item.id === eventId,
+      );
+      expect(mine.myInscription.id).toBe(inscription.body.inscription.id);
+
+      await member.delete(`/api/me/events/${eventId}/inscriptions`).expect(204);
+      await member.delete(`/api/me/events/${eventId}/inscriptions`).expect(404);
+
+      const afterCancel = await admin
+        .get(`/api/gym/events/${eventId}/inscriptions`)
+        .expect(200);
+      expect(afterCancel.body.inscriptions[0].cancelledAt).toBeTruthy();
+
+      const db = await import('../src/server/infra/db/index');
+      const audit = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action IN ('event.inscription_created', 'event.inscription_cancelled')
+           AND metadata->>'eventId' = $1`,
+        [String(eventId)],
+      );
+      expect(audit?.count ?? 0).toBe(2);
+    });
+
+    it('respeta las ventanas de inscripción y cancelación', async () => {
+      const admin = await loginAgent();
+      const email = `evento-b-${stamp}@example.com`;
+      const member = await registerAndLogin(email, 'Socio Ventana');
+      const { eventId } = await createPublishedEvent(admin);
+      const db = await import('../src/server/infra/db/index');
+
+      await member
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({ firstName: 'Socio', lastName: 'Ventana', email, phone: '11 4444-4444' })
+        .expect(201);
+
+      // Simulamos que ya pasó el plazo de cancelación.
+      await db.execute(
+        `UPDATE events SET cancellation_deadline = now() - interval '1 minute' WHERE id = $1`,
+        [eventId],
+      );
+      const cancelLate = await member
+        .delete(`/api/me/events/${eventId}/inscriptions`)
+        .expect(409);
+      expect(cancelLate.body.error.code).toBe('CONFLICT');
+
+      // Simulamos que ya cerró la inscripción en un evento distinto.
+      const closed = await createPublishedEvent(admin);
+      await db.execute(
+        `UPDATE events SET registration_closes_at = now() - interval '1 minute' WHERE id = $1`,
+        [closed.eventId],
+      );
+      await member
+        .post(`/api/me/events/${closed.eventId}/inscriptions`)
+        .send({ firstName: 'Socio', lastName: 'Ventana', email, phone: '11 4444-4444' })
+        .expect(409);
+
+      // No se puede publicar un evento con fecha pasada.
+      const past = await admin
+        .post('/api/gym/events')
+        .send({
+          title: 'Evento pasado',
+          eventAt: new Date(Date.now() - 3_600_000).toISOString(),
+        })
+        .expect(201);
+      await admin
+        .patch(`/api/gym/events/${past.body.event.id}/status`)
+        .send({ status: 'published' })
+        .expect(400);
+    });
+
+    it('respeta el cupo y aísla las inscripciones entre socios', async () => {
+      const admin = await loginAgent();
+      const emailA = `evento-c-${stamp}@example.com`;
+      const emailB = `evento-d-${stamp}@example.com`;
+      const memberA = await registerAndLogin(emailA, 'Socio Cupo A');
+      const memberB = await registerAndLogin(emailB, 'Socio Cupo B');
+
+      const { eventId } = await createPublishedEvent(admin, { maxAttendees: 1 });
+
+      await memberA
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({ firstName: 'Socio', lastName: 'Cupo A', email: emailA, phone: '11 3333-3333' })
+        .expect(201);
+
+      const full = await memberB
+        .post(`/api/me/events/${eventId}/inscriptions`)
+        .send({ firstName: 'Socio', lastName: 'Cupo B', email: emailB, phone: '11 2222-2222' })
+        .expect(409);
+      expect(full.body.error.code).toBe('CONFLICT');
+
+      await admin.get(`/api/gym/events/${eventId}/inscriptions`).expect(200);
+      const listB = await memberB.get('/api/me/events').expect(200);
+      const eventForB = listB.body.events.find((item: { id: number }) => item.id === eventId);
+      expect(eventForB.myInscription).toBeNull();
+
+      // El socio B no tiene inscripción que cancelar.
+      await memberB.delete(`/api/me/events/${eventId}/inscriptions`).expect(404);
+
+      // El admin no puede usar los endpoints del socio.
+      await admin.get('/api/me/events').expect(403);
+      // El socio no puede administrar eventos.
+      await memberA.get('/api/gym/events').expect(403);
+    });
+  });
 });

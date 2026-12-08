@@ -10,11 +10,13 @@ import { Alert, Button, Card, SplashScreen } from './components/ui';
 import { AccountsPage } from './pages/AccountsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { EventsPage } from './pages/EventsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GeneralPage } from './pages/GeneralPage';
 import { LoginPage } from './pages/LoginPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
+import { MemberEventsPage } from './pages/MemberEventsPage';
 import { MemberFormPage } from './pages/MemberFormPage';
 import { MemberPortalPage } from './pages/MemberPortalPage';
 import { MemberRoutinePage } from './pages/MemberRoutinePage';
@@ -113,6 +115,7 @@ export default function App() {
                     <Route path="rutinas/:id" element={<RoutineViewPage />} />
                     <Route path="rutinas/:id/editar" element={<RoutineEditorPage />} />
                     <Route path="planes" element={<PlansPage />} />
+                    <Route path="eventos" element={<EventsPage />} />
                     <Route path="cuentas" element={<AccountsPage />} />
                     <Route path="portal-socios" element={<PortalSettingsPage />} />
                   </Route>
@@ -123,6 +126,7 @@ export default function App() {
                   <Route element={<MemberLayout />}>
                     <Route path="portal" element={<MemberPortalPage />} />
                     <Route path="portal/entrenamiento" element={<MemberTrainingPage />} />
+                    <Route path="portal/eventos" element={<MemberEventsPage />} />
                     <Route path="portal/rutinas/:id" element={<MemberRoutinePage />} />
                   </Route>
                 </Route>

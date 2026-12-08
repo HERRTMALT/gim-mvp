@@ -283,6 +283,46 @@ export type WorkoutLog = {
   createdAt: string;
 };
 
+export const EVENT_STATUSES = ['draft', 'published', 'closed', 'archived'] as const;
+export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
+  draft: 'Borrador',
+  published: 'Publicado',
+  closed: 'Cerrado',
+  archived: 'Archivado',
+};
+
+export type Event = {
+  id: number;
+  title: string;
+  description: string;
+  eventAt: string;
+  registrationClosesAt: string;
+  cancellationDeadline: string;
+  status: EventStatus;
+  maxAttendees: number | null;
+  inscriptionCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EventInscription = {
+  id: number;
+  eventId: number;
+  memberId: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  cancelledAt: string | null;
+  createdAt: string;
+};
+
+export type MemberEvent = Event & {
+  myInscription: EventInscription | null;
+};
+
 export type RoutineInput = {
   goal: Goal;
   level: Level;

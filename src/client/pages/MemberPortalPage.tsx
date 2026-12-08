@@ -107,6 +107,24 @@ export function MemberPortalPage() {
       </div>
 
       <Card>
+        <CardContent className="flex flex-col gap-2 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-emerald-600" />
+            <div>
+              <p className="font-semibold text-slate-800">Eventos del gimnasio</p>
+              <p className="text-sm text-slate-500">Inscribite a las próximas actividades.</p>
+            </div>
+          </div>
+          <Link
+            to="/portal/eventos"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+          >
+            Ver eventos <ChevronRight className="h-4 w-4" />
+          </Link>
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader className="flex-row items-center gap-2">
           <Dumbbell className="h-5 w-5 text-emerald-600" />
           <CardTitle>Historial de rutinas</CardTitle>
