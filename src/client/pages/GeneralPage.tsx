@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Building2, LogOut, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, LogOut, Pencil, Plus, ShieldCheck, UserPlus, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -16,6 +17,7 @@ import {
   Field,
   Input,
   LoadingBlock,
+  Modal,
   PageHeader,
   Select,
 } from '../components/ui';
@@ -24,9 +26,18 @@ type Gym = {
   id: number;
   name: string;
   slug: string;
-  status: string;
-  plan: string;
+  status: 'trial' | 'active' | 'suspended';
+  plan: 'basic' | 'premium';
   member_portal_enabled: boolean;
+  monthly_price_cents: number;
+  paid_until: string | null;
+  grace_days: number;
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
+  notes: string;
+  active_members: number;
+  expiring_soon: number;
   created_at: string;
 };
 
@@ -34,171 +45,190 @@ type Admin = {
   id: number;
   email: string;
   gym_id: number;
-  status: string;
-  gym_name: string | null;
+  status: 'active' | 'disabled';
+  must_change_password: boolean;
+  last_login_at: string | null;
   created_at: string;
+  gym_name: string | null;
+};
+
+type Payment = {
+  id: number;
+  period_start: string;
+  period_end: string;
+  amount_cents: number;
+  method: string;
+  reference: string;
+  notes: string;
+  approved_at: string;
 };
 
 type AdminValues = { email: string; password: string; gymId: string };
+type GymValues = {
+  name: string; slug: string; plan: 'basic' | 'premium'; status: 'trial' | 'active' | 'suspended';
+  monthlyPriceCents: string; graceDays: string; contactName: string; contactEmail: string; contactPhone: string; notes: string;
+};
+type PaymentValues = { periodStart: string; periodEnd: string; amountCents: string; method: string; reference: string; notes: string };
+
+const emptyGym: GymValues = { name: '', slug: '', plan: 'basic', status: 'trial', monthlyPriceCents: '0', graceDays: '5', contactName: '', contactEmail: '', contactPhone: '', notes: '' };
 
 export function GeneralPage() {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
+  const [editingGym, setEditingGym] = useState<Gym | null>(null);
+  const [paymentsGym, setPaymentsGym] = useState<Gym | null>(null);
+  const [adminAction, setAdminAction] = useState<Admin | null>(null);
 
-  const gymsQuery = useQuery({
-    queryKey: ['general-gyms'],
-    queryFn: () => api<{ gyms: Gym[] }>('/general/gyms'),
+  const gymsQuery = useQuery({ queryKey: ['general-gyms'], queryFn: () => api<{ gyms: Gym[] }>('/general/gyms') });
+  const adminsQuery = useQuery({ queryKey: ['general-admins'], queryFn: () => api<{ admins: Admin[] }>('/general/admins') });
+  const paymentsQuery = useQuery({
+    queryKey: ['general-payments', paymentsGym?.id],
+    queryFn: () => api<{ payments: Payment[] }>(`/general/gyms/${paymentsGym!.id}/payments`),
+    enabled: Boolean(paymentsGym),
   });
-  const adminsQuery = useQuery({
-    queryKey: ['general-admins'],
-    queryFn: () => api<{ admins: Admin[] }>('/general/admins'),
+
+  const adminForm = useForm<AdminValues>({ defaultValues: { email: '', password: '', gymId: '' } });
+  const gymForm = useForm<GymValues>({ defaultValues: emptyGym });
+  const paymentForm = useForm<PaymentValues>({ defaultValues: { periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' } });
+  const adminEditForm = useForm<{ status: 'active' | 'disabled'; password: string; mustChangePassword: boolean }>();
+
+  function invalidate() {
+    void queryClient.invalidateQueries({ queryKey: ['general-gyms'] });
+    void queryClient.invalidateQueries({ queryKey: ['general-admins'] });
+    void queryClient.invalidateQueries({ queryKey: ['general-payments'] });
+  }
+
+  const createAdmin = useMutation({
+    mutationFn: (values: AdminValues) => api('/general/admins', { method: 'POST', body: { email: values.email, password: values.password, gymId: Number(values.gymId) } }),
+    onSuccess: () => { toast.success('Admin creado'); adminForm.reset(); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<AdminValues>({ defaultValues: { email: '', password: '', gymId: '' } });
-
-  const mutation = useMutation({
-    mutationFn: (values: AdminValues) =>
-      api('/general/admins', {
-        method: 'POST',
-        body: {
-          email: values.email,
-          password: values.password,
-          gymId: Number(values.gymId),
-        },
-      }),
-    onSuccess: () => {
-      toast.success('Admin creado');
-      reset();
-      void queryClient.invalidateQueries({ queryKey: ['general-admins'] });
+  const saveGym = useMutation({
+    mutationFn: (values: GymValues) => {
+      const body = { ...values, monthlyPriceCents: Math.round(Number(values.monthlyPriceCents || 0) * 100), graceDays: Number(values.graceDays || 0) };
+      return editingGym?.id
+        ? api(`/general/gyms/${editingGym.id}`, { method: 'PATCH', body })
+        : api('/general/gyms', { method: 'POST', body });
     },
+    onSuccess: () => { toast.success(editingGym ? 'Gimnasio actualizado' : 'Gimnasio creado'); setEditingGym(null); gymForm.reset(emptyGym); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const setGymStatus = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: Gym['status'] }) =>
+      api(`/general/gyms/${id}/status`, { method: 'PATCH', body: { status } }),
+    onSuccess: () => { toast.success('Estado actualizado'); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const saveAdmin = useMutation({
+    mutationFn: (values: { status: 'active' | 'disabled'; password: string; mustChangePassword: boolean }) => {
+      const body: Record<string, unknown> = { status: values.status, mustChangePassword: values.mustChangePassword };
+      if (values.password.trim()) body.password = values.password;
+      return api(`/general/admins/${adminAction!.id}`, { method: 'PATCH', body });
+    },
+    onSuccess: () => { toast.success('Admin actualizado'); setAdminAction(null); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const addPayment = useMutation({
+    mutationFn: (values: PaymentValues) =>
+      api(`/general/gyms/${paymentsGym!.id}/payments`, {
+        method: 'POST',
+        body: { ...values, amountCents: Math.round(Number(values.amountCents || 0) * 100) },
+      }),
+    onSuccess: () => { toast.success('Pago registrado'); paymentForm.reset({ periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' }); invalidate(); },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
   const gyms = gymsQuery.data?.gyms ?? [];
   const admins = adminsQuery.data?.admins ?? [];
 
+  function openGym(gym?: Gym) {
+    setEditingGym(gym ?? ({ id: 0 } as Gym));
+    gymForm.reset(gym ? {
+      name: gym.name, slug: gym.slug, plan: gym.plan, status: gym.status,
+      monthlyPriceCents: String(gym.monthly_price_cents / 100), graceDays: String(gym.grace_days),
+      contactName: gym.contact_name, contactEmail: gym.contact_email, contactPhone: gym.contact_phone, notes: gym.notes,
+    } : emptyGym);
+  }
+
+  function openAdmin(admin: Admin) {
+    setAdminAction(admin);
+    adminEditForm.reset({ status: admin.status, password: '', mustChangePassword: admin.must_change_password });
+  }
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-bold leading-tight text-slate-900">Panel general</p>
-              <p className="text-xs text-slate-500">{user?.email}</p>
-            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><ShieldCheck className="h-5 w-5" /></div>
+            <div><p className="font-bold leading-tight text-slate-900">Panel general</p><p className="text-xs text-slate-500">{user?.email}</p></div>
           </div>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
-          >
+          <button type="button" onClick={() => void logout()} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700">
             <LogOut className="h-4 w-4" /> Salir
           </button>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        <PageHeader
-          title="Gimnasios y administradores"
-          description="Solo el admin general puede crear cuentas de gim-admin."
-        />
+        <PageHeader title="Gimnasios y administradores" description="Gestión de la plataforma. Sin acceso a datos de socios." />
 
-        {gymsQuery.error && (
-          <Alert variant="danger" title="No pudimos cargar los gimnasios">
-            {getErrorMessage(gymsQuery.error)}
-          </Alert>
-        )}
+        {gymsQuery.error && <Alert variant="danger" title="No pudimos cargar los gimnasios">{getErrorMessage(gymsQuery.error)}</Alert>}
 
         <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
           <Card>
-            <CardHeader className="flex-row items-center gap-2">
-              <UserPlus className="h-5 w-5 text-emerald-600" />
-              <CardTitle>Nuevo gim-admin</CardTitle>
-            </CardHeader>
+            <CardHeader className="flex-row items-center gap-2"><UserPlus className="h-5 w-5 text-emerald-600" /><CardTitle>Nuevo gim-admin</CardTitle></CardHeader>
             <CardContent className="pt-4">
-              <form
-                className="space-y-4"
-                onSubmit={handleSubmit((values) => mutation.mutate(values))}
-                noValidate
-              >
-                <Field label="Email" htmlFor="admin-email" error={errors.email?.message} required>
-                  <Input
-                    id="admin-email"
-                    type="email"
-                    autoComplete="off"
-                    {...register('email', { required: 'Ingresá el email' })}
-                  />
+              <form className="space-y-4" onSubmit={adminForm.handleSubmit((values) => createAdmin.mutate(values))} noValidate>
+                <Field label="Email" htmlFor="admin-email" error={adminForm.formState.errors.email?.message} required>
+                  <Input id="admin-email" type="email" autoComplete="off" {...adminForm.register('email', { required: 'Ingresá el email' })} />
                 </Field>
-                <Field
-                  label="Contraseña inicial"
-                  htmlFor="admin-password"
-                  error={errors.password?.message}
-                  hint="Mínimo 8 caracteres."
-                  required
-                >
-                  <Input
-                    id="admin-password"
-                    type="password"
-                    autoComplete="new-password"
-                    {...register('password', {
-                      required: 'Elegí una contraseña',
-                      minLength: { value: 8, message: 'Mínimo 8 caracteres' },
-                    })}
-                  />
+                <Field label="Contraseña inicial" htmlFor="admin-password" error={adminForm.formState.errors.password?.message} hint="Mínimo 8 caracteres." required>
+                  <Input id="admin-password" type="password" autoComplete="new-password" {...adminForm.register('password', { required: 'Elegí una contraseña', minLength: { value: 8, message: 'Mínimo 8 caracteres' } })} />
                 </Field>
-                <Field label="Gimnasio" htmlFor="admin-gym" error={errors.gymId?.message} required>
-                  <Select
-                    id="admin-gym"
-                    {...register('gymId', { required: 'Elegí un gimnasio' })}
-                  >
+                <Field label="Gimnasio" htmlFor="admin-gym" error={adminForm.formState.errors.gymId?.message} required>
+                  <Select id="admin-gym" {...adminForm.register('gymId', { required: 'Elegí un gimnasio' })}>
                     <option value="">Elegí un gimnasio</option>
-                    {gyms.map((gym) => (
-                      <option key={gym.id} value={gym.id}>
-                        {gym.name} ({gym.slug})
-                      </option>
-                    ))}
+                    {gyms.filter((g) => g.status !== 'suspended').map((gym) => <option key={gym.id} value={gym.id}>{gym.name} ({gym.slug})</option>)}
                   </Select>
                 </Field>
-                <Button type="submit" className="w-full" disabled={mutation.isPending || gyms.length === 0}>
-                  <UserPlus className="h-4 w-4" />
-                  {mutation.isPending ? 'Creando…' : 'Crear admin'}
-                </Button>
+                <Button type="submit" className="w-full" disabled={createAdmin.isPending || gyms.length === 0}><UserPlus className="h-4 w-4" />{createAdmin.isPending ? 'Creando…' : 'Crear admin'}</Button>
               </form>
             </CardContent>
           </Card>
 
           <div className="space-y-6">
             <Card>
-              <CardHeader className="flex-row items-center gap-2">
-                <Building2 className="h-5 w-5 text-emerald-600" />
-                <CardTitle>Gimnasios</CardTitle>
+              <CardHeader className="flex-row items-center justify-between gap-2">
+                <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-emerald-600" /><CardTitle>Gimnasios</CardTitle></div>
+                <Button size="sm" variant="outline" onClick={() => openGym()}><Plus className="h-4 w-4" /> Nuevo</Button>
               </CardHeader>
               <CardContent className="pt-4">
-                {gymsQuery.isLoading ? (
-                  <LoadingBlock label="Cargando gimnasios…" />
-                ) : gyms.length === 0 ? (
-                  <p className="text-sm text-slate-500">No hay gimnasios cargados.</p>
-                ) : (
+                {gymsQuery.isLoading ? <LoadingBlock label="Cargando gimnasios…" /> : gyms.length === 0 ? <p className="text-sm text-slate-500">No hay gimnasios cargados.</p> : (
                   <ul className="divide-y divide-slate-100">
                     {gyms.map((gym) => (
-                      <li key={gym.id} className="flex items-center justify-between gap-3 py-3">
-                        <div>
-                          <p className="font-medium text-slate-800">{gym.name}</p>
-                          <p className="text-xs text-slate-500">{gym.slug}</p>
+                      <li key={gym.id} className="space-y-2 py-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-medium text-slate-800">{gym.name}</p>
+                            <p className="text-xs text-slate-500">{gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}</p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant={gym.member_portal_enabled ? 'success' : 'neutral'}>{gym.member_portal_enabled ? 'Portal activo' : 'Portal cerrado'}</Badge>
+                            <Badge variant={gym.status === 'suspended' ? 'danger' : gym.status === 'active' ? 'success' : 'warning'}>{gym.status}</Badge>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant={gym.member_portal_enabled ? 'success' : 'neutral'}>
-                            {gym.member_portal_enabled ? 'Portal activo' : 'Portal cerrado'}
-                          </Badge>
-                          <Badge variant="neutral">{gym.status}</Badge>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" onClick={() => openGym(gym)}><Pencil className="h-4 w-4" /> Editar</Button>
+                          <Button size="sm" variant="outline" onClick={() => setPaymentsGym(gym)}><Wallet className="h-4 w-4" /> Pagos</Button>
+                          {gym.status === 'suspended' ? (
+                            <Button size="sm" variant="outline" disabled={setGymStatus.isPending} onClick={() => setGymStatus.mutate({ id: gym.id, status: 'active' })}>Reactivar</Button>
+                          ) : (
+                            <Button size="sm" variant="ghost" disabled={setGymStatus.isPending} onClick={() => setGymStatus.mutate({ id: gym.id, status: 'suspended' })}>Suspender</Button>
+                          )}
                         </div>
                       </li>
                     ))}
@@ -208,28 +238,20 @@ export function GeneralPage() {
             </Card>
 
             <Card>
-              <CardHeader>
-                <CardTitle>Administradores</CardTitle>
-              </CardHeader>
+              <CardHeader><CardTitle>Administradores</CardTitle></CardHeader>
               <CardContent className="pt-4">
-                {adminsQuery.isLoading ? (
-                  <LoadingBlock label="Cargando administradores…" />
-                ) : admins.length === 0 ? (
-                  <p className="text-sm text-slate-500">Todavía no hay gim-admins.</p>
-                ) : (
+                {adminsQuery.isLoading ? <LoadingBlock label="Cargando administradores…" /> : admins.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay gim-admins.</p> : (
                   <ul className="divide-y divide-slate-100">
                     {admins.map((admin) => (
-                      <li key={admin.id} className="flex items-center justify-between gap-3 py-3">
+                      <li key={admin.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div className="min-w-0">
                           <p className="truncate font-medium text-slate-800">{admin.email}</p>
-                          <p className="text-xs text-slate-500">
-                            {admin.gym_name ?? `Gimnasio ${admin.gym_id}`} · alta{' '}
-                            {formatDate(admin.created_at)}
-                          </p>
+                          <p className="text-xs text-slate-500">{admin.gym_name ?? `Gimnasio ${admin.gym_id}`} · alta {formatDate(admin.created_at)}</p>
                         </div>
-                        <Badge variant={admin.status === 'active' ? 'success' : 'warning'}>
-                          {admin.status}
-                        </Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={admin.status === 'active' ? 'success' : 'warning'}>{admin.status}</Badge>
+                          <Button size="sm" variant="outline" onClick={() => openAdmin(admin)}>Gestionar</Button>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -239,6 +261,59 @@ export function GeneralPage() {
           </div>
         </div>
       </main>
+
+      <Modal open={Boolean(editingGym)} onClose={() => setEditingGym(null)} title={editingGym?.id ? 'Editar gimnasio' : 'Nuevo gimnasio'}>
+        <form className="space-y-4" onSubmit={gymForm.handleSubmit((values) => saveGym.mutate(values))}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Nombre" htmlFor="gym-name" required><Input id="gym-name" {...gymForm.register('name', { required: true })} /></Field>
+            <Field label="Slug" htmlFor="gym-slug" required><Input id="gym-slug" {...gymForm.register('slug', { required: true })} /></Field>
+            <Field label="Plan" htmlFor="gym-plan"><Select id="gym-plan" {...gymForm.register('plan')}><option value="basic">basic</option><option value="premium">premium</option></Select></Field>
+            <Field label="Estado" htmlFor="gym-status"><Select id="gym-status" {...gymForm.register('status')}><option value="trial">trial</option><option value="active">active</option><option value="suspended">suspended</option></Select></Field>
+            <Field label="Precio mensual (ARS)" htmlFor="gym-price"><Input id="gym-price" type="number" min={0} {...gymForm.register('monthlyPriceCents')} /></Field>
+            <Field label="Días de gracia" htmlFor="gym-grace"><Input id="gym-grace" type="number" min={0} max={90} {...gymForm.register('graceDays')} /></Field>
+            <Field label="Contacto" htmlFor="gym-contact-name"><Input id="gym-contact-name" {...gymForm.register('contactName')} /></Field>
+            <Field label="Email contacto" htmlFor="gym-contact-email"><Input id="gym-contact-email" type="email" {...gymForm.register('contactEmail')} /></Field>
+            <Field label="Teléfono contacto" htmlFor="gym-contact-phone"><Input id="gym-contact-phone" {...gymForm.register('contactPhone')} /></Field>
+          </div>
+          <Field label="Notas" htmlFor="gym-notes"><Input id="gym-notes" {...gymForm.register('notes')} /></Field>
+          <div className="flex gap-2"><Button type="submit" disabled={saveGym.isPending}>Guardar</Button><Button type="button" variant="outline" onClick={() => setEditingGym(null)}>Cancelar</Button></div>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(paymentsGym)} onClose={() => setPaymentsGym(null)} title={`Pagos · ${paymentsGym?.name ?? ''}`} size="lg">
+        <div className="space-y-4">
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={paymentForm.handleSubmit((values) => addPayment.mutate(values))}>
+            <Field label="Período desde" htmlFor="pay-start" required><Input id="pay-start" type="date" {...paymentForm.register('periodStart', { required: true })} /></Field>
+            <Field label="Período hasta" htmlFor="pay-end" required><Input id="pay-end" type="date" {...paymentForm.register('periodEnd', { required: true })} /></Field>
+            <Field label="Monto (ARS)" htmlFor="pay-amount" required><Input id="pay-amount" type="number" min={0} step="0.01" {...paymentForm.register('amountCents', { required: true })} /></Field>
+            <Field label="Método" htmlFor="pay-method"><Select id="pay-method" {...paymentForm.register('method')}><option value="transfer">transfer</option><option value="cash">cash</option><option value="card">card</option><option value="other">other</option></Select></Field>
+            <Field label="Referencia" htmlFor="pay-ref"><Input id="pay-ref" {...paymentForm.register('reference')} /></Field>
+            <Field label="Notas" htmlFor="pay-notes"><Input id="pay-notes" {...paymentForm.register('notes')} /></Field>
+            <div className="sm:col-span-2"><Button type="submit" disabled={addPayment.isPending}>Registrar pago</Button></div>
+          </form>
+          {paymentsQuery.isLoading ? <LoadingBlock label="Cargando pagos…" /> : (paymentsQuery.data?.payments ?? []).length === 0 ? (
+            <p className="text-sm text-slate-500">Sin pagos registrados.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {(paymentsQuery.data?.payments ?? []).map((p) => (
+                <li key={p.id} className="py-2 text-sm">
+                  <p className="font-medium text-slate-800">{p.period_start} a {p.period_end} · ${ (p.amount_cents / 100).toFixed(2) }</p>
+                  <p className="text-slate-500">{p.method} {p.reference ? `· ${p.reference}` : ''}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(adminAction)} onClose={() => setAdminAction(null)} title={`Admin · ${adminAction?.email ?? ''}`}>
+        <form className="space-y-4" onSubmit={adminEditForm.handleSubmit((values) => saveAdmin.mutate(values))}>
+          <Field label="Estado" htmlFor="admin-status"><Select id="admin-status" {...adminEditForm.register('status')}><option value="active">active</option><option value="disabled">disabled</option></Select></Field>
+          <Field label="Nueva contraseña (opcional)" htmlFor="admin-new-password" hint="Si la cargás, se resetea y se cierran sesiones."><Input id="admin-new-password" type="password" autoComplete="new-password" {...adminEditForm.register('password')} /></Field>
+          <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" {...adminEditForm.register('mustChangePassword')} /> Forzar cambio de contraseña</label>
+          <div className="flex gap-2"><Button type="submit" disabled={saveAdmin.isPending}>Guardar</Button><Button type="button" variant="outline" onClick={() => setAdminAction(null)}>Cancelar</Button></div>
+        </form>
+      </Modal>
     </div>
   );
 }

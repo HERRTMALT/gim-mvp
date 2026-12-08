@@ -339,6 +339,87 @@ describeApi('API con PostgreSQL', () => {
       await newAdmin.get('/api/members').expect(200);
     });
 
+    it('super_admin gestiona gimnasios, admins y suspensiones', async () => {
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const adminAgent = await loginAgent();
+
+      const slug = `gym-${stamp}`;
+      const createdGym = await superAgent
+        .post('/api/general/gyms')
+        .send({ name: `Gym ${stamp}`, slug, plan: 'basic', status: 'active' })
+        .expect(201);
+      const gymId = createdGym.body.gym.id as number;
+      expect(createdGym.body.gym).toMatchObject({ slug, status: 'active' });
+
+      await superAgent
+        .patch(`/api/general/gyms/${gymId}`)
+        .send({ contactName: 'Dueño', monthlyPriceCents: 50000 })
+        .expect(200);
+
+      const gymAdminEmail = `gadmin-${stamp}@example.com`;
+      await superAgent
+        .post('/api/general/admins')
+        .send({ email: gymAdminEmail, password: 'clave-admin-123', gymId })
+        .expect(201);
+      const admins = await superAgent.get('/api/general/admins').expect(200);
+      const gymAdmin = admins.body.admins.find((a: { email: string }) => a.email === gymAdminEmail);
+      expect(gymAdmin).toBeTruthy();
+
+      const gymAdminAgent = await loginAgent(gymAdminEmail, 'clave-admin-123');
+      await gymAdminAgent.get('/api/members').expect(200);
+
+      // Reset de contraseña de admin: sesión vieja cae y entra con la nueva.
+      await superAgent
+        .patch(`/api/general/admins/${gymAdmin.id}`)
+        .send({ password: 'nueva-clave-123' })
+        .expect(200);
+      await gymAdminAgent.get('/api/members').expect(401);
+      await loginAgent(gymAdminEmail, 'nueva-clave-123');
+
+      // Deshabilitar admin.
+      await superAgent
+        .patch(`/api/general/admins/${gymAdmin.id}`)
+        .send({ status: 'disabled' })
+        .expect(200);
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email: gymAdminEmail, password: 'nueva-clave-123' })
+        .expect(401);
+      await superAgent
+        .patch(`/api/general/admins/${gymAdmin.id}`)
+        .send({ status: 'active' })
+        .expect(200);
+      const reactivated = await loginAgent(gymAdminEmail, 'nueva-clave-123');
+      await reactivated.get('/api/members').expect(200);
+
+      // Pagos de suscripción (solo estado, sin datos de socios).
+      const payment = await superAgent
+        .post(`/api/general/gyms/${gymId}/payments`)
+        .send({ periodStart: '2026-12-01', periodEnd: '2027-01-01', amountCents: 50000, method: 'transfer' })
+        .expect(201);
+      expect(payment.body.payment.amount_cents ?? payment.body.payment.amountCents).toBe(50000);
+      const payments = await superAgent.get(`/api/general/gyms/${gymId}/payments`).expect(200);
+      expect(payments.body.payments.length).toBeGreaterThanOrEqual(1);
+
+      // Suspender gimnasio: corta sesiones y bloquea login de sus admins.
+      await superAgent.patch(`/api/general/gyms/${gymId}/status`).send({ status: 'suspended' }).expect(200);
+      await reactivated.get('/api/members').expect(401);
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email: gymAdminEmail, password: 'nueva-clave-123' })
+        .expect(401);
+
+      // Reactivar.
+      await superAgent.patch(`/api/general/gyms/${gymId}/status`).send({ status: 'active' }).expect(200);
+      await loginAgent(gymAdminEmail, 'nueva-clave-123');
+
+      // super_admin no llega a datos de socios.
+      await superAgent.get('/api/members').expect(403);
+      await superAgent.get('/api/dashboard').expect(403);
+      // Admin tampoco llega a general.
+      await adminAgent.get('/api/general/gyms').expect(403);
+    });
+
     it('bloquea la cuenta tras varios intentos fallidos', async () => {
       await request(app)
         .post('/api/auth/register')

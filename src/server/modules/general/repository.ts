@@ -1,12 +1,21 @@
-import { queryAll, queryOne } from '../../infra/db';
+import { execute, queryAll, queryOne, transaction } from '../../infra/db';
 
 export type GymRow = {
   id: number;
   name: string;
   slug: string;
-  status: string;
-  plan: string;
+  status: 'trial' | 'active' | 'suspended';
+  plan: 'basic' | 'premium';
   member_portal_enabled: boolean;
+  monthly_price_cents: number;
+  paid_until: string | null;
+  grace_days: number;
+  contact_name: string;
+  contact_email: string;
+  contact_phone: string;
+  notes: string;
+  active_members: number;
+  expiring_soon: number;
   created_at: string | Date;
 };
 
@@ -14,21 +23,135 @@ export type AdminRow = {
   id: number;
   email: string;
   gym_id: number;
-  status: string;
+  status: 'active' | 'disabled';
+  must_change_password: boolean;
+  last_login_at: string | Date | null;
   created_at: string | Date;
   gym_name: string | null;
 };
 
+export type SubscriptionPaymentRow = {
+  id: number;
+  gym_id: number;
+  period_start: string;
+  period_end: string;
+  amount_cents: number;
+  method: string;
+  reference: string;
+  notes: string;
+  approved_at: string | Date;
+  created_at: string | Date;
+};
+
+const GYM_SELECT = `
+  SELECT g.id, g.name, g.slug, g.status, g.plan, g.member_portal_enabled,
+         g.monthly_price_cents, g.paid_until, g.grace_days,
+         g.contact_name, g.contact_email, g.contact_phone, g.notes, g.created_at,
+         COALESCE(m.active_members, 0)::int AS active_members,
+         COALESCE(m.expiring_soon, 0)::int AS expiring_soon
+  FROM gyms g
+  LEFT JOIN (
+    SELECT gym_id,
+      count(*) FILTER (
+        WHERE status = 'active' AND ends_on >= current_date
+      )::int AS active_members,
+      count(*) FILTER (
+        WHERE status = 'active' AND ends_on >= current_date AND ends_on <= current_date + 7
+      )::int AS expiring_soon
+    FROM memberships
+    GROUP BY gym_id
+  ) m ON m.gym_id = g.id`;
+
 export function listGyms(): Promise<GymRow[]> {
-  return queryAll<GymRow>(
-    `SELECT id, name, slug, status, plan, member_portal_enabled, created_at
-     FROM gyms ORDER BY name`,
+  return queryAll<GymRow>(`${GYM_SELECT} ORDER BY g.name`);
+}
+
+export function getGymById(id: number): Promise<GymRow | undefined> {
+  return queryOne<GymRow>(`${GYM_SELECT} WHERE g.id = $1`, [id]);
+}
+
+export function getGymStatus(id: number): Promise<{ id: number; status: string } | undefined> {
+  return queryOne('SELECT id, status FROM gyms WHERE id = $1', [id]);
+}
+
+export async function createGym(input: {
+  name: string;
+  slug: string;
+  plan: string;
+  status: string;
+  monthlyPriceCents: number;
+  graceDays: number;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  notes: string;
+}): Promise<GymRow | undefined> {
+  const row = await queryOne<{ id: number }>(
+    `INSERT INTO gyms (
+       name, slug, plan, status, monthly_price_cents, grace_days,
+       contact_name, contact_email, contact_phone, notes
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     RETURNING id`,
+    [
+      input.name,
+      input.slug,
+      input.plan,
+      input.status,
+      input.monthlyPriceCents,
+      input.graceDays,
+      input.contactName,
+      input.contactEmail,
+      input.contactPhone,
+      input.notes,
+    ],
   );
+  return row ? getGymById(row.id) : undefined;
+}
+
+export async function updateGym(
+  id: number,
+  input: Partial<{
+    name: string;
+    slug: string;
+    plan: string;
+    status: string;
+    monthlyPriceCents: number;
+    graceDays: number;
+    contactName: string;
+    contactEmail: string;
+    contactPhone: string;
+    notes: string;
+  }>,
+): Promise<GymRow | undefined> {
+  const fields: string[] = [];
+  const values: Array<string | number> = [];
+  const map: Record<string, unknown> = {
+    name: input.name,
+    slug: input.slug,
+    plan: input.plan,
+    status: input.status,
+    monthly_price_cents: input.monthlyPriceCents,
+    grace_days: input.graceDays,
+    contact_name: input.contactName,
+    contact_email: input.contactEmail,
+    contact_phone: input.contactPhone,
+    notes: input.notes,
+  };
+  for (const [column, value] of Object.entries(map)) {
+    if (value === undefined) continue;
+    values.push(value as string | number);
+    fields.push(`${column} = $${values.length}`);
+  }
+  if (fields.length === 0) return getGymById(id);
+  values.push(id);
+  await execute(`UPDATE gyms SET ${fields.join(', ')} WHERE id = $${values.length}`, values);
+  return getGymById(id);
 }
 
 export function listAdmins(): Promise<AdminRow[]> {
   return queryAll<AdminRow>(
-    `SELECT u.id, u.email, u.gym_id, u.status, u.created_at, g.name AS gym_name
+    `SELECT u.id, u.email, u.gym_id, u.status, u.must_change_password,
+            u.last_login_at, u.created_at, g.name AS gym_name
      FROM users u
      LEFT JOIN gyms g ON g.id = u.gym_id
      WHERE u.role = 'admin'
@@ -36,8 +159,15 @@ export function listAdmins(): Promise<AdminRow[]> {
   );
 }
 
-export function getGymById(id: number): Promise<{ id: number; status: string } | undefined> {
-  return queryOne('SELECT id, status FROM gyms WHERE id = $1', [id]);
+export function findAdmin(id: number): Promise<AdminRow | undefined> {
+  return queryOne<AdminRow>(
+    `SELECT u.id, u.email, u.gym_id, u.status, u.must_change_password,
+            u.last_login_at, u.created_at, g.name AS gym_name
+     FROM users u
+     LEFT JOIN gyms g ON g.id = u.gym_id
+     WHERE u.id = $1 AND u.role = 'admin'`,
+    [id],
+  );
 }
 
 export function createAdmin(
@@ -51,4 +181,72 @@ export function createAdmin(
      RETURNING id, email, gym_id, status`,
     [gymId, email, passwordHash],
   );
+}
+
+export async function updateAdmin(
+  id: number,
+  input: { status?: string; mustChangePassword?: boolean; passwordHash?: string },
+): Promise<void> {
+  const fields: string[] = [];
+  const values: Array<string | number | boolean> = [];
+  if (input.status !== undefined) { values.push(input.status); fields.push(`status = $${values.length}`); }
+  if (input.mustChangePassword !== undefined) { values.push(input.mustChangePassword); fields.push(`must_change_password = $${values.length}`); }
+  if (input.passwordHash !== undefined) {
+    values.push(input.passwordHash);
+    fields.push(`password_hash = $${values.length}`);
+    fields.push(`failed_attempts = 0`);
+    fields.push(`locked_until = null`);
+  }
+  if (fields.length === 0) return;
+  values.push(id);
+  await execute(`UPDATE users SET ${fields.join(', ')} WHERE id = $${values.length} AND role = 'admin'`, values);
+}
+
+export function listPayments(gymId: number): Promise<SubscriptionPaymentRow[]> {
+  return queryAll<SubscriptionPaymentRow>(
+    `SELECT id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at
+     FROM subscription_payments WHERE gym_id = $1 ORDER BY approved_at DESC`,
+    [gymId],
+  );
+}
+
+export function createPayment(
+  gymId: number,
+  actorId: number,
+  input: { periodStart: string; periodEnd: string; amountCents: number; method: string; reference: string; notes: string },
+): Promise<SubscriptionPaymentRow | undefined> {
+  return queryOne<SubscriptionPaymentRow>(
+    `INSERT INTO subscription_payments (
+       gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_by
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at`,
+    [gymId, input.periodStart, input.periodEnd, input.amountCents, input.method, input.reference, input.notes, actorId],
+  );
+}
+
+export async function revokeGymUserSessions(gymId: number): Promise<void> {
+  await execute(
+    `UPDATE sessions SET revoked_at = now()
+     WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE gym_id = $1)`,
+    [gymId],
+  );
+}
+
+const DEFAULT_PLANS = [
+  { name: 'Plan 3 días', daysPerWeek: 3, priceCents: 30_000 },
+  { name: 'Plan 4 días', daysPerWeek: 4, priceCents: 35_000 },
+  { name: 'Plan 5 días', daysPerWeek: 5, priceCents: 40_000 },
+];
+
+export async function seedGymDefaults(gymId: number): Promise<void> {
+  await transaction(async () => {
+    for (const plan of DEFAULT_PLANS) {
+      await execute(
+        `INSERT INTO plans (gym_id, name, days_per_week, price_cents)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (gym_id, days_per_week) DO NOTHING`,
+        [gymId, plan.name, plan.daysPerWeek, plan.priceCents],
+      );
+    }
+  });
 }

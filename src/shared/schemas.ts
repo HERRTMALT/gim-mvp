@@ -41,11 +41,65 @@ export const registerSchema = z.object({
   phone: z.string().trim().max(40).optional().default(''),
 });
 
+const gymPlanSchema = z.enum(['basic', 'premium']);
+const gymStatusSchema = z.enum(['trial', 'active', 'suspended']);
+
 export const adminCreateSchema = z.object({
   email: emailInput,
   password: passwordInput,
   gymId: z.number().int().positive(),
 });
+
+export const gymCreateSchema = z.object({
+  name: z.string().trim().min(2, 'El nombre es obligatorio').max(120),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Usá solo minúsculas, números y guiones'),
+  plan: gymPlanSchema.default('basic'),
+  status: gymStatusSchema.default('trial'),
+  monthlyPriceCents: z.number().int().min(0).max(100_000_000).default(0),
+  graceDays: z.number().int().min(0).max(90).default(5),
+  contactName: z.string().trim().max(120).optional().default(''),
+  contactEmail: z.string().trim().max(200).optional().default(''),
+  contactPhone: z.string().trim().max(40).optional().default(''),
+  notes: z.string().trim().max(2000).optional().default(''),
+});
+
+export const gymUpdateSchema = gymCreateSchema.partial().refine(
+  (value) => Object.keys(value).length > 0,
+  { message: 'Indicá qué querés cambiar del gimnasio' },
+);
+
+export const gymStatusSchemaInput = z.object({ status: gymStatusSchema });
+
+export const adminUpdateSchema = z
+  .object({
+    status: z.enum(['active', 'disabled']).optional(),
+    mustChangePassword: z.boolean().optional(),
+    password: passwordInput.optional(),
+  })
+  .refine(
+    (value) =>
+      value.status !== undefined || value.mustChangePassword !== undefined || value.password !== undefined,
+    { message: 'Indicá qué querés cambiar de la cuenta' },
+  );
+
+export const subscriptionPaymentSchema = z
+  .object({
+    periodStart: dateString,
+    periodEnd: dateString,
+    amountCents: z.number().int().min(0).max(100_000_000),
+    method: z.enum(['transfer', 'cash', 'card', 'other']).default('transfer'),
+    reference: z.string().trim().max(120).optional().default(''),
+    notes: z.string().trim().max(500).optional().default(''),
+  })
+  .refine((value) => value.periodEnd >= value.periodStart, {
+    message: 'El período no es válido',
+    path: ['periodEnd'],
+  });
 
 export const portalSettingsSchema = z.object({
   enabled: z.boolean(),
@@ -251,6 +305,11 @@ export type InscriptionInput = z.infer<typeof inscriptionInputSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type AdminCreateInput = z.infer<typeof adminCreateSchema>;
+export type GymCreateInput = z.infer<typeof gymCreateSchema>;
+export type GymUpdateInput = z.infer<typeof gymUpdateSchema>;
+export type GymStatusInput = z.infer<typeof gymStatusSchemaInput>;
+export type AdminUpdateInput = z.infer<typeof adminUpdateSchema>;
+export type SubscriptionPaymentInput = z.infer<typeof subscriptionPaymentSchema>;
 export type PortalSettingsInput = z.infer<typeof portalSettingsSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;

@@ -1,12 +1,96 @@
-import type { AdminCreateInput } from '../../../shared/schemas';
-import { ConflictError, ValidationError } from '../../shared/errors';
+import type {
+  AdminCreateInput,
+  AdminUpdateInput,
+  GymCreateInput,
+  GymStatusInput,
+  GymUpdateInput,
+  SubscriptionPaymentInput,
+} from '../../../shared/schemas';
+import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors';
 import { recordAudit } from '../audit/repository';
-import { findUserByEmail } from '../auth/repository';
+import { findUserByEmail, revokeUserSessions } from '../auth/repository';
 import { hashPassword } from '../auth/password';
-import { createAdmin, getGymById, listAdmins, listGyms } from './repository';
+import {
+  createAdmin,
+  createGym,
+  createPayment,
+  findAdmin,
+  getGymById,
+  getGymStatus,
+  listAdmins,
+  listGyms,
+  listPayments,
+  revokeGymUserSessions,
+  seedGymDefaults,
+  updateAdmin,
+  updateGym,
+} from './repository';
 
 export function getGyms() {
   return listGyms();
+}
+
+function conflict(error: unknown, message: string): never {
+  if ((error as { code?: string }).code === '23505') throw new ConflictError(message);
+  throw error;
+}
+
+export async function addGym(input: GymCreateInput, actorId: number) {
+  try {
+    const gym = await createGym(input);
+    if (gym) await seedGymDefaults(gym.id);
+    await recordAudit({
+      actorId,
+      gymId: gym?.id ?? null,
+      action: 'gym.created',
+      entityType: 'gym',
+      entityId: gym?.id ?? null,
+      metadata: { slug: input.slug },
+    });
+    return gym;
+  } catch (error) {
+    return conflict(error, 'Ya existe un gimnasio con ese slug');
+  }
+}
+
+export async function editGym(id: number, input: GymUpdateInput, actorId: number) {
+  const current = await getGymById(id);
+  if (!current) throw new NotFoundError('Gimnasio no encontrado');
+  try {
+    const gym = await updateGym(id, input);
+    if (input.status === 'suspended' && current.status !== 'suspended') {
+      await revokeGymUserSessions(id);
+      await recordAudit({ actorId, gymId: id, action: 'gym.suspended', entityType: 'gym', entityId: id });
+    } else if (input.status && input.status !== 'suspended' && current.status === 'suspended') {
+      await recordAudit({ actorId, gymId: id, action: 'gym.reactivated', entityType: 'gym', entityId: id });
+    }
+    await recordAudit({
+      actorId,
+      gymId: id,
+      action: 'gym.updated',
+      entityType: 'gym',
+      entityId: id,
+      metadata: { fields: Object.keys(input) },
+    });
+    return gym;
+  } catch (error) {
+    return conflict(error, 'Ya existe un gimnasio con ese slug');
+  }
+}
+
+export async function changeGymStatus(id: number, input: GymStatusInput, actorId: number) {
+  const gym = await getGymStatus(id);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  const updated = await updateGym(id, { status: input.status });
+  if (input.status === 'suspended') await revokeGymUserSessions(id);
+  await recordAudit({
+    actorId,
+    gymId: id,
+    action: input.status === 'suspended' ? 'gym.suspended' : 'gym.reactivated',
+    entityType: 'gym',
+    entityId: id,
+  });
+  return updated;
 }
 
 export function getAdmins() {
@@ -14,7 +98,7 @@ export function getAdmins() {
 }
 
 export async function addAdmin(input: AdminCreateInput, actorId: number) {
-  const gym = await getGymById(input.gymId);
+  const gym = await getGymStatus(input.gymId);
   if (!gym) throw new ValidationError('El gimnasio no existe');
   if (gym.status === 'suspended') throw new ValidationError('El gimnasio está suspendido');
   if (await findUserByEmail(input.email)) throw new ConflictError('Ese email ya está registrado');
@@ -30,9 +114,76 @@ export async function addAdmin(input: AdminCreateInput, actorId: number) {
     });
     return admin;
   } catch (error) {
-    if ((error as { code?: string }).code === '23505') {
-      throw new ConflictError('Ese email ya está registrado');
-    }
-    throw error;
+    return conflict(error, 'Ese email ya está registrado');
   }
+}
+
+export async function editAdmin(id: number, input: AdminUpdateInput, actorId: number) {
+  const admin = await findAdmin(id);
+  if (!admin) throw new NotFoundError('Admin no encontrado');
+
+  if (input.status !== undefined) {
+    await updateAdmin(id, { status: input.status });
+    if (input.status === 'disabled') await revokeUserSessions(id);
+    await recordAudit({
+      actorId,
+      gymId: admin.gym_id,
+      action: input.status === 'disabled' ? 'admin.disabled' : 'admin.reactivated',
+      entityType: 'user',
+      entityId: id,
+    });
+  }
+
+  if (input.mustChangePassword !== undefined) {
+    await updateAdmin(id, { mustChangePassword: input.mustChangePassword });
+    if (input.mustChangePassword) await revokeUserSessions(id);
+    await recordAudit({
+      actorId,
+      gymId: admin.gym_id,
+      action: input.mustChangePassword
+        ? 'admin.force_password_change'
+        : 'admin.force_password_change_cleared',
+      entityType: 'user',
+      entityId: id,
+    });
+  }
+
+  if (input.password) {
+    await updateAdmin(id, { passwordHash: hashPassword(input.password) });
+    await revokeUserSessions(id);
+    await recordAudit({
+      actorId,
+      gymId: admin.gym_id,
+      action: 'admin.password_reset',
+      entityType: 'user',
+      entityId: id,
+    });
+  }
+
+  return findAdmin(id);
+}
+
+export async function getPayments(gymId: number) {
+  const gym = await getGymStatus(gymId);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  return listPayments(gymId);
+}
+
+export async function addPayment(
+  gymId: number,
+  input: SubscriptionPaymentInput,
+  actorId: number,
+) {
+  const gym = await getGymStatus(gymId);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  const payment = await createPayment(gymId, actorId, input);
+  await recordAudit({
+    actorId,
+    gymId,
+    action: 'subscription_payment.created',
+    entityType: 'subscription_payment',
+    entityId: payment?.id ?? null,
+    metadata: { periodStart: input.periodStart, periodEnd: input.periodEnd, amountCents: input.amountCents },
+  });
+  return payment;
 }

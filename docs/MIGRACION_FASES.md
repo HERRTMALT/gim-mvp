@@ -193,23 +193,40 @@ npm run build
 
 ---
 
-## Fase 5 — Panel general (plataforma)
+## Fase 5 — Panel general (plataforma) (HECHA)
 
-**Objetivo:** que el `super_admin` administre gimnasios y admins sin SQL.
+Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta sesión**.
 
-### Alcance
+### Entregado
 
-- CRUD de gimnasios: crear, editar datos, suspender/reactivar.
-- Alta de gim-admin (ya existe), deshabilitar y resetear contraseña de admins.
-- Ver estado de suscripción/pagos (`subscription_payments` ya existe en el esquema) sin exponer datos de socios.
-- Métricas básicas por gimnasio (socios activos, cuotas vencidas) agregadas, no datos sensibles.
-- Auditar cada acción.
+- **Gimnasios (super_admin):** crear, editar, suspender/reactivar.
+  - `POST /api/general/gyms`, `PATCH /api/general/gyms/:id`, `PATCH /api/general/gyms/:id/status`.
+  - Al crear se siembran planes por defecto (3/4/5 días) para que el gym quede operable.
+  - Suspender revoca sesiones de usuarios del gym y bloquea login (ya lo hacía `requireAuth`).
+- **Admins de gimnasio:** alta, deshabilitar/reactivar, forzar cambio de contraseña y reset de contraseña.
+  - `PATCH /api/general/admins/:id` (status / mustChangePassword / password). Reseteo y deshabilitación/forzado revocan sesiones.
+- **Pagos de suscripción:** listar y registrar (`subscription_payments`).
+  - `GET/POST /api/general/gyms/:id/payments`. Sin datos de socios.
+- **Métricas agregadas por gimnasio:** socios activos y cuotas por vencer (7 días), calculadas en SQL.
+- **Auditoría:** `gym.created/updated/suspended/reactivated`, `admin.created/disabled/reactivated/force_password_change(_cleared)/password_reset`, `subscription_payment.created`.
+- **UI:** `/general` con ABM de gimnasios, pagos y gestión de admins.
 
-### Criterio de terminado
+### Atajos conscientes / deuda de Fase 5
 
-- Suspender un gimnasio impide login de sus admins y socios.
-- No hay forma de que un `super_admin` llegue a endpoints de socios.
-- Tests de aislamiento y de suspensión.
+- No se editan/eliminan pagos (historial).
+- No hay paginación ni filtros en gimnasios/admins/pagos (volumen chico).
+- Métricas: solo activos y por vencer; no incluye morosidad detallada.
+- No se puede borrar gimnasio (solo suspender).
+- `monthlyPriceCents`/`paid_until` se cargan manualmente; no hay conciliación automática.
+
+### Verificación usada
+
+```bash
+npm run typecheck
+npm test
+TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
+npm run build
+```
 
 ---
 
@@ -251,8 +268,8 @@ npm run build
 ## Orden recomendado
 
 ```
-Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 (hecha) → Fase 5 → Fase 6
-                                          ↘ Fase 7 (continuo, sin bloquear)
+Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 (hecha) → Fase 5 (hecha) → Fase 6
+                                                   ↘ Fase 7 (continuo, sin bloquear)
 ```
 
 Dependencias:
