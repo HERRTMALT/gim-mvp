@@ -533,11 +533,47 @@ APP_URL=http://localhost:3000 COOKIE_SECURE=false NODE_ENV=production PORT=3000 
 
 ### 11.3 Contenedor Docker
 
+#### Desarrollo local (3 contenedores: frontend + backend + db)
+
+Para desarrollo local hay un stack separado en `docker-compose.dev.yml` (PostgreSQL + API + cliente Vite), con redes dedicadas (`gimnasio-dev-backend` y `gimnasio-dev-frontend`). Requiere Docker Compose v2 y `.env` con `SESSION_SECRET` y `OWNER_PASSWORD` (o `OWNER_PASSWORD_HASH`).
+
+```bash
+cp .env.example .env   # si falta
+./scripts/dev-docker.sh
+```
+
+Equivalente manual:
+
+```bash
+docker compose -f docker-compose.dev.yml up --build
+```
+
+- Frontend: <http://localhost:5173> (Vite; proxy `/api` -> `http://backend:3000` dentro de la red Docker)
+- API: <http://localhost:3000/api/health>
+- DB: `localhost:5432` (Postgres 17, usuario/clave/base `gimnasio`, volumen `postgres_data`)
+
+El compose fuerza `DATABASE_URL`, `DATABASE_SSL=false`, `APP_URL` y `COOKIE_SECURE=false` para la red interna; el resto se toma de `.env`. Los cambios de código se reflejan por bind mount (`tsx watch` / Vite).
+
+Comandos útiles:
+
+```bash
+./scripts/dev-docker.sh up -d    # segundo plano
+./scripts/dev-docker.sh logs -f  # logs
+./scripts/dev-docker.sh down     # detener (conserva volúmenes)
+./scripts/dev-docker.sh down -v  # detener y borrar volúmenes (borra la DB)
+```
+
+Puertos opcionales: `FRONTEND_PORT`, `BACKEND_PORT`, `DB_PORT`.
+
+#### Imagen de producción (contenedor único)
+
 El `Dockerfile` es multi-stage:
 
 1. **`deps`** (`node:24-alpine`): `npm ci` con `package-lock.json` para versiones reproducibles.
 2. **`build`**: copia el código, `npm run build` y `npm prune --omit=dev` (sale el cliente y el servidor, sin dependencias de desarrollo).
-3. **`runner`**: imagen final con `NODE_ENV=production`, `PORT=3000`, `DATABASE_PATH=/app/data/gym.sqlite`, `APP_URL=http://localhost:3000`, usuario `node` (no root), `EXPOSE 3000`, `HEALTHCHECK` a `/api/health` y `CMD ["node", "dist/server/index.js"]`.
+3. **`runner`**: imagen final con `NODE_ENV=production`, `PORT=3000`, `APP_URL=http://localhost:3000`, usuario `node` (no root), `EXPOSE 3000`, `HEALTHCHECK` a `/api/health` y `CMD ["node", "dist/server/index.js"]`.
+
+La app usa PostgreSQL (`DATABASE_URL`), no SQLite.
 
 **Construir y levantar**
 
@@ -548,19 +584,18 @@ docker build -t gimnasio-mvp .
 
 docker run -d --name gimnasio \
   -p 3000:3000 \
-  -v gimnasio-data:/app/data \
+  -e DATABASE_URL="postgres://usuario:clave@host:5432/gimnasio" \
   -e SESSION_SECRET="$(openssl rand -hex 32)" \
   -e OWNER_PASSWORD_HASH='scrypt$...' \
-  -e GYM_NAME="Mi Gimnasio" \
+  -e APP_URL="http://localhost:3000" \
   -e COOKIE_SECURE=false \
   gimnasio-mvp
 ```
 
 Abrir <http://localhost:3000>.
 
-- **Volumen:** `-v gimnasio-data:/app/data` persiste SQLite fuera del contenedor. Sin volumen, al borrar el contenedor se pierde la base.
 - **`COOKIE_SECURE=false`:** solo para HTTP local. Si publicás con HTTPS, quitá la variable (en producción el default es `true`).
-- **`APP_URL`:** si accedés desde otro dominio/IP, configurá el origen real (p. ej. `-e APP_URL=https://gimnasio.example.com`).
+- **`APP_URL`:** si accedés desde otro dominio/IP, configurá el origen real.
 - Al iniciar, el contenedor aplica migraciones y seed automáticamente.
 
 **Comprobaciones**
@@ -571,26 +606,9 @@ docker inspect --format '{{.State.Health.Status}}' gimnasio   # "healthy"
 curl http://localhost:3000/api/health
 ```
 
-**Con Docker Compose** (el repo no trae `compose.yaml`; guardá esto como `compose.yaml` en la raíz):
+**`compose.yaml` (producción simple, contenedor único)**
 
-```yaml
-services:
-  gimnasio:
-    build: .
-    ports:
-      - "3000:3000"
-    env_file: .env
-    environment:
-      DATABASE_PATH: /app/data/gym.sqlite
-      APP_URL: http://localhost:3000
-      COOKIE_SECURE: "false"
-    volumes:
-      - gimnasio-data:/app/data
-    restart: unless-stopped
-
-volumes:
-  gimnasio-data:
-```
+El repo incluye `compose.yaml` para levantar la imagen única. Requiere un `DATABASE_URL` accesible desde el contenedor (definilo en `.env` o como variable de entorno).
 
 ```bash
 docker compose up -d --build
@@ -599,7 +617,7 @@ docker compose logs -f
 
 > `env_file: .env` requiere que `.env` tenga `SESSION_SECRET` y una credencial. Recordá que `.dockerignore` excluye `.env` del contexto de build: se pasa como variables en runtime, no se hornea en la imagen.
 
-**Actualizar la imagen:** `docker build -t gimnasio-mvp .` → `docker stop gimnasio && docker rm gimnasio` → el mismo `docker run` (el volumen conserva los datos).
+**Actualizar la imagen:** `docker build -t gimnasio-mvp .` → `docker stop gimnasio && docker rm gimnasio` → el mismo `docker run`.
 
 ### 11.4 Producción en Vercel (serverless + Turso)
 

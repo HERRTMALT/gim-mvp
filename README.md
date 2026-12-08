@@ -65,48 +65,55 @@ La base se guarda por defecto en `./data/gym.sqlite`. El servidor aplica migraci
 
 ## Docker
 
-El proyecto incluye un `Dockerfile` multi-stage: compila el cliente y el servidor, elimina las dependencias de desarrollo y deja una imagen final con Node en modo producción.
+### Desarrollo local con Docker Compose (frontend + backend + db)
+
+Levanta 3 contenedores separados (PostgreSQL, API y cliente Vite) conectados por redes Docker (`backend` para db/api y `frontend`+`backend` para el proxy del cliente). Requiere Docker Compose v2 y un `.env` con `SESSION_SECRET` y `OWNER_PASSWORD` (o `OWNER_PASSWORD_HASH`).
+
+```bash
+cp .env.example .env   # si todavía no existe
+./scripts/dev-docker.sh
+```
+
+- Frontend (Vite): <http://localhost:5173>
+- API/health: <http://localhost:3000/api/health>
+- PostgreSQL: `localhost:5432` (usuario/clave/base: `gimnasio`, volumen `postgres_data`)
+
+Comandos útiles:
+
+```bash
+./scripts/dev-docker.sh up -d   # segundo plano
+./scripts/dev-docker.sh logs    # ver logs
+./scripts/dev-docker.sh down    # detener (conserva datos)
+./scripts/dev-docker.sh down -v # detener y borrar volúmenes (borra la DB)
+```
+
+Variables opcionales antes del comando: `FRONTEND_PORT`, `BACKEND_PORT`, `DB_PORT`. El compose fuerza `DATABASE_URL`/`APP_URL`/`COOKIE_SECURE` para la red interna; el resto se lee de `.env`.
+
+### Imagen de producción (contenedor único)
+
+El proyecto incluye un `Dockerfile` multi-stage: compila el cliente y el servidor, elimina las dependencias de desarrollo y deja una imagen final con Node en modo producción. La app usa PostgreSQL (`DATABASE_URL`), no SQLite.
 
 ```bash
 docker build -t gimnasio-mvp .
 
 docker run -d --name gimnasio \
   -p 3000:3000 \
-  -v gimnasio-data:/app/data \
+  -e DATABASE_URL="postgres://usuario:clave@host:5432/gimnasio" \
   -e SESSION_SECRET="$(openssl rand -hex 32)" \
   -e OWNER_PASSWORD_HASH='scrypt$...' \
-  -e GYM_NAME="Mi Gimnasio" \
+  -e APP_URL="http://localhost:3000" \
   -e COOKIE_SECURE=false \
   gimnasio-mvp
 ```
 
-Abrí <http://localhost:3000>. La base SQLite queda en el volumen `gimnasio-data` y el contenedor aplica migraciones y seed automáticamente al iniciar.
+Abrí <http://localhost:3000>. El contenedor aplica migraciones y seed automáticamente al iniciar.
 
 - `COOKIE_SECURE=false` es solo para acceder por **HTTP local**. Si publicás la app con HTTPS, quitá esa variable para que la cookie use `Secure` (valor por defecto en producción).
 - Generá `OWNER_PASSWORD_HASH` con `npm run hash-password -- "tu-contraseña"`. También se puede usar `OWNER_PASSWORD`, aunque no es lo recomendado.
-- Si accedés desde otro dominio o IP, configurá `APP_URL` con ese origen (por ejemplo `APP_URL=https://gimnasio.example.com`).
+- Si accedés desde otro dominio o IP, configurá `APP_URL` con ese origen.
 - Para inspeccionar la imagen: `docker logs -f gimnasio` y `docker inspect --format '{{.State.Health.Status}}' gimnasio`.
 
-Con Docker Compose podés guardar esas variables en un archivo y levantar todo con:
-
-```yaml
-services:
-  gimnasio:
-    build: .
-    ports:
-      - "3000:3000"
-    env_file: .env
-    environment:
-      DATABASE_PATH: /app/data/gym.sqlite
-      APP_URL: http://localhost:3000
-      COOKIE_SECURE: "false"
-    volumes:
-      - gimnasio-data:/app/data
-    restart: unless-stopped
-
-volumes:
-  gimnasio-data:
-```
+`compose.yaml` levanta ese mismo contenedor único (requiere un `DATABASE_URL` accesible desde el contenedor).
 
 ## Despliegue en Vercel
 

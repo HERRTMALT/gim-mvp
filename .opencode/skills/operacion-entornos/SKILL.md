@@ -5,7 +5,7 @@ description: Cómo arrancar, detener y diagnosticar gimnasio-mvp en desarrollo l
 
 # Operación de entornos
 
-## Desarrollo local (recomendado)
+## Desarrollo local (recomendado, sin Docker)
 
 ```bash
 npm install
@@ -18,21 +18,38 @@ npm run dev
 
 Cliente en `:5173`, API en `:3000/api/health`. Vite redirige `/api` al puerto 3000. Si el puerto está ocupado: `ss -ltnp | grep ':3000'` y ajustar `PORT`/proxy o liberar el PID.
 
-## Build local y Docker
+## Desarrollo local con Docker Compose (3 contenedores)
+
+Levanta `db` (Postgres 17) + `backend` (API, tsx watch) + `frontend` (Vite) en redes separadas.
+
+```bash
+cp .env.example .env   # si falta: SESSION_SECRET + OWNER_PASSWORD(_HASH)
+./scripts/dev-docker.sh          # o: docker compose -f docker-compose.dev.yml up --build
+./scripts/dev-docker.sh down     # detener (conserva volúmenes)
+```
+
+- Frontend: http://localhost:5173 — API: http://localhost:3000/api/health — DB: localhost:5432 (gimnasio/gimnasio/gimnasio).
+- Redes: `gimnasio-dev-backend` (db/backend) y `gimnasio-dev-frontend` (+ frontend). El proxy Vite apunta a `http://backend:3000`.
+- Puertos opcionales: `FRONTEND_PORT`, `BACKEND_PORT`, `DB_PORT`. `DATABASE_URL/APP_URL/COOKIE_SECURE` se fuerzan en el compose.
+
+## Build local
 
 ```bash
 npm run build
 APP_URL=http://localhost:3000 COOKIE_SECURE=false NODE_ENV=production npm start
 ```
 
+## Docker producción (contenedor único)
+
 ```bash
 docker build -t gimnasio-mvp .
-docker run -d --name gimnasio -p 3000:3000 -v gimnasio-data:/app/data \
+docker run -d --name gimnasio -p 3000:3000 \
+  -e DATABASE_URL="postgres://usuario:clave@host:5432/gimnasio" \
   -e SESSION_SECRET="..." -e OWNER_PASSWORD_HASH='scrypt$...' \
-  -e GYM_NAME="Mi Gimnasio" -e COOKIE_SECURE=false gimnasio-mvp
+  -e APP_URL="http://localhost:3000" -e COOKIE_SECURE=false gimnasio-mvp
 ```
 
-El volumen `gimnasio-data` persiste SQLite. Sin volumen, al borrar el contenedor se pierde la base. `npm start` sirve API y cliente en el mismo puerto.
+Usa PostgreSQL (`DATABASE_URL`), no SQLite. `npm start`/el contenedor sirven API y cliente en el mismo puerto. `compose.yaml` levanta esta imagen única (requiere `DATABASE_URL` accesible).
 
 ## Vercel + Turso
 
@@ -48,8 +65,9 @@ El volumen `gimnasio-data` persiste SQLite. Sin volumen, al borrar el contenedor
 | --- | --- |
 | `npm run dev` | `Ctrl+C` (`concurrently -k` mata ambos hijos). |
 | `npm start` | `Ctrl+C`: cierra servidor y DB en forma graceful. |
-| Docker | `docker stop gimnasio`; luego `docker rm` si no se reutiliza. |
-| Compose | `docker compose down` (agregá `-v` **solo** si querés borrar el volumen). |
+| Docker dev | `./scripts/dev-docker.sh down` (`-v` solo si querés borrar volúmenes/DB). |
+| Docker (contenedor único) | `docker stop gimnasio`; luego `docker rm` si no se reutiliza. |
+| Compose (prod) | `docker compose down` (`-v` solo si querés borrar volúmenes). |
 | Vercel | No hay proceso: quitar dominio o borrar el deployment. Turso no se borra con eso. |
 
 ## Diagnóstico rápido

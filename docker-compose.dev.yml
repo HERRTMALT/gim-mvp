@@ -1,0 +1,84 @@
+# Desarrollo local containerizado (3 servicios): frontend + backend + db.
+# Uso: ./scripts/dev-docker.sh   (o: docker compose -f docker-compose.dev.yml up --build)
+#
+# Requiere .env con al menos SESSION_SECRET y OWNER_PASSWORD (o OWNER_PASSWORD_HASH).
+# DATABASE_URL/APP_URL/PORT se fuerzan abajo para la red interna de Docker.
+name: gimnasio-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gimnasio
+      POSTGRES_PASSWORD: gimnasio
+      POSTGRES_DB: gimnasio
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gimnasio -d gimnasio"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  backend:
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev:server"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      # Postgres del servicio `db` en la red interna (sin SSL).
+      DATABASE_URL: postgres://gimnasio:gimnasio@db:5432/gimnasio
+      DATABASE_SSL: "false"
+      # Debe coincidir con el origen del navegador (frontend).
+      APP_URL: http://localhost:${FRONTEND_PORT:-5173}
+      COOKIE_SECURE: "false"
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    volumes:
+      - .:/app
+      - backend_node_modules:/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+    restart: unless-stopped
+
+  frontend:
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev:client -- --host 0.0.0.0 --port 5173"
+    environment:
+      # El proxy de Vite corre dentro de este contenedor: apunta al backend por nombre de servicio.
+      VITE_API_PROXY_TARGET: http://backend:3000
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - .:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - frontend
+      - backend
+    restart: unless-stopped
+
+networks:
+  frontend:
+    name: gimnasio-dev-frontend
+  backend:
+    name: gimnasio-dev-backend
+
+volumes:
+  postgres_data:
+  backend_node_modules:
+  frontend_node_modules:
