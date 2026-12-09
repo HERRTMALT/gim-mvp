@@ -8,8 +8,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AuthMe, AuthUser, Role } from '../../shared/types';
+import type { AuthMe, AuthUser, Role, ThemeAccent } from '../../shared/types';
 import { ApiError, api, getErrorMessage } from './api';
+import { usePreferences } from './preferences';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 
@@ -18,10 +19,16 @@ type AuthContextValue = {
   user: AuthUser | null;
   gymName: string;
   gymPhone: string;
+  gymTheme: ThemeAccent;
+  gymAdminName: string;
   authError: string | null;
   retryAuth: () => Promise<void>;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  applyGymAppearance: (appearance: {
+    themeAccent: ThemeAccent;
+    adminDisplayName: string;
+  }) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -37,15 +44,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [gymName, setGymName] = useState('Gimnasio');
   const [gymPhone, setGymPhone] = useState('');
+  const [gymTheme, setGymTheme] = useState<ThemeAccent>('emerald');
+  const [gymAdminName, setGymAdminName] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const { setAccent } = usePreferences();
 
-  const applySession = useCallback((me: AuthMe) => {
-    setUser(me.user);
-    setGymName(me.gymName);
-    setGymPhone(me.gymPhone);
-    setStatus('authenticated');
-  }, []);
+  const applySession = useCallback(
+    (me: AuthMe) => {
+      setUser(me.user);
+      setGymName(me.gymName);
+      setGymPhone(me.gymPhone);
+      setGymTheme(me.gymTheme);
+      setGymAdminName(me.gymAdminName);
+      setAccent(me.gymTheme);
+      setStatus('authenticated');
+    },
+    [setAccent],
+  );
 
   const checkSession = useCallback(
     async (active?: () => boolean) => {
@@ -107,9 +123,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient]);
 
+  const applyGymAppearance = useCallback(
+    (appearance: { themeAccent: ThemeAccent; adminDisplayName: string }) => {
+      setGymTheme(appearance.themeAccent);
+      setGymAdminName(appearance.adminDisplayName);
+      setAccent(appearance.themeAccent);
+    },
+    [setAccent],
+  );
+
   const value = useMemo(
-    () => ({ status, user, gymName, gymPhone, authError, retryAuth: checkSession, login, logout }),
-    [status, user, gymName, gymPhone, authError, checkSession, login, logout],
+    () => ({
+      status,
+      user,
+      gymName,
+      gymPhone,
+      gymTheme,
+      gymAdminName,
+      authError,
+      retryAuth: checkSession,
+      login,
+      logout,
+      applyGymAppearance,
+    }),
+    [
+      status,
+      user,
+      gymName,
+      gymPhone,
+      gymTheme,
+      gymAdminName,
+      authError,
+      checkSession,
+      login,
+      logout,
+      applyGymAppearance,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

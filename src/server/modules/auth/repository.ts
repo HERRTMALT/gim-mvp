@@ -1,5 +1,5 @@
 import type { RegisterInput } from '../../../shared/schemas';
-import type { Role } from '../../../shared/types';
+import type { Role, ThemeAccent } from '../../../shared/types';
 import { execute, queryAll, queryOne, transaction } from '../../infra/db';
 import { getDefaultGymId } from '../../infra/db/tenant';
 
@@ -17,6 +17,8 @@ export type UserRow = {
   last_login_at: string | Date | null;
   gym_name: string | null;
   gym_phone: string | null;
+  gym_theme: ThemeAccent | null;
+  gym_admin_name: string | null;
   gym_status: string | null;
   member_portal_enabled: boolean | null;
 };
@@ -31,6 +33,7 @@ export type GymPortalRow = {
 export function findUserByEmail(email: string): Promise<UserRow | undefined> {
   return queryOne<UserRow>(
     `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+            g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
             g.status AS gym_status, g.member_portal_enabled
      FROM users u
      LEFT JOIN gyms g ON g.id = u.gym_id
@@ -42,6 +45,7 @@ export function findUserByEmail(email: string): Promise<UserRow | undefined> {
 export function findSessionUser(tokenHash: string): Promise<UserRow | undefined> {
   return queryOne<UserRow>(
     `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+            g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
             g.status AS gym_status, g.member_portal_enabled
      FROM sessions s
      JOIN users u ON u.id = s.user_id
@@ -169,6 +173,7 @@ export async function createAccountForMember(
 export function findUserById(id: number): Promise<UserRow | undefined> {
   return queryOne<UserRow>(
     `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+            g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
             g.status AS gym_status, g.member_portal_enabled
      FROM users u
      LEFT JOIN gyms g ON g.id = u.gym_id

@@ -1,9 +1,15 @@
+import type { GymAppearance } from '../../../shared/types';
 import { execute, queryOne } from '../../infra/db';
 import { getDefaultGymId } from '../../infra/db/tenant';
 
 export type GymPortalRow = {
   member_portal_enabled: boolean;
   member_portal_password_hash: string;
+};
+
+export type GymAppearanceRow = {
+  theme_accent: GymAppearance['themeAccent'];
+  admin_display_name: string;
 };
 
 export async function getPortalSettings(): Promise<GymPortalRow | undefined> {
@@ -26,4 +32,28 @@ export async function updatePortalSettings(
      WHERE id = $3`,
     [enabled, passwordHash, gymId],
   );
+}
+
+export async function getAppearanceSettings(): Promise<GymAppearanceRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<GymAppearanceRow>(
+    'SELECT theme_accent, admin_display_name FROM gyms WHERE id = $1',
+    [gymId],
+  );
+}
+
+export async function updateAppearanceSettings(
+  themeAccent: GymAppearance['themeAccent'] | undefined,
+  adminDisplayName: string | undefined,
+): Promise<GymAppearanceRow> {
+  const gymId = await getDefaultGymId();
+  const row = await queryOne<GymAppearanceRow>(
+    `UPDATE gyms
+     SET theme_accent = COALESCE($1, theme_accent),
+         admin_display_name = COALESCE($2, admin_display_name)
+     WHERE id = $3
+     RETURNING theme_accent, admin_display_name`,
+    [themeAccent ?? null, adminDisplayName ?? null, gymId],
+  );
+  return row!;
 }

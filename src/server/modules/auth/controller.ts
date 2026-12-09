@@ -47,6 +47,8 @@ export function me(request: Request, response: Response): void {
     user: actor,
     gymName: actor.gymName ?? env.GYM_NAME,
     gymPhone: actor.gymPhone ?? env.GYM_PHONE,
+    gymTheme: actor.gymTheme ?? 'emerald',
+    gymAdminName: actor.gymAdminName ?? '',
   });
 }
 

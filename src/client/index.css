@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+:root {
+  --gym-page: #f8fafc;
+  --gym-surface: #ffffff;
+  --gym-ink: #0f172a;
+  --gym-scrollbar: #cbd5e1;
+  --accent: 16 185 129;
+}
+
 html,
 body,
 #root {
@@ -8,25 +16,208 @@ body,
 
 html {
   font-size: 16px;
+  color-scheme: light;
+}
+
+html[data-font="large"] {
+  font-size: 18px;
 }
 
 @media (min-width: 1280px) {
   html {
     font-size: 17px;
   }
+
+  html[data-font="large"] {
+    font-size: 19px;
+  }
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--gym-page);
+  color: var(--gym-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--gym-scrollbar) transparent;
 }
+
+/* --- Paletas de acento --------------------------------------------------- */
+
+html[data-accent="blue"] {
+  --accent: 37 99 235;
+}
+
+html[data-accent="violet"] {
+  --accent: 124 58 237;
+}
+
+html[data-accent="amber"] {
+  --accent: 217 119 6;
+}
+
+html[data-accent="teal"] {
+  --accent: 13 148 136;
+}
+
+/* Tailwind usa --color-emerald-* en todas las utilidades emerald. Pisando la
+   escala cambiamos el acento de toda la interfaz sin tocar cada pantalla. */
+html[data-accent="blue"],
+html[data-accent="violet"],
+html[data-accent="amber"],
+html[data-accent="teal"] {
+  --color-emerald-50: color-mix(in oklab, rgb(var(--accent)) 8%, white);
+  --color-emerald-100: color-mix(in oklab, rgb(var(--accent)) 15%, white);
+  --color-emerald-200: color-mix(in oklab, rgb(var(--accent)) 28%, white);
+  --color-emerald-300: color-mix(in oklab, rgb(var(--accent)) 45%, white);
+  --color-emerald-400: color-mix(in oklab, rgb(var(--accent)) 65%, white);
+  --color-emerald-500: rgb(var(--accent));
+  --color-emerald-600: color-mix(in oklab, rgb(var(--accent)) 88%, black);
+  --color-emerald-700: color-mix(in oklab, rgb(var(--accent)) 72%, black);
+  --color-emerald-800: color-mix(in oklab, rgb(var(--accent)) 60%, black);
+  --color-emerald-900: color-mix(in oklab, rgb(var(--accent)) 48%, black);
+  --color-emerald-950: color-mix(in oklab, rgb(var(--accent)) 38%, black);
+}
+
+/* --- Modo oscuro --------------------------------------------------------- */
+
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --gym-page: #070d18;
+  --gym-surface: #0f172a;
+  --gym-ink: #f5f8fc;
+  --gym-scrollbar: #334155;
+
+  /* Se invierte la escala neutra: slate-50 pasa a ser fondo y slate-900 texto. */
+  --color-slate-50: #0b1220;
+  --color-slate-100: #172033;
+  --color-slate-200: #26324a;
+  --color-slate-300: #3a4a66;
+  --color-slate-400: #7c8ca8;
+  --color-slate-500: #9aa8c0;
+  --color-slate-600: #b9c4d6;
+  --color-slate-700: #d3dbe8;
+  --color-slate-800: #e6ebf3;
+  --color-slate-900: #f5f8fc;
+  --color-slate-950: #020617;
+
+  --color-emerald-50: color-mix(in oklab, rgb(var(--accent)) 18%, #0f172a);
+  --color-emerald-100: color-mix(in oklab, rgb(var(--accent)) 26%, #0f172a);
+  --color-emerald-200: color-mix(in oklab, rgb(var(--accent)) 38%, #0f172a);
+  --color-emerald-300: color-mix(in oklab, rgb(var(--accent)) 55%, white);
+  --color-emerald-400: color-mix(in oklab, rgb(var(--accent)) 62%, white);
+  --color-emerald-500: rgb(var(--accent));
+  --color-emerald-600: color-mix(in oklab, rgb(var(--accent)) 82%, black);
+  --color-emerald-700: color-mix(in oklab, rgb(var(--accent)) 72%, black);
+  --color-emerald-800: color-mix(in oklab, rgb(var(--accent)) 62%, black);
+  --color-emerald-900: color-mix(in oklab, rgb(var(--accent)) 52%, black);
+  --color-emerald-950: color-mix(in oklab, rgb(var(--accent)) 42%, black);
+
+  --color-rose-50: #3a1420;
+  --color-rose-200: #7f243b;
+  --color-rose-700: #fda4af;
+  --color-rose-900: #fecdd3;
+  --color-sky-50: #0b2539;
+  --color-sky-200: #1e4a6e;
+  --color-sky-700: #7dd3fc;
+  --color-sky-900: #bae6fd;
+  --color-amber-50: #332309;
+  --color-amber-200: #6b4a0d;
+  --color-amber-700: #fcd34d;
+  --color-amber-900: #fde68a;
+  --color-teal-50: #0b2f2c;
+  --color-teal-200: #145e57;
+  --color-teal-700: #5eead4;
+}
+
+/* `bg-white` y `text-white` comparten variable en Tailwind, por eso las
+   superficies blancas se ajustan por clase y no redefiniendo --color-white. */
+html[data-mode="dark"] .bg-white {
+  background-color: var(--gym-surface);
+}
+
+html[data-mode="dark"] .bg-white\/95 {
+  background-color: rgb(15 23 42 / 0.95);
+}
+
+html[data-mode="dark"] .bg-white\/60 {
+  background-color: rgb(15 23 42 / 0.6);
+}
+
+/* Botones secundarios e iconos que usan slate-900 como fondo oscuro. */
+html[data-mode="dark"] .bg-slate-900 {
+  background-color: #1e293b;
+}
+
+html[data-mode="dark"] .hover\:bg-slate-800:hover {
+  background-color: #334155;
+}
+
+/* Los textos de acento usan tonos claros en oscuro; los fondos de acento
+   (bg-emerald-600, hover:bg-emerald-700) mantienen su tono para el texto blanco. */
+html[data-mode="dark"] .text-emerald-600 {
+  color: color-mix(in oklab, rgb(var(--accent)) 68%, white);
+}
+
+html[data-mode="dark"] .text-emerald-700,
+html[data-mode="dark"] .text-emerald-800,
+html[data-mode="dark"] .text-emerald-900,
+html[data-mode="dark"] .hover\:text-emerald-700:hover,
+html[data-mode="dark"] .hover\:text-emerald-800:hover {
+  color: color-mix(in oklab, rgb(var(--accent)) 58%, white);
+}
+
+/* --- Alto contraste ------------------------------------------------------ */
+
+html[data-contrast="high"] {
+  --gym-page: #ffffff;
+  --gym-surface: #ffffff;
+  --gym-ink: #000000;
+  --gym-scrollbar: #334155;
+  --color-slate-50: #ffffff;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #94a3b8;
+  --color-slate-300: #64748b;
+  --color-slate-400: #475569;
+  --color-slate-500: #334155;
+  --color-slate-600: #1e293b;
+  --color-slate-700: #0f172a;
+  --color-slate-800: #020617;
+  --color-slate-900: #000000;
+}
+
+html[data-mode="dark"][data-contrast="high"] {
+  --gym-page: #000000;
+  --gym-surface: #000000;
+  --gym-ink: #ffffff;
+  --gym-scrollbar: #94a3b8;
+  --color-slate-50: #000000;
+  --color-slate-100: #111827;
+  --color-slate-200: #64748b;
+  --color-slate-300: #94a3b8;
+  --color-slate-400: #cbd5e1;
+  --color-slate-500: #e2e8f0;
+  --color-slate-600: #f1f5f9;
+  --color-slate-700: #ffffff;
+  --color-slate-800: #ffffff;
+  --color-slate-900: #ffffff;
+}
+
+/* --- Movimiento ---------------------------------------------------------- */
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* --- Animaciones y utilidades ------------------------------------------- */
 
 @keyframes fade-in {
   from {

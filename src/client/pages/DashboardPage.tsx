@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -7,7 +6,6 @@ import {
   CalendarClock,
   CreditCard,
   Dumbbell,
-  LogOut,
   Plus,
   Users,
   UserPlus,
@@ -38,11 +36,9 @@ import {
   PageHeader,
   StatCard,
 } from '../components/ui';
-import { LogoutConfirm } from '../components/LogoutConfirm';
 
 export function DashboardPage() {
-  const { gymName } = useAuth();
-  const [logoutOpen, setLogoutOpen] = useState(false);
+  const { gymName, gymAdminName } = useAuth();
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api<DashboardData>('/dashboard'),
@@ -66,7 +62,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Hola, ${gymName}`}
+        title={`Hola, ${gymAdminName || gymName}`}
         description={
           <span className="capitalize">{formatLongDate(data.today)}</span>
         }
@@ -311,18 +307,6 @@ export function DashboardPage() {
         </p>
       </div>
 
-      <div className="border-t border-slate-200 pt-4 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setLogoutOpen(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
-        >
-          <LogOut className="h-5 w-5" />
-          Cerrar sesión
-        </button>
-      </div>
-
-      <LogoutConfirm open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   LEVELS,
   MEMBER_STATUSES,
   SPORTS,
+  THEME_ACCENTS,
 } from './types';
 
 const dateString = z
@@ -105,6 +106,16 @@ export const portalSettingsSchema = z.object({
   enabled: z.boolean(),
   password: passwordInput.optional(),
 });
+
+export const gymAppearanceSchema = z
+  .object({
+    themeAccent: z.enum(THEME_ACCENTS).optional(),
+    adminDisplayName: z.string().trim().max(80, 'Usá como máximo 80 caracteres').optional(),
+  })
+  .refine(
+    (value) => value.themeAccent !== undefined || value.adminDisplayName !== undefined,
+    { message: 'Indicá qué querés cambiar de la apariencia' },
+  );
 
 export const passwordResetRequestSchema = z.object({
   email: emailInput,
@@ -311,6 +322,7 @@ export type GymStatusInput = z.infer<typeof gymStatusSchemaInput>;
 export type AdminUpdateInput = z.infer<typeof adminUpdateSchema>;
 export type SubscriptionPaymentInput = z.infer<typeof subscriptionPaymentSchema>;
 export type PortalSettingsInput = z.infer<typeof portalSettingsSchema>;
+export type GymAppearanceInput = z.infer<typeof gymAppearanceSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

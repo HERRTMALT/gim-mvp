@@ -1,5 +1,9 @@
-import type { PortalSettingsInput, GymUserUpdateInput } from '../../../shared/schemas';
-import type { GymUserAccount } from '../../../shared/types';
+import type {
+  GymAppearanceInput,
+  PortalSettingsInput,
+  GymUserUpdateInput,
+} from '../../../shared/schemas';
+import type { GymAppearance, GymUserAccount } from '../../../shared/types';
 import { NotFoundError, ValidationError } from '../../shared/errors';
 import { recordAudit } from '../audit/repository';
 import {
@@ -11,7 +15,12 @@ import {
   type GymUserRow,
 } from '../auth/repository';
 import { hashPassword } from '../auth/password';
-import { getPortalSettings, updatePortalSettings } from './repository';
+import {
+  getAppearanceSettings,
+  getPortalSettings,
+  updateAppearanceSettings,
+  updatePortalSettings,
+} from './repository';
 
 function mapAccount(row: GymUserRow): GymUserAccount {
   return {
@@ -50,6 +59,30 @@ export async function setPortal(input: PortalSettingsInput, actorId: number, gym
     metadata: { enabled: input.enabled },
   });
   return getPortal();
+}
+
+export async function getAppearance(): Promise<GymAppearance> {
+  const row = await getAppearanceSettings();
+  return {
+    themeAccent: row?.theme_accent ?? 'emerald',
+    adminDisplayName: row?.admin_display_name ?? '',
+  };
+}
+
+export async function setAppearance(
+  input: GymAppearanceInput,
+  actorId: number,
+  gymId: number | null,
+): Promise<GymAppearance> {
+  const row = await updateAppearanceSettings(input.themeAccent, input.adminDisplayName);
+  await recordAudit({
+    actorId,
+    gymId,
+    action: 'gym.appearance_updated',
+    entityType: 'gym',
+    metadata: { themeAccent: row.theme_accent },
+  });
+  return { themeAccent: row.theme_accent, adminDisplayName: row.admin_display_name };
 }
 
 export async function listAccounts() {

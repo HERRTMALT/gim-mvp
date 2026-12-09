@@ -1,0 +1,279 @@
+import { useEffect, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Check, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Zap } from 'lucide-react';
+import { toast } from 'sonner';
+import type { GymAppearance, ThemeAccent } from '../../shared/types';
+import { THEME_ACCENT_LABELS } from '../../shared/types';
+import { api, getErrorMessage } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { usePreferences, type ColorMode, type FontSize, type Motion } from '../lib/preferences';
+import { cn } from '../lib/utils';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Field,
+  Input,
+  PageHeader,
+} from '../components/ui';
+import { LogoutConfirm } from '../components/LogoutConfirm';
+
+const ACCENT_SWATCHES: Record<ThemeAccent, string> = {
+  emerald: '#10b981',
+  blue: '#2563eb',
+  violet: '#7c3aed',
+  amber: '#d97706',
+  teal: '#0d9488',
+};
+
+const ACCENTS = Object.keys(ACCENT_SWATCHES) as ThemeAccent[];
+
+const MODE_OPTIONS: { value: ColorMode; label: string; icon: typeof Sun }[] = [
+  { value: 'light', label: 'Claro', icon: Sun },
+  { value: 'dark', label: 'Oscuro', icon: Moon },
+  { value: 'system', label: 'Sistema', icon: Monitor },
+];
+
+const FONT_OPTIONS: { value: FontSize; label: string }[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'large', label: 'Grande' },
+];
+
+const MOTION_OPTIONS: { value: Motion; label: string }[] = [
+  { value: 'normal', label: 'Normales' },
+  { value: 'reduced', label: 'Reducidas' },
+];
+
+export function SettingsPage() {
+  const { gymTheme, gymAdminName, applyGymAppearance } = useAuth();
+  const { mode, setMode, contrast, setContrast, fontSize, setFontSize, motion, setMotion } =
+    usePreferences();
+  const [adminName, setAdminName] = useState(gymAdminName);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+
+  useEffect(() => {
+    setAdminName(gymAdminName);
+  }, [gymAdminName]);
+
+  const appearanceMutation = useMutation({
+    mutationFn: (input: { themeAccent?: ThemeAccent; adminDisplayName?: string }) =>
+      api<GymAppearance>('/gym/appearance', { method: 'PUT', body: input }),
+    onSuccess: (data) => {
+      applyGymAppearance(data);
+      setAdminName(data.adminDisplayName);
+      toast.success('Apariencia del gimnasio actualizada');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Ajustes"
+        description="Personalizá cómo se ve el panel y el portal de tus socios."
+      />
+
+      <Card>
+        <CardHeader className="flex-row items-center gap-2">
+          <Palette className="h-5 w-5 text-emerald-600" />
+          <CardTitle>Color del gimnasio</CardTitle>
+        </CardHeader>
+        <CardDescription className="px-5 pt-2 sm:px-6">
+          Este acento se aplica al panel del gim-admin y al portal de los socios. Se guarda en el
+          gimnasio, no en este dispositivo.
+        </CardDescription>
+        <CardContent className="space-y-3 pt-4">
+          <div className="flex flex-wrap gap-2">
+            {ACCENTS.map((accent) => {
+              const selected = gymTheme === accent;
+              return (
+                <button
+                  key={accent}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={appearanceMutation.isPending}
+                  onClick={() => {
+                    if (!selected) appearanceMutation.mutate({ themeAccent: accent });
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition disabled:opacity-60',
+                    selected
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                  )}
+                >
+                  <span
+                    className="h-4 w-4 rounded-full ring-2 ring-white/70"
+                    style={{ backgroundColor: ACCENT_SWATCHES[accent] }}
+                  />
+                  {THEME_ACCENT_LABELS[accent]}
+                  {selected && <Check className="h-4 w-4" />}
+                </button>
+              );
+            })}
+          </div>
+          {appearanceMutation.isPending && (
+            <p className="text-xs text-slate-500">Guardando color…</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center gap-2">
+          <User className="h-5 w-5 text-emerald-600" />
+          <CardTitle>Nombre del administrador</CardTitle>
+        </CardHeader>
+        <CardDescription className="px-5 pt-2 sm:px-6">
+          Es el nombre que aparece en el saludo del panel. Si lo dejás vacío se usa el nombre del
+          gimnasio.
+        </CardDescription>
+        <CardContent className="space-y-4 pt-4">
+          <Field label="Nombre visible" htmlFor="admin-display-name">
+            <Input
+              id="admin-display-name"
+              value={adminName}
+              maxLength={80}
+              placeholder="Ej.: Gimnasio Central"
+              onChange={(event) => setAdminName(event.target.value)}
+            />
+          </Field>
+          <Button
+            onClick={() => appearanceMutation.mutate({ adminDisplayName: adminName })}
+            disabled={
+              appearanceMutation.isPending || adminName.trim() === gymAdminName.trim()
+            }
+          >
+            <Save className="h-4 w-4" />
+            {appearanceMutation.isPending ? 'Guardando…' : 'Guardar nombre'}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center gap-2">
+          <Monitor className="h-5 w-5 text-emerald-600" />
+          <CardTitle>Preferencias de este dispositivo</CardTitle>
+        </CardHeader>
+        <CardDescription className="px-5 pt-2 sm:px-6">
+          El modo, el contraste, el texto y el movimiento no se comparten: cada navegador guarda los
+          suyos.
+        </CardDescription>
+        <CardContent className="space-y-6 pt-4">
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-700">Modo de color</p>
+            <div className="flex flex-wrap gap-2">
+              {MODE_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const selected = mode === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setMode(option.value)}
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition',
+                      selected
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-slate-700">Alto contraste</p>
+              <p className="text-xs text-slate-500">
+                Refuerza textos y bordes para lectura con poca luz.
+              </p>
+            </div>
+            <Checkbox
+              checked={contrast === 'high'}
+              onChange={(event) => setContrast(event.target.checked ? 'high' : 'normal')}
+              aria-label="Activar alto contraste"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <Type className="h-4 w-4" /> Tamaño del texto
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {FONT_OPTIONS.map((option) => {
+                const selected = fontSize === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setFontSize(option.value)}
+                    className={cn(
+                      'rounded-xl border px-3 py-2 text-sm font-medium transition',
+                      selected
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <Zap className="h-4 w-4" /> Animaciones
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {MOTION_OPTIONS.map((option) => {
+                const selected = motion === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setMotion(option.value)}
+                    className={cn(
+                      'rounded-xl border px-3 py-2 text-sm font-medium transition',
+                      selected
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-500">Reducidas desactiva transiciones y animaciones.</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="lg:hidden">
+        <CardHeader>
+          <CardTitle>Sesión</CardTitle>
+          <CardDescription>En celular el cierre de sesión vive acá para no ocupar el header.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" onClick={() => setLogoutOpen(true)}>
+            <LogOut className="h-4 w-4" /> Cerrar sesión
+          </Button>
+        </CardContent>
+      </Card>
+
+      <LogoutConfirm open={logoutOpen} onClose={() => setLogoutOpen(false)} />
+    </div>
+  );
+}

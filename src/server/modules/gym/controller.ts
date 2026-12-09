@@ -1,7 +1,18 @@
 import type { Request, Response } from 'express';
-import { gymUserUpdateSchema, portalSettingsSchema } from '../../../shared/schemas';
+import {
+  gymAppearanceSchema,
+  gymUserUpdateSchema,
+  portalSettingsSchema,
+} from '../../../shared/schemas';
 import { parseBody, parseId } from '../../shared/validation';
-import { getPortal, listAccounts, setPortal, updateAccount } from './service';
+import {
+  getAppearance,
+  getPortal,
+  listAccounts,
+  setAppearance,
+  setPortal,
+  updateAccount,
+} from './service';
 
 export async function getPortalSettingsHandler(_request: Request, response: Response): Promise<void> {
   response.json(await getPortal());
@@ -10,6 +21,15 @@ export async function getPortalSettingsHandler(_request: Request, response: Resp
 export async function putPortalSettingsHandler(request: Request, response: Response): Promise<void> {
   const input = parseBody(portalSettingsSchema, request.body);
   response.json(await setPortal(input, request.actor!.id, request.actor!.gymId));
+}
+
+export async function getAppearanceHandler(_request: Request, response: Response): Promise<void> {
+  response.json(await getAppearance());
+}
+
+export async function putAppearanceHandler(request: Request, response: Response): Promise<void> {
+  const input = parseBody(gymAppearanceSchema, request.body);
+  response.json(await setAppearance(input, request.actor!.id, request.actor!.gymId));
 }
 
 export async function listAccountsHandler(_request: Request, response: Response): Promise<void> {

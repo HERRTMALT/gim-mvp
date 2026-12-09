@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import type { Role } from '../shared/types';
 import { AuthProvider, homePathForRole, useAuth } from './lib/auth';
+import { PreferencesProvider } from './lib/preferences';
 import { AppLayout } from './components/AppLayout';
 import { MemberLayout } from './components/MemberLayout';
 import { Alert, Button, Card, SplashScreen } from './components/ui';
@@ -28,6 +29,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { RoutineEditorPage } from './pages/RoutineEditorPage';
 import { RoutineViewPage } from './pages/RoutineViewPage';
 import { RoutineWizardPage } from './pages/RoutineWizardPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 const queryClient = new QueryClient({
@@ -92,8 +94,9 @@ function RoleRoute({ allow }: { allow: Role[] }) {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AuthProvider>
+      <PreferencesProvider>
+        <BrowserRouter>
+          <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -118,6 +121,7 @@ export default function App() {
                     <Route path="eventos" element={<EventsPage />} />
                     <Route path="cuentas" element={<AccountsPage />} />
                     <Route path="portal-socios" element={<PortalSettingsPage />} />
+                    <Route path="ajustes" element={<SettingsPage />} />
                   </Route>
                 </Route>
 
@@ -146,8 +150,9 @@ export default function App() {
             closeButton
             toastOptions={{ duration: 4000 }}
           />
-        </AuthProvider>
-      </BrowserRouter>
+          </AuthProvider>
+        </BrowserRouter>
+      </PreferencesProvider>
     </QueryClientProvider>
   );
 }

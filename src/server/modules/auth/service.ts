@@ -45,6 +45,8 @@ function toAuthUser(row: UserRow): AuthUser {
     mustChangePassword: Boolean(row.must_change_password),
     gymName: row.gym_name,
     gymPhone: row.gym_phone,
+    gymTheme: row.gym_theme,
+    gymAdminName: row.gym_admin_name,
   };
 }
 

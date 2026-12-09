@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Plus,
+  Settings,
   UserCog,
   Users,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { to: '/eventos', label: 'Eventos', shortLabel: 'Eventos', icon: CalendarDays, end: false },
   { to: '/cuentas', label: 'Cuentas de socios', shortLabel: 'Cuentas', icon: UserCog, end: false },
   { to: '/portal-socios', label: 'Portal de socios', shortLabel: 'Portal', icon: KeyRound, end: false },
+  { to: '/ajustes', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, end: false },
 ];
 
 // Rutas entre las que se puede deslizar (los paneles principales).
@@ -209,23 +211,6 @@ export function AppLayout() {
                 <p className="truncate text-[11px] font-medium text-slate-500">Panel de gestión</p>
               </div>
             </Link>
-            <div className="flex shrink-0 items-center gap-1">
-              <Link
-                to="/socios/nuevo"
-                aria-label="Nuevo socio"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
-              >
-                <Plus className="h-4 w-4" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => setLogoutOpen(true)}
-                aria-label="Cerrar sesión"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
           </div>
           <MobileNavigation />
         </header>

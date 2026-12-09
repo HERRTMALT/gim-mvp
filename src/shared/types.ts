@@ -374,6 +374,22 @@ export type DashboardData = {
   }>;
 };
 
+export const THEME_ACCENTS = ['emerald', 'blue', 'violet', 'amber', 'teal'] as const;
+export type ThemeAccent = (typeof THEME_ACCENTS)[number];
+
+export const THEME_ACCENT_LABELS: Record<ThemeAccent, string> = {
+  emerald: 'Esmeralda',
+  blue: 'Azul',
+  violet: 'Violeta',
+  amber: 'Ámbar',
+  teal: 'Teal',
+};
+
+export type GymAppearance = {
+  themeAccent: ThemeAccent;
+  adminDisplayName: string;
+};
+
 export const ROLES = ['super_admin', 'admin', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -392,6 +408,8 @@ export type AuthUser = {
   mustChangePassword: boolean;
   gymName: string | null;
   gymPhone: string | null;
+  gymTheme: ThemeAccent | null;
+  gymAdminName: string | null;
 };
 
 export type AuthMe = {
@@ -399,6 +417,8 @@ export type AuthMe = {
   user: AuthUser;
   gymName: string;
   gymPhone: string;
+  gymTheme: ThemeAccent;
+  gymAdminName: string;
 };
 
 export type GymUserAccount = {
