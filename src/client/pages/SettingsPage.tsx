@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Check, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Zap } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Zap, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { GymAppearance, ThemeAccent } from '../../shared/types';
+import type { GymAppearance, Member, ThemeAccent } from '../../shared/types';
 import { THEME_ACCENT_LABELS } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -24,10 +24,15 @@ import { LogoutConfirm } from '../components/LogoutConfirm';
 
 const ACCENT_SWATCHES: Record<ThemeAccent, string> = {
   emerald: '#10b981',
-  blue: '#2563eb',
-  violet: '#7c3aed',
-  amber: '#d97706',
   teal: '#0d9488',
+  cyan: '#0891b2',
+  blue: '#2563eb',
+  indigo: '#4f46e5',
+  violet: '#7c3aed',
+  rose: '#e11d48',
+  orange: '#ea580c',
+  amber: '#d97706',
+  slate: '#475569',
 };
 
 const ACCENTS = Object.keys(ACCENT_SWATCHES) as ThemeAccent[];
@@ -49,11 +54,14 @@ const MOTION_OPTIONS: { value: Motion; label: string }[] = [
 ];
 
 export function SettingsPage() {
-  const { gymTheme, gymAdminName, applyGymAppearance } = useAuth();
+  const { gymTheme, gymAdminName, applyGymAppearance, user, logout } = useAuth();
   const { mode, setMode, contrast, setContrast, fontSize, setFontSize, motion, setMotion } =
     usePreferences();
+  const queryClient = useQueryClient();
   const [adminName, setAdminName] = useState(gymAdminName);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const isAdmin = user?.role === 'admin';
+  const isMember = user?.role === 'member';
 
   useEffect(() => {
     setAdminName(gymAdminName);
@@ -70,88 +78,139 @@ export function SettingsPage() {
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
+  const profileQuery = useQuery({
+    queryKey: ['me-profile'],
+    queryFn: () => api<{ profile: Member }>('/me/profile'),
+    enabled: isMember,
+  });
+  const [profileForm, setProfileForm] = useState({ firstName: '', lastName: '', phone: '', dni: '' });
+  useEffect(() => {
+    const p = profileQuery.data?.profile;
+    if (p) setProfileForm({ firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? '', dni: p.dni ?? '' });
+  }, [profileQuery.data]);
+
+  const profileMutation = useMutation({
+    mutationFn: (input: typeof profileForm) => api<{ profile: Member }>('/me/profile', { method: 'PATCH', body: input }),
+    onSuccess: () => { toast.success('Datos actualizados'); void queryClient.invalidateQueries({ queryKey: ['me-profile'] }); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const [joinForm, setJoinForm] = useState({ gymSlug: '', portalPassword: '', dni: '' });
+  const joinMutation = useMutation({
+    mutationFn: (input: typeof joinForm) => api<{ ok: boolean; gymName: string }>('/me/join-gym', { method: 'POST', body: input }),
+    onSuccess: async () => {
+      toast.success('Gimnasio cambiado. Iniciá sesión de nuevo.');
+      await logout();
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Ajustes"
-        description="Personalizá cómo se ve el panel y el portal de tus socios."
+        description={isAdmin ? 'Personalizá cómo se ve el panel y el portal de tus socios.' : 'Preferencias de tu cuenta y de este dispositivo.'}
       />
 
-      <Card>
-        <CardHeader className="flex-row items-center gap-2">
-          <Palette className="h-5 w-5 text-emerald-600" />
-          <CardTitle>Color del gimnasio</CardTitle>
-        </CardHeader>
-        <CardDescription className="px-5 pt-2 sm:px-6">
-          Este acento se aplica al panel del gim-admin y al portal de los socios. Se guarda en el
-          gimnasio, no en este dispositivo.
-        </CardDescription>
-        <CardContent className="space-y-3 pt-4">
-          <div className="flex flex-wrap gap-2">
-            {ACCENTS.map((accent) => {
-              const selected = gymTheme === accent;
-              return (
-                <button
-                  key={accent}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={appearanceMutation.isPending}
-                  onClick={() => {
-                    if (!selected) appearanceMutation.mutate({ themeAccent: accent });
-                  }}
-                  className={cn(
-                    'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition disabled:opacity-60',
-                    selected
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
-                  )}
-                >
-                  <span
-                    className="h-4 w-4 rounded-full ring-2 ring-white/70"
-                    style={{ backgroundColor: ACCENT_SWATCHES[accent] }}
-                  />
-                  {THEME_ACCENT_LABELS[accent]}
-                  {selected && <Check className="h-4 w-4" />}
-                </button>
-              );
-            })}
-          </div>
-          {appearanceMutation.isPending && (
-            <p className="text-xs text-slate-500">Guardando color…</p>
-          )}
-        </CardContent>
-      </Card>
+      {isAdmin && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <Palette className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Color del gimnasio</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Este acento se aplica al panel del gim-admin y al portal de los socios. Se guarda en el gimnasio.
+          </CardDescription>
+          <CardContent className="space-y-3 pt-4">
+            <div className="flex flex-wrap gap-2">
+              {ACCENTS.map((accent) => {
+                const selected = gymTheme === accent;
+                return (
+                  <button
+                    key={accent}
+                    type="button"
+                    aria-pressed={selected}
+                    disabled={appearanceMutation.isPending}
+                    onClick={() => { if (!selected) appearanceMutation.mutate({ themeAccent: accent }); }}
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition disabled:opacity-60',
+                      selected ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    <span className="h-4 w-4 rounded-full ring-2 ring-white/70" style={{ backgroundColor: ACCENT_SWATCHES[accent] }} />
+                    {THEME_ACCENT_LABELS[accent]}
+                    {selected && <Check className="h-4 w-4" />}
+                  </button>
+                );
+              })}
+            </div>
+            {appearanceMutation.isPending && <p className="text-xs text-slate-500">Guardando color…</p>}
+          </CardContent>
+        </Card>
+      )}
 
-      <Card>
-        <CardHeader className="flex-row items-center gap-2">
-          <User className="h-5 w-5 text-emerald-600" />
-          <CardTitle>Nombre del administrador</CardTitle>
-        </CardHeader>
-        <CardDescription className="px-5 pt-2 sm:px-6">
-          Es el nombre que aparece en el saludo del panel. Si lo dejás vacío se usa el nombre del
-          gimnasio.
-        </CardDescription>
-        <CardContent className="space-y-4 pt-4">
-          <Field label="Nombre visible" htmlFor="admin-display-name">
-            <Input
-              id="admin-display-name"
-              value={adminName}
-              maxLength={80}
-              placeholder="Ej.: Gimnasio Central"
-              onChange={(event) => setAdminName(event.target.value)}
-            />
-          </Field>
-          <Button
-            onClick={() => appearanceMutation.mutate({ adminDisplayName: adminName })}
-            disabled={
-              appearanceMutation.isPending || adminName.trim() === gymAdminName.trim()
-            }
-          >
-            <Save className="h-4 w-4" />
-            {appearanceMutation.isPending ? 'Guardando…' : 'Guardar nombre'}
-          </Button>
-        </CardContent>
-      </Card>
+      {isAdmin && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <User className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Nombre del administrador</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Nombre visible en el saludo del panel. Vacío = nombre del gimnasio.
+          </CardDescription>
+          <CardContent className="space-y-4 pt-4">
+            <Field label="Nombre visible" htmlFor="admin-display-name">
+              <Input id="admin-display-name" value={adminName} maxLength={80} placeholder="Ej.: Gimnasio Central" onChange={(event) => setAdminName(event.target.value)} />
+            </Field>
+            <Button onClick={() => appearanceMutation.mutate({ adminDisplayName: adminName })} disabled={appearanceMutation.isPending || adminName.trim() === gymAdminName.trim()}>
+              <Save className="h-4 w-4" />{appearanceMutation.isPending ? 'Guardando…' : 'Guardar nombre'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isMember && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <User className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Mis datos</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">Actualizá tu nombre y datos de contacto.</CardDescription>
+          <CardContent className="space-y-4 pt-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nombre" htmlFor="p-first"><Input id="p-first" value={profileForm.firstName} onChange={(e) => setProfileForm((c) => ({ ...c, firstName: e.target.value }))} /></Field>
+              <Field label="Apellido" htmlFor="p-last"><Input id="p-last" value={profileForm.lastName} onChange={(e) => setProfileForm((c) => ({ ...c, lastName: e.target.value }))} /></Field>
+              <Field label="Teléfono" htmlFor="p-phone"><Input id="p-phone" value={profileForm.phone} onChange={(e) => setProfileForm((c) => ({ ...c, phone: e.target.value }))} /></Field>
+              <Field label="DNI" htmlFor="p-dni"><Input id="p-dni" value={profileForm.dni} onChange={(e) => setProfileForm((c) => ({ ...c, dni: e.target.value }))} /></Field>
+            </div>
+            <Button onClick={() => profileMutation.mutate(profileForm)} disabled={profileMutation.isPending || !profileForm.firstName.trim() || !profileForm.lastName.trim()}>
+              <Save className="h-4 w-4" />{profileMutation.isPending ? 'Guardando…' : 'Guardar datos'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isMember && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <Building2 className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Cambiar de gimnasio</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Te mueve a otro gimnasio con la misma cuenta. Necesitás el slug y la contraseña del portal del nuevo gimnasio, y tu DNI. Se cerrará la sesión.
+          </CardDescription>
+          <CardContent className="space-y-4 pt-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Slug del gimnasio" htmlFor="j-slug" hint="Te lo da el nuevo gimnasio."><Input id="j-slug" value={joinForm.gymSlug} onChange={(e) => setJoinForm((c) => ({ ...c, gymSlug: e.target.value }))} /></Field>
+              <Field label="Tu DNI" htmlFor="j-dni"><Input id="j-dni" value={joinForm.dni} onChange={(e) => setJoinForm((c) => ({ ...c, dni: e.target.value }))} /></Field>
+              <Field label="Contraseña del portal" htmlFor="j-pass" className="sm:col-span-2"><Input id="j-pass" type="password" value={joinForm.portalPassword} onChange={(e) => setJoinForm((c) => ({ ...c, portalPassword: e.target.value }))} /></Field>
+            </div>
+            <Button variant="outline" onClick={() => joinMutation.mutate(joinForm)} disabled={joinMutation.isPending || !joinForm.gymSlug.trim() || !joinForm.dni.trim() || !joinForm.portalPassword}>
+              {joinMutation.isPending ? 'Cambiando…' : 'Cambiar de gimnasio'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="flex-row items-center gap-2">
@@ -261,10 +320,10 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card className="lg:hidden">
+      <Card className={isAdmin ? 'lg:hidden' : ''}>
         <CardHeader>
           <CardTitle>Sesión</CardTitle>
-          <CardDescription>En celular el cierre de sesión vive acá para no ocupar el header.</CardDescription>
+          <CardDescription>{isAdmin ? 'En celular el cierre de sesión vive acá para no ocupar el header.' : 'Cerrá tu sesión en este dispositivo.'}</CardDescription>
         </CardHeader>
         <CardContent>
           <Button variant="outline" onClick={() => setLogoutOpen(true)}>

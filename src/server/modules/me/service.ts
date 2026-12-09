@@ -1,10 +1,11 @@
-import type { TrainingLogInput, TrainingQueryInput } from '../../../shared/schemas';
+import type { JoinGymInput, ProfileUpdateInput, TrainingLogInput, TrainingQueryInput } from '../../../shared/schemas';
 import type { AuthUser } from '../../../shared/types';
 import { firstDayOfMonth, today } from '../../shared/dates';
-import { NotFoundError, ValidationError } from '../../shared/errors';
+import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../../shared/errors';
 import { getMemberDetails, listRoutinesForMember } from '../members/repository';
 import { getRoutine } from '../routines/repository';
-import { deleteWorkoutLog, listWorkoutLogs, upsertWorkoutLog } from './repository';
+import { verifyPassword } from '../auth/password';
+import { deleteWorkoutLog, findGymBySlug, listWorkoutLogs, switchMemberGym, updateMemberProfile, upsertWorkoutLog } from './repository';
 
 function requireMemberId(actor: AuthUser): number {
   if (!actor.memberId) throw new NotFoundError('Socio no encontrado');
@@ -70,3 +71,42 @@ export async function removeTraining(actor: AuthUser, id: number) {
   const removed = await deleteWorkoutLog(memberId, id);
   if (!removed) throw new NotFoundError('Registro no encontrado');
 }
+
+export async function updateProfile(actor: AuthUser, input: ProfileUpdateInput) {
+  const memberId = requireMemberId(actor);
+  if (!actor.gymId) throw new ValidationError('La cuenta no tiene gimnasio asignado');
+  const row = await updateMemberProfile(memberId, actor.gymId, input);
+  if (!row) throw new NotFoundError('Socio no encontrado');
+  return getProfile(actor);
+}
+
+export async function joinGym(actor: AuthUser, input: JoinGymInput) {
+  if (!actor.memberId || !actor.gymId) throw new ValidationError('Solo un socio puede cambiar de gimnasio');
+  const gym = await findGymBySlug(input.gymSlug);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  if (gym.status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+  if (!gym.member_portal_enabled || !gym.member_portal_password_hash) {
+    throw new ConflictError('El portal de socios de ese gimnasio no está habilitado');
+  }
+  if (!verifyPassword(input.portalPassword, gym.member_portal_password_hash)) {
+    throw new UnauthorizedError('La contraseña del gimnasio es incorrecta');
+  }
+  if (gym.id === actor.gymId) throw new ValidationError('Ya pertenecés a ese gimnasio');
+
+  const profile = await getProfile(actor);
+  const result = await switchMemberGym({
+    userId: actor.id,
+    fromGymId: actor.gymId,
+    toGymId: gym.id,
+    email: actor.email,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    dni: input.dni.trim(),
+    phone: profile.phone ?? '',
+  });
+  if (result.conflict === 'taken') {
+    throw new ConflictError('Ese DNI ya tiene una cuenta en ese gimnasio. Ingresá con esa cuenta.');
+  }
+  return { ok: true as const, gymName: gym.name };
+}
+

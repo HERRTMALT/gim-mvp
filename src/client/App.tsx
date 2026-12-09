@@ -14,6 +14,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { EventsPage } from './pages/EventsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GeneralPage } from './pages/GeneralPage';
+import { GeneralLayout } from './components/GeneralLayout';
 import { LoginPage } from './pages/LoginPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
@@ -132,12 +133,16 @@ export default function App() {
                     <Route path="portal/entrenamiento" element={<MemberTrainingPage />} />
                     <Route path="portal/eventos" element={<MemberEventsPage />} />
                     <Route path="portal/rutinas/:id" element={<MemberRoutinePage />} />
+                    <Route path="portal/ajustes" element={<SettingsPage />} />
                   </Route>
                 </Route>
 
                 {/* Admin general */}
                 <Route element={<RoleRoute allow={['super_admin']} />}>
-                  <Route path="general" element={<GeneralPage />} />
+                  <Route element={<GeneralLayout />}>
+                    <Route path="general" element={<GeneralPage />} />
+                    <Route path="general/ajustes" element={<SettingsPage />} />
+                  </Route>
                 </Route>
 
                 <Route path="*" element={<NotFoundPage />} />

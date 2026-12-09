@@ -117,6 +117,19 @@ export const gymAppearanceSchema = z
     { message: 'Indicá qué querés cambiar de la apariencia' },
   );
 
+export const profileUpdateSchema = z.object({
+  firstName: z.string().trim().min(1, 'Ingresá tu nombre').max(80),
+  lastName: z.string().trim().min(1, 'Ingresá tu apellido').max(80),
+  phone: z.string().trim().max(40).optional().default(''),
+  dni: z.string().trim().max(30).optional().default(''),
+});
+
+export const joinGymSchema = z.object({
+  gymSlug: z.string().trim().min(1, 'Ingresá el slug del gimnasio').max(60),
+  portalPassword: z.string().min(1, 'Ingresá la contraseña del gimnasio'),
+  dni: z.string().trim().min(1, 'Ingresá tu DNI').max(30),
+});
+
 export const passwordResetRequestSchema = z.object({
   email: emailInput,
 });
@@ -323,6 +336,8 @@ export type AdminUpdateInput = z.infer<typeof adminUpdateSchema>;
 export type SubscriptionPaymentInput = z.infer<typeof subscriptionPaymentSchema>;
 export type PortalSettingsInput = z.infer<typeof portalSettingsSchema>;
 export type GymAppearanceInput = z.infer<typeof gymAppearanceSchema>;
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
+export type JoinGymInput = z.infer<typeof joinGymSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

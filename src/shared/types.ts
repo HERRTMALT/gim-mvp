@@ -374,15 +374,31 @@ export type DashboardData = {
   }>;
 };
 
-export const THEME_ACCENTS = ['emerald', 'blue', 'violet', 'amber', 'teal'] as const;
+export const THEME_ACCENTS = [
+  'emerald',
+  'teal',
+  'cyan',
+  'blue',
+  'indigo',
+  'violet',
+  'rose',
+  'orange',
+  'amber',
+  'slate',
+] as const;
 export type ThemeAccent = (typeof THEME_ACCENTS)[number];
 
 export const THEME_ACCENT_LABELS: Record<ThemeAccent, string> = {
   emerald: 'Esmeralda',
-  blue: 'Azul',
-  violet: 'Violeta',
-  amber: 'Ámbar',
   teal: 'Teal',
+  cyan: 'Cian',
+  blue: 'Azul',
+  indigo: 'Índigo',
+  violet: 'Violeta',
+  rose: 'Rosa',
+  orange: 'Naranja',
+  amber: 'Ámbar',
+  slate: 'Grafito',
 };
 
 export type GymAppearance = {

@@ -43,7 +43,7 @@ const DEFAULT_PREFERENCES: Preferences = {
 const MODES: ColorMode[] = ['light', 'dark', 'system'];
 const CONTRASTS: Contrast[] = ['normal', 'high'];
 const FONT_SIZES: FontSize[] = ['normal', 'large'];
-const ACCENTS: ThemeAccent[] = ['emerald', 'blue', 'violet', 'amber', 'teal'];
+const ACCENTS: ThemeAccent[] = ['emerald','teal','cyan','blue','indigo','violet','rose','orange','amber','slate'];
 const MOTIONS: Motion[] = ['normal', 'reduced'];
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);

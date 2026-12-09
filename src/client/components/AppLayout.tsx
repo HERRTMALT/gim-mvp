@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { LogoutConfirm } from './LogoutConfirm';
+import { MemberSearch, NoticesBell, useAdminNotices } from './HeaderTools';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Panel', shortLabel: 'Panel', icon: LayoutDashboard, end: true },
@@ -167,6 +168,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const swipeHandlers = useSwipeNavigation(location.pathname, navigate);
+  const notices = useAdminNotices();
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -202,17 +204,24 @@ export function AppLayout() {
       </aside>
 
       <div className="lg:pl-72 xl:pl-[19rem]">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-4">
-            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-2.5">
+            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-2.5 lg:hidden">
               <LogoIcon compact />
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold leading-tight text-slate-900">{gymName}</p>
                 <p className="truncate text-[11px] font-medium text-slate-500">Panel de gestión</p>
               </div>
             </Link>
+            <div className="hidden lg:block" />
+            <div className="flex items-center gap-1">
+              <MemberSearch />
+              <NoticesBell notices={notices} />
+            </div>
           </div>
-          <MobileNavigation />
+          <div className="lg:hidden">
+            <MobileNavigation />
+          </div>
         </header>
 
         <main

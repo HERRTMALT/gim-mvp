@@ -47,28 +47,27 @@ body {
 
 /* --- Paletas de acento --------------------------------------------------- */
 
-html[data-accent="blue"] {
-  --accent: 37 99 235;
-}
-
-html[data-accent="violet"] {
-  --accent: 124 58 237;
-}
-
-html[data-accent="amber"] {
-  --accent: 217 119 6;
-}
-
-html[data-accent="teal"] {
-  --accent: 13 148 136;
-}
+html[data-accent="teal"] { --accent: 13 148 136; }
+html[data-accent="cyan"] { --accent: 8 145 178; }
+html[data-accent="blue"] { --accent: 37 99 235; }
+html[data-accent="indigo"] { --accent: 79 70 229; }
+html[data-accent="violet"] { --accent: 124 58 237; }
+html[data-accent="rose"] { --accent: 225 29 72; }
+html[data-accent="orange"] { --accent: 234 88 12; }
+html[data-accent="amber"] { --accent: 217 119 6; }
+html[data-accent="slate"] { --accent: 71 85 105; }
 
 /* Tailwind usa --color-emerald-* en todas las utilidades emerald. Pisando la
    escala cambiamos el acento de toda la interfaz sin tocar cada pantalla. */
+html[data-accent="teal"],
+html[data-accent="cyan"],
 html[data-accent="blue"],
+html[data-accent="indigo"],
 html[data-accent="violet"],
+html[data-accent="rose"],
+html[data-accent="orange"],
 html[data-accent="amber"],
-html[data-accent="teal"] {
+html[data-accent="slate"] {
   --color-emerald-50: color-mix(in oklab, rgb(var(--accent)) 8%, white);
   --color-emerald-100: color-mix(in oklab, rgb(var(--accent)) 15%, white);
   --color-emerald-200: color-mix(in oklab, rgb(var(--accent)) 28%, white);

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Building2, LogOut, Pencil, Plus, ShieldCheck, UserPlus, Wallet, X } from 'lucide-react';
+import { Bell, Building2, LogOut, Pencil, Plus, Settings, ShieldCheck, UserPlus, Wallet, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -160,20 +161,7 @@ export function GeneralPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><ShieldCheck className="h-5 w-5" /></div>
-            <div><p className="font-bold leading-tight text-slate-900">Panel general</p><p className="text-xs text-slate-500">{user?.email}</p></div>
-          </div>
-          <button type="button" onClick={() => void logout()} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700">
-            <LogOut className="h-4 w-4" /> Salir
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="space-y-6">
         <PageHeader title="Gimnasios y administradores" description="Gestión de la plataforma. Sin acceso a datos de socios." />
 
         {gymsQuery.error && <Alert variant="danger" title="No pudimos cargar los gimnasios">{getErrorMessage(gymsQuery.error)}</Alert>}
@@ -260,8 +248,6 @@ export function GeneralPage() {
             </Card>
           </div>
         </div>
-      </main>
-
       <Modal open={Boolean(editingGym)} onClose={() => setEditingGym(null)} title={editingGym?.id ? 'Editar gimnasio' : 'Nuevo gimnasio'}>
         <form className="space-y-4" onSubmit={gymForm.handleSubmit((values) => saveGym.mutate(values))}>
           <div className="grid gap-4 sm:grid-cols-2">

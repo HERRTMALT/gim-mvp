@@ -1,13 +1,15 @@
 import type { Request, Response } from 'express';
-import { trainingLogSchema, trainingQuerySchema } from '../../../shared/schemas';
+import { joinGymSchema, profileUpdateSchema, trainingLogSchema, trainingQuerySchema } from '../../../shared/schemas';
 import { parseBody, parseId } from '../../shared/validation';
 import {
   getMyRoutine,
   getProfile,
+  joinGym,
   listMyRoutines,
   listTraining,
   logTraining,
   removeTraining,
+  updateProfile,
 } from './service';
 
 export async function profile(request: Request, response: Response): Promise<void> {
@@ -38,3 +40,14 @@ export async function deleteTraining(request: Request, response: Response): Prom
   await removeTraining(request.actor!, id);
   response.status(204).end();
 }
+
+export async function patchProfile(request: Request, response: Response): Promise<void> {
+  const input = parseBody(profileUpdateSchema, request.body);
+  response.json({ profile: await updateProfile(request.actor!, input) });
+}
+
+export async function postJoinGym(request: Request, response: Response): Promise<void> {
+  const input = parseBody(joinGymSchema, request.body);
+  response.json(await joinGym(request.actor!, input));
+}
+
