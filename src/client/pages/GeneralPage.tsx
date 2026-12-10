@@ -231,7 +231,7 @@ export function GeneralPage() {
                       <li key={admin.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div className="min-w-0">
                           <p className="truncate font-medium text-slate-800">{admin.email}</p>
-                          <p className="text-xs text-slate-500">{admin.gym_name ?? `Gimnasio ${admin.gym_id}`} · alta {formatDate(admin.created_at)}</p>
+                          <p className="truncate text-xs text-slate-500">{admin.gym_name ?? `Gimnasio ${admin.gym_id}`} · alta {formatDate(admin.created_at)}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge variant={admin.status === 'active' ? 'success' : 'warning'}>{admin.status}</Badge>

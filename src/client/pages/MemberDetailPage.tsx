@@ -649,13 +649,13 @@ export function MemberDetailPage() {
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
                   Emergencia
                 </p>
-                <p className="mt-1 text-slate-700">
+                <p className="mt-1 break-words text-slate-700">
                   {member.emergencyName || 'Sin contacto de emergencia'}
                 </p>
                 {member.emergencyPhone && (
                   <a
                     href={`tel:${member.emergencyPhone}`}
-                    className="text-sm text-slate-600 hover:text-emerald-700"
+                    className="break-words text-sm text-slate-600 hover:text-emerald-700"
                   >
                     {member.emergencyPhone}
                   </a>
@@ -743,9 +743,9 @@ export function MemberDetailPage() {
       >
         <div className="space-y-4">
           <Alert variant="warning" title="Esta acción conserva el historial">
-            <span className="block overflow-hidden text-ellipsis">
-              Se ocultará a {fullName(member)} de la lista de socios, pero sus cuotas y rutinas seguirán guardadas en la base de datos.
-            </span>
+            <p className="break-words">
+              Se ocultará a <span className="inline-block max-w-full truncate align-bottom font-medium" title={fullName(member)}>{fullName(member)}</span> de la lista de socios, pero sus cuotas y rutinas seguirán guardadas en la base de datos.
+            </p>
           </Alert>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setArchiveOpen(false)}>

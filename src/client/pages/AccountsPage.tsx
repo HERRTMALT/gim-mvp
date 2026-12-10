@@ -83,7 +83,7 @@ export function AccountsPage() {
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar firstName={user.firstName} lastName={user.lastName} />
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-800">
+                        <p className="truncate font-medium text-slate-800" title={`${user.lastName}, ${user.firstName}`}>
                           {user.lastName}, {user.firstName}
                         </p>
                         <p className="truncate text-xs text-slate-500">{user.email}</p>

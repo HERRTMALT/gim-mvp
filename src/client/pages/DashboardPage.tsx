@@ -139,6 +139,7 @@ export function DashboardPage() {
                           <Link
                             to={`/socios/${member.id}`}
                             className="block truncate font-medium text-slate-900 hover:text-emerald-700"
+                            title={fullName(member)}
                           >
                             {fullName(member)}
                           </Link>
