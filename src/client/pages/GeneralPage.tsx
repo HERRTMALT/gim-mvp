@@ -187,7 +187,7 @@ export function GeneralPage() {
 
           <div className="space-y-6">
             <Card>
-              <CardHeader className="flex-row items-center justify-between gap-2">
+              <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-emerald-600" /><CardTitle>Gimnasios</CardTitle></div>
                 <Button size="sm" variant="outline" onClick={() => openGym()}><Plus className="h-4 w-4" /> Nuevo</Button>
               </CardHeader>
@@ -196,10 +196,10 @@ export function GeneralPage() {
                   <ul className="divide-y divide-slate-100">
                     {gyms.map((gym) => (
                       <li key={gym.id} className="space-y-2 py-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="font-medium text-slate-800">{gym.name}</p>
-                            <p className="text-xs text-slate-500">{gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}</p>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-800 break-words">{gym.name}</p>
+                            <p className="text-xs text-slate-500 break-words">{gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}</p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant={gym.member_portal_enabled ? 'success' : 'neutral'}>{gym.member_portal_enabled ? 'Portal activo' : 'Portal cerrado'}</Badge>

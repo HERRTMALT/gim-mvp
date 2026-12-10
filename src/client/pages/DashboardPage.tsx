@@ -111,7 +111,7 @@ export function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader className="flex-row items-start justify-between gap-3">
+          <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:justify-between">
             <div className="space-y-1">
               <CardTitle>Cuotas por vencer</CardTitle>
               <CardDescription>Socios con membresía que termina esta semana.</CardDescription>
@@ -132,21 +132,23 @@ export function DashboardPage() {
                 {data.expiringMembers.map((member) => {
                   const remaining = daysBetween(data.today, member.endsOn);
                   return (
-                    <li key={member.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                      <Avatar firstName={member.firstName} lastName={member.lastName} />
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          to={`/socios/${member.id}`}
-                          className="block truncate font-medium text-slate-900 hover:text-emerald-700"
-                        >
-                          {fullName(member)}
-                        </Link>
-                        <p className="truncate text-xs text-slate-500">
-                          {member.planName}
-                          {member.phone ? ` · ${member.phone}` : ''}
-                        </p>
+                    <li key={member.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar firstName={member.firstName} lastName={member.lastName} />
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={`/socios/${member.id}`}
+                            className="block truncate font-medium text-slate-900 hover:text-emerald-700"
+                          >
+                            {fullName(member)}
+                          </Link>
+                          <p className="truncate text-xs text-slate-500">
+                            {member.planName}
+                            {member.phone ? ` · ${member.phone}` : ''}
+                          </p>
+                        </div>
                       </div>
-                      <div className="shrink-0 text-right">
+                      <div className="shrink-0 pl-[3.25rem] sm:ml-auto sm:pl-0 sm:text-right">
                         <p className="text-sm font-medium text-slate-700">
                           {formatDate(member.endsOn)}
                         </p>
@@ -203,7 +205,7 @@ export function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader className="flex-row items-start justify-between gap-3">
+          <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:justify-between">
             <div className="space-y-1">
               <CardTitle>Últimos socios</CardTitle>
               <CardDescription>Altas más recientes del registro.</CardDescription>
