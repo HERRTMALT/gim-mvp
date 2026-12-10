@@ -196,14 +196,26 @@ export function MembersPage() {
           ) : members.length === 0 ? (
             <EmptyState
               icon={Users}
-              title={debouncedQuery ? 'No encontramos socios' : 'Todavía no hay socios'}
+              title={
+                debouncedQuery
+                  ? 'No encontramos socios'
+                  : filter === 'inactive'
+                    ? 'No hay socios inactivos'
+                    : filter === 'sin-cuota'
+                      ? 'No hay socios sin cuota'
+                      : 'Todavía no hay socios'
+              }
               description={
                 debouncedQuery
                   ? 'Probá con otro nombre, DNI o teléfono.'
-                  : 'Cargá el primer socio para empezar a registrar cuotas y rutinas.'
+                  : filter === 'inactive'
+                    ? 'Todos los socios registrados están activos o archivados.'
+                    : filter === 'sin-cuota'
+                      ? 'Todos los socios activos tienen una cuota vigente.'
+                      : 'Cargá el primer socio para empezar a registrar cuotas y rutinas.'
               }
               action={
-                !debouncedQuery ? (
+                !debouncedQuery && filter === 'todos' ? (
                   <LinkButton to="/socios/nuevo" size="sm">
                     <Plus className="h-4 w-4" /> Nuevo socio
                   </LinkButton>

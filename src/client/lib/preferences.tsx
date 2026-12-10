@@ -33,7 +33,7 @@ type PreferencesContextValue = Preferences & {
 const STORAGE_KEY = 'gym.preferences.v1';
 
 const DEFAULT_PREFERENCES: Preferences = {
-  mode: 'system',
+  mode: 'light',
   contrast: 'normal',
   fontSize: 'normal',
   accent: 'emerald',

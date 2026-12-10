@@ -73,7 +73,6 @@ export function SettingsPage() {
     onSuccess: (data) => {
       applyGymAppearance(data);
       setAdminName(data.adminDisplayName);
-      toast.success('Apariencia del gimnasio actualizada');
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
