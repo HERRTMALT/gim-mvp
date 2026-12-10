@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Bell, Building2, LogOut, Pencil, Plus, Settings, ShieldCheck, UserPlus, Wallet, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Building2, Pencil, Plus, UserPlus, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
-import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/utils';
 import {
   Alert,
@@ -74,7 +72,6 @@ type PaymentValues = { periodStart: string; periodEnd: string; amountCents: stri
 const emptyGym: GymValues = { name: '', slug: '', plan: 'basic', status: 'trial', monthlyPriceCents: '0', graceDays: '5', contactName: '', contactEmail: '', contactPhone: '', notes: '' };
 
 export function GeneralPage() {
-  const { user, logout } = useAuth();
   const queryClient = useQueryClient();
   const [editingGym, setEditingGym] = useState<Gym | null>(null);
   const [paymentsGym, setPaymentsGym] = useState<Gym | null>(null);
@@ -112,7 +109,7 @@ export function GeneralPage() {
         ? api(`/general/gyms/${editingGym.id}`, { method: 'PATCH', body })
         : api('/general/gyms', { method: 'POST', body });
     },
-    onSuccess: () => { toast.success(editingGym ? 'Gimnasio actualizado' : 'Gimnasio creado'); setEditingGym(null); gymForm.reset(emptyGym); invalidate(); },
+    onSuccess: () => { toast.success(editingGym?.id ? 'Gimnasio actualizado' : 'Gimnasio creado'); setEditingGym(null); gymForm.reset(emptyGym); invalidate(); },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
@@ -249,10 +246,10 @@ export function GeneralPage() {
           </div>
         </div>
       <Modal open={Boolean(editingGym)} onClose={() => setEditingGym(null)} title={editingGym?.id ? 'Editar gimnasio' : 'Nuevo gimnasio'}>
-        <form className="space-y-4" onSubmit={gymForm.handleSubmit((values) => saveGym.mutate(values))}>
+        <form className="space-y-4" onSubmit={gymForm.handleSubmit((values) => saveGym.mutate(values))} noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nombre" htmlFor="gym-name" required><Input id="gym-name" {...gymForm.register('name', { required: true })} /></Field>
-            <Field label="Slug" htmlFor="gym-slug" required><Input id="gym-slug" {...gymForm.register('slug', { required: true })} /></Field>
+            <Field label="Nombre" htmlFor="gym-name" error={gymForm.formState.errors.name?.message} required><Input id="gym-name" {...gymForm.register('name', { required: 'Ingresá el nombre' })} /></Field>
+            <Field label="Slug" htmlFor="gym-slug" error={gymForm.formState.errors.slug?.message} hint="Minúsculas, números y guiones." required><Input id="gym-slug" {...gymForm.register('slug', { required: 'Ingresá el slug' })} /></Field>
             <Field label="Plan" htmlFor="gym-plan"><Select id="gym-plan" {...gymForm.register('plan')}><option value="basic">basic</option><option value="premium">premium</option></Select></Field>
             <Field label="Estado" htmlFor="gym-status"><Select id="gym-status" {...gymForm.register('status')}><option value="trial">trial</option><option value="active">active</option><option value="suspended">suspended</option></Select></Field>
             <Field label="Precio mensual (ARS)" htmlFor="gym-price"><Input id="gym-price" type="number" min={0} {...gymForm.register('monthlyPriceCents')} /></Field>

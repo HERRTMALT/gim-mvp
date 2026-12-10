@@ -36,21 +36,22 @@ function conflict(error: unknown, message: string): never {
 }
 
 export async function addGym(input: GymCreateInput, actorId: number) {
+  let gym;
   try {
-    const gym = await createGym(input);
-    if (gym) await seedGymDefaults(gym.id);
-    await recordAudit({
-      actorId,
-      gymId: gym?.id ?? null,
-      action: 'gym.created',
-      entityType: 'gym',
-      entityId: gym?.id ?? null,
-      metadata: { slug: input.slug },
-    });
-    return gym;
+    gym = await createGym(input);
   } catch (error) {
     return conflict(error, 'Ya existe un gimnasio con ese slug');
   }
+  if (gym) await seedGymDefaults(gym.id);
+  await recordAudit({
+    actorId,
+    gymId: gym?.id ?? null,
+    action: 'gym.created',
+    entityType: 'gym',
+    entityId: gym?.id ?? null,
+    metadata: { slug: input.slug },
+  });
+  return gym;
 }
 
 export async function editGym(id: number, input: GymUpdateInput, actorId: number) {

@@ -87,9 +87,13 @@ export function MembersPage() {
   const filter: FilterValue = FILTERS.some((item) => item.value === rawFilter)
     ? (rawFilter as FilterValue)
     : 'todos';
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const debouncedQuery = useDebounced(query);
   const today = todayISO();
+
+  useEffect(() => {
+    setQuery(searchParams.get('q') ?? '');
+  }, [searchParams]);
 
   const statusParam = filter === 'active' || filter === 'sin-cuota' ? 'active' : filter === 'inactive' ? 'inactive' : undefined;
 
