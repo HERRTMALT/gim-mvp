@@ -65,11 +65,11 @@ Todo lo que sigue es necesario; el orden está al final.
 
 ### B5 — CI sin PostgreSQL
 
-- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). No hay `.github/workflows`.
+- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 28 tests de API solo corren si alguien los lanza a mano.
 - **Por qué bloquea:** los endpoints críticos (auth, roles, alta, lockout) no se prueban en cada cambio.
-- **Dónde:** CI, `tests/setup.ts`, `tests/api.test.ts`.
+- **Dónde:** CI, `package.json` (`test:api`), `tests/setup.ts`, `tests/api.test.ts`.
 - **Terminado cuando:**
-  - [ ] CI levanta PostgreSQL y corre `TEST_DATABASE_URL=... npm test`.
+  - [ ] CI levanta PostgreSQL y corre el equivalente a `npm run test:api`.
   - [ ] 0 tests salteados por falta de base.
   - [ ] `npm run typecheck` y `npm run build` también corren en CI.
 
@@ -241,6 +241,8 @@ Dependencias:
 npm run typecheck
 npm test
 TEST_DATABASE_URL='postgres://...' npm test   # API contra PostgreSQL de prueba
+# o, con .env.test.local configurado:
+npm run test:api
 npm run build
 # Si hubo SQL:
 npm run migrations:generate
