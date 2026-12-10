@@ -1,0 +1,250 @@
+# Pendientes de lanzamiento — MVP
+
+**Propósito:** listar lo que falta implementar antes de ofrecer el panel a gimnasios reales, con criterio de terminado por ítem, para que cualquier sesión nueva sepa qué atacar y cómo verificarlo.
+
+**Última actualización:** 10 de diciembre de 2026.
+
+> Este archivo cubre **implementación faltante de producto**, no el estado de la migración. El estado por fases y la deuda ya asumida están en `docs/MIGRACION_FASES.md`; la operación y el despliegue, en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`. Si un ítem choca con una decisión ya tomada, manda `MIGRACION_FASES.md`.
+
+---
+
+## Criterio de «listo para ofrecer»
+
+Se puede vender cuando:
+
+- Un gimnasio nuevo se da de alta y opera sin que un humano toque la base.
+- Ningún dato se pierde: hay backup, restore probado y forma de corregir una carga errónea.
+- Un socio puede recuperar su cuenta sin depender de que el dueño le pase una contraseña a mano.
+- Los datos de salud tienen retención, exportación y borrado definidos.
+- Los tests de API corren en CI contra PostgreSQL, no se saltean.
+
+Todo lo que sigue es necesario; el orden está al final.
+
+---
+
+## Bloqueantes
+
+### B1 — Alta de socio atada a un solo gimnasio
+
+- **Problema:** el registro público resuelve el gimnasio con `GYM_SLUG` (`src/server/infra/db/tenant.ts`), así que un socio puede quedar en el gimnasio equivocado. Si el gimnasio ya lo cargó a mano, se crea un `member` duplicado.
+- **Por qué bloquea:** con más de un cliente, el alta pública es incorrecta por diseño.
+- **Dónde:** `src/server/modules/auth/` (registro), `src/server/infra/db/tenant.ts`, `src/client/pages/RegisterPage.tsx`.
+- **Terminado cuando:**
+  - [ ] El alta recibe gimnasio explícito (invitación o selector por slug) y no usa el default.
+  - [ ] Si ya existe un socio con ese DNI/email en el gimnasio, el alta no duplica (ver I11).
+  - [ ] Test de integración: dos gimnasios, un alta cada uno, cada socio queda en el suyo.
+
+### B2 — Recuperación de contraseña depende de Brevo
+
+- **Problema:** el envío usa `BREVO_API_KEY` (`src/server/infra/email.ts`); sin proveedor configurado, el enlace no llega y no hay fallback visible.
+- **Por qué bloquea:** sin recuperación real, cada olvido termina en soporte manual.
+- **Dónde:** `src/server/infra/email.ts`, `src/server/config/env.ts`, `src/server/modules/auth/`.
+- **Terminado cuando:**
+  - [ ] Variables de email obligatorias en producción (falla al arrancar si faltan, no en silencio).
+  - [ ] Dominio verificado, remitente válido y manejo de rebotes registrado.
+  - [ ] Test de humo con proveedor real o sandbox documentado en el runbook.
+
+### B3 — Backups y restore sin evidencia
+
+- **Problema:** Fase 6 describe `pg_dump` diario cifrado y restore drill, pero no hay evidencia de que corra ni de que se haya restaurado nunca.
+- **Por qué bloquea:** un gimnasio no confía sus datos sin backup probado.
+- **Dónde:** operación (VPS/scripts), `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`.
+- **Terminado cuando:**
+  - [ ] Backup diario automático, cifrado y con retención (30 diarios + 12 mensuales).
+  - [ ] Alerta si el backup falla.
+  - [ ] Restore drill hecho una vez, con conteos comparados y fecha registrada acá.
+
+### B4 — Rate limit en memoria
+
+- **Problema:** `LoginThrottle` guarda intentos en un `Map` (`src/server/modules/auth/throttle.ts`) y el limiter de Express también es por proceso. En serverless cada instancia tiene su propio estado.
+- **Por qué bloquea:** fuerza bruta distribuida queda abierta; el lockout por cuenta sí persiste, pero el de IP no.
+- **Dónde:** `src/server/modules/auth/routes.ts`, `src/server/modules/auth/throttle.ts`, store compartido (PostgreSQL o Redis).
+- **Terminado cuando:**
+  - [ ] Rate limit por IP con store compartido.
+  - [ ] Test: dos instancias simuladas comparten el contador.
+
+### B5 — CI sin PostgreSQL
+
+- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). No hay `.github/workflows`.
+- **Por qué bloquea:** los endpoints críticos (auth, roles, alta, lockout) no se prueban en cada cambio.
+- **Dónde:** CI, `tests/setup.ts`, `tests/api.test.ts`.
+- **Terminado cuando:**
+  - [ ] CI levanta PostgreSQL y corre `TEST_DATABASE_URL=... npm test`.
+  - [ ] 0 tests salteados por falta de base.
+  - [ ] `npm run typecheck` y `npm run build` también corren en CI.
+
+### B6 — Cobro del SaaS manual
+
+- **Problema:** `monthly_price_cents`, `paid_until` y `grace_days` se cargan a mano desde `/general` (`src/server/modules/general/`); no hay conciliación, recordatorio ni suspensión.
+- **Por qué bloquea:** cobrar y cortar servicio a mano no escala más allá de pocos clientes.
+- **Dónde:** `src/server/modules/general/`, `src/server/modules/gym/`, panel general.
+- **Terminado cuando:**
+  - [ ] Estado de pago por gimnasio con historial.
+  - [ ] Recordatorio antes del vencimiento y suspensión automática al pasar la gracia (con aviso).
+  - [ ] Vista en `/general` de vencidos y por vencer.
+
+### B7 — Onboarding de gimnasios manual
+
+- **Problema:** solo `super_admin` crea gimnasios; no hay autoservicio ni checklist de alta.
+- **Por qué bloquea:** cada cliente nuevo depende de vos.
+- **Dónde:** `src/server/modules/general/`, `src/client/pages/GeneralPage.tsx`.
+- **Terminado cuando:**
+  - [ ] Alta de gimnasio con admin inicial y datos mínimos en un flujo.
+  - [ ] Checklist de puesta en marcha (plan, portal, contraseña, primer socio).
+
+### B8 — Política de datos sensibles de salud
+
+- **Problema:** hay aviso en UI y `member_health` guarda condiciones, lesiones, medicación y apto médico (`src/server/modules/members/repository.ts`), pero no hay retención, exportación ni borrado por socio ni consentimiento explícito versionado.
+- **Por qué bloquea:** son datos sensibles; sin política no se puede ofrecer con tranquilidad.
+- **Dónde:** `src/server/modules/members/`, `src/server/modules/audit/`, `docs/`.
+- **Terminado cuando:**
+  - [ ] Consentimiento explícito con fecha y versión del texto.
+  - [ ] Exportación y borrado de salud por socio (sin romper el historial de cuotas/rutinas).
+  - [ ] Retención definida y documento de política publicado.
+
+---
+
+## Importantes
+
+Primeros pedidos de un gimnasio que ya opera.
+
+### I9 — Importar desde planilla/CSV
+
+- **Problema:** no hay importación de socios, cuotas ni vencimientos.
+- **Dónde:** `src/server/modules/members/`, `src/server/modules/plans/`, página de socios.
+- **Terminado cuando:**
+  - [ ] Importación con vista previa, validación Zod y reporte de filas rechazadas.
+  - [ ] No duplica socios existentes (ver I11).
+
+### I10 — Exportar datos
+
+- **Problema:** no hay exportación para portabilidad ni para el propio gimnasio.
+- **Dónde:** módulos `members`, `plans`, `routines`, `events`.
+- **Terminado cuando:**
+  - [ ] CSV/JSON de socios, cuotas, rutinas y eventos, filtrado por gimnasio.
+  - [ ] Sin datos de salud salvo pedido explícito y auditado.
+
+### I11 — Detección y fusión de duplicados
+
+- **Problema:** el alta pública puede crear un socio que ya existe; no hay detección por DNI/email ni fusión.
+- **Dónde:** `src/server/modules/members/`.
+- **Terminado cuando:**
+  - [ ] Aviso al crear si DNI/email ya existe en el gimnasio.
+  - [ ] Fusión que conserva cuotas, rutinas y eventos, con auditoría.
+
+### I12 — Anular cuotas/pagos con motivo y auditoría
+
+- **Problema:** el historial es inmutable (correcto), pero un error de carga no se puede corregir.
+- **Dónde:** `src/server/modules/members/`, `src/server/modules/audit/`.
+- **Terminado cuando:**
+  - [ ] Anulación que no borra: marca la cuota como anulada, guarda motivo y actor.
+  - [ ] `audit_logs` registra la anulación.
+
+### I13 — Reset de contraseña desde el panel
+
+- **Problema:** el gym-admin no puede resetear la contraseña de un socio; depende del email de recuperación.
+- **Dónde:** `src/server/modules/gym/`, `src/server/modules/members/`, portal.
+- **Terminado cuando:**
+  - [ ] Acción de reset que invalida sesiones y obliga cambio.
+  - [ ] Queda en auditoría sin exponer la contraseña.
+
+### I14 — Recordatorios automáticos
+
+- **Problema:** no hay aviso de cuota por vencer ni de inscripción a eventos.
+- **Dónde:** job/cron, `src/server/infra/email.ts`, `src/server/modules/events/`.
+- **Terminado cuando:**
+  - [ ] Recordatorio de cuota por vencer con plantilla y frecuencia configurable.
+  - [ ] Confirmación de inscripción a evento.
+
+### I15 — Pasarela de pago de cuotas
+
+- **Problema:** todo el cobro es registro manual.
+- **Dónde:** `src/server/modules/members/`, integración externa.
+- **Terminado cuando:**
+  - [ ] Pago online conciliado con la cuota y con idempotencia.
+  - [ ] Webhook firmado y auditado.
+
+### I16 — Ver auditoría desde la UI
+
+- **Problema:** `audit_logs` solo se escribe (`src/server/modules/audit/repository.ts`); no hay consulta ni pantalla.
+- **Dónde:** `src/server/modules/audit/`, panel.
+- **Terminado cuando:**
+  - [ ] Endpoint paginado con filtros por actor, acción y fecha.
+  - [ ] Vista de solo lectura para admin.
+
+### I17 — Paginación
+
+- **Problema:** socios corta en `LIMIT 300` sin paginar (`src/server/modules/members/repository.ts:51`); eventos y cuentas tienen el mismo patrón.
+- **Dónde:** `members`, `events`, `gym`.
+- **Terminado cuando:**
+  - [ ] Listados con `limit`/`offset` o cursor y total.
+  - [ ] UI con paginación y tests de borde.
+
+### I18 — Cambio de email de la cuenta
+
+- **Problema:** falta cambiar email en portal y panel.
+- **Dónde:** `src/server/modules/auth/`, `src/server/modules/me/`, `src/client/pages/`.
+- **Terminado cuando:**
+  - [ ] Cambio con verificación por correo y sin duplicar cuentas.
+
+### I19 — Cerrar accesibilidad de modales
+
+- **Problema:** el modal ya usa portal, `inert` y foco inicial (`src/client/components/ui.tsx`), pero no restaura el foco al elemento que lo abrió ni cicla `Tab` de forma explícita.
+- **Dónde:** `src/client/components/ui.tsx`.
+- **Terminado cuando:**
+  - [ ] Al cerrar, el foco vuelve al disparador.
+  - [ ] `Tab`/`Shift+Tab` ciclan dentro del diálogo.
+
+### I20 — Zona horaria en bordes
+
+- **Problema:** hay `TZ`, pero faltan casos cerca de medianoche en cuotas y eventos.
+- **Dónde:** `src/server/modules/members/`, `src/server/modules/events/`.
+- **Terminado cuando:**
+  - [ ] Tests de vencimiento a las 23:59 y 00:01 en la zona del gimnasio.
+  - [ ] Fechas guardadas y mostradas de forma consistente.
+
+---
+
+## Deseables (post-lanzamiento)
+
+- [ ] Logo/marca del gimnasio, no solo color de acento.
+- [ ] Vista de adherencia a rutinas y entrenamientos para el admin.
+- [ ] Roles/permisos granulares (hoy `super_admin`, `admin`, `member`).
+- [ ] Multi-sucursal.
+- [ ] Recibo/comprobante imprimible.
+- [ ] PWA/offline para el panel.
+
+---
+
+## Orden sugerido
+
+```
+B5 (CI) → B2 (email) → B1 (alta) → B3 (backup) → B8 (salud)
+      ↘ B4 (rate limit)   ↘ B6/B7 (cobro y onboarding)
+
+Después: I9/I10 (import/export) → I11/I12 (duplicados y anulaciones)
+         → I13/I16/I17 (soporte diario) → I14/I15 (automatización y cobro)
+```
+
+Dependencias:
+
+- B5 primero: sin tests de API en CI, el resto se rompe en silencio.
+- B2 antes de B1: el alta sin email verificado deja cuentas irrecuperables.
+- I11 antes de I9: importar sin detectar duplicados empeora el problema.
+- I12 depende de I16 para que la anulación se pueda ver.
+
+---
+
+## Verificación al cerrar cada ítem
+
+```bash
+npm run typecheck
+npm test
+TEST_DATABASE_URL='postgres://...' npm test   # API contra PostgreSQL de prueba
+npm run build
+# Si hubo SQL:
+npm run migrations:generate
+git status --short
+```
+
+Reglas: no loguear datos de salud, contraseñas ni tokens; SQL parametrizado; entrada validada con Zod; el historial no se borra, se archiva o anula con auditoría.
