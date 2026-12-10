@@ -1,4 +1,4 @@
-import { useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
+import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
@@ -30,6 +30,11 @@ const NAV_ITEMS = [
 // Rutas entre las que se puede deslizar (los paneles principales).
 const SWIPE_ROUTES = NAV_ITEMS.map((item) => item.to);
 const SWIPE_THRESHOLD = 70;
+
+// El header y el contenido comparten ancho y padding para que la búsqueda y
+// las notificaciones queden alineadas con la página, también en pantallas anchas.
+const pageWidth = 'mx-auto w-full max-w-[1400px] xl:max-w-[1560px] 2xl:max-w-[1760px]';
+const pagePadding = 'px-4 sm:px-6 2xl:px-10';
 
 function LogoIcon({ compact = false }: { compact?: boolean }) {
   return (
@@ -85,8 +90,28 @@ function Navigation() {
 }
 
 function MobileNavigation() {
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+
+  // Al entrar directo a una sección, el tab activo puede quedar fuera del
+  // scroll horizontal: lo centramos para que siempre se vea dónde estás.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    const navRect = nav.getBoundingClientRect();
+    const itemRect = active.getBoundingClientRect();
+    nav.scrollLeft += itemRect.left - navRect.left - (navRect.width - itemRect.width) / 2;
+  }, [pathname]);
+
   return (
-    <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav
+      ref={navRef}
+      className={cn(
+        'no-scrollbar flex items-center gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        pagePadding,
+      )}
+    >
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -205,7 +230,7 @@ export function AppLayout() {
 
       <div className="lg:pl-72 xl:pl-[19rem]">
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-4">
+          <div className={cn(pageWidth, pagePadding, 'flex h-14 items-center justify-between gap-3')}>
             <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-2.5 lg:hidden">
               <LogoIcon compact />
               <div className="min-w-0">
@@ -226,7 +251,7 @@ export function AppLayout() {
 
         <main
           {...swipeHandlers}
-          className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8 xl:max-w-[1560px] 2xl:max-w-[1760px] 2xl:px-10 2xl:py-10"
+          className={cn(pageWidth, pagePadding, 'py-6 sm:py-8 2xl:py-10')}
         >
           <Outlet />
         </main>

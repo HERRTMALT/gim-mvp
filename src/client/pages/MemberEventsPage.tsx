@@ -136,7 +136,7 @@ export function MemberEventsPage() {
                 </CardHeader>
                 <CardContent className="space-y-4 pt-4">
                   {event.description && (
-                    <p className="whitespace-pre-line text-sm text-slate-600">
+                    <p className="whitespace-pre-line break-words text-sm text-slate-600">
                       {event.description}
                     </p>
                   )}

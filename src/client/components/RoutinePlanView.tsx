@@ -204,7 +204,7 @@ export function RoutinePlanView({
           <CardTitle>Progresión sugerida</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
+          <p className="whitespace-pre-line break-words text-sm leading-relaxed text-slate-600">
             {plan.progression}
           </p>
         </CardContent>

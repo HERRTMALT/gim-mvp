@@ -592,7 +592,7 @@ export function MemberDetailPage() {
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
                         Notas de salud
                       </p>
-                      <p className="mt-1 whitespace-pre-line text-sm text-slate-700">
+                      <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-700">
                         {health.notes}
                       </p>
                     </div>
@@ -670,7 +670,7 @@ export function MemberDetailPage() {
                 <CardTitle>Notas internas</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="whitespace-pre-line text-sm text-slate-700">{member.notes}</p>
+                <p className="whitespace-pre-line break-words text-sm text-slate-700">{member.notes}</p>
               </CardContent>
             </Card>
           )}

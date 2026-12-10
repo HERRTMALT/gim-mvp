@@ -148,7 +148,7 @@ export function EventsPage() {
               saveMutation.mutate();
             }}
           >
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Título" htmlFor="event-title" required>
                 <Input
                   id="event-title"
@@ -242,7 +242,9 @@ export function EventsPage() {
               </CardHeader>
               <CardContent className="space-y-4 pt-4">
                 {event.description && (
-                  <p className="whitespace-pre-line text-sm text-slate-600">{event.description}</p>
+                  <p className="whitespace-pre-line break-words text-sm text-slate-600">
+                    {event.description}
+                  </p>
                 )}
                 <p className="flex items-center gap-1.5 text-sm text-slate-500">
                   <Users className="h-4 w-4" />

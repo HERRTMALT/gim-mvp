@@ -163,7 +163,7 @@ export function Field({
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-2xl border border-slate-200 bg-white shadow-sm', className)}
+      className={cn('min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm', className)}
       {...props}
     />
   );
@@ -473,7 +473,7 @@ export function PageHeader({
         <h1 className="truncate text-3xl font-bold tracking-tight text-slate-900 sm:text-[2rem]">{title}</h1>
         {description && <div className="text-sm text-slate-500 sm:text-base">{description}</div>}
       </div>
-      {actions && <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">{actions}</div>}
+      {actions && <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">{actions}</div>}
     </div>
   );
 }
