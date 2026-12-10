@@ -83,10 +83,10 @@ export function RoutineViewPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to={`/socios/${routine.memberId}`}
-                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:text-emerald-800"
+                className="inline-flex min-w-0 max-w-full items-center gap-1 font-medium text-emerald-700 hover:text-emerald-800"
               >
-                <UserRound className="h-3.5 w-3.5" />
-                {routine.memberName ?? 'Socio'}
+                <UserRound className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{routine.memberName ?? 'Socio'}</span>
               </Link>
               <span>·</span>
               <span>{routine.plan.summary.goalLabel}</span>

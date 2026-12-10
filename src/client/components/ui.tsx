@@ -312,7 +312,7 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -357,9 +357,9 @@ export function Modal({
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-            {description && <p className="text-sm text-slate-500">{description}</p>}
+            {description && <div className="text-sm text-slate-500">{description}</div>}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Cerrar">
             <X className="h-5 w-5" />
@@ -470,7 +470,7 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 space-y-1.5">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-[2rem]">{title}</h1>
+        <h1 className="truncate text-3xl font-bold tracking-tight text-slate-900 sm:text-[2rem]">{title}</h1>
         {description && <div className="text-sm text-slate-500 sm:text-base">{description}</div>}
       </div>
       {actions && <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">{actions}</div>}

@@ -288,7 +288,7 @@ export function MemberDetailPage() {
           <ArrowLeft className="h-4 w-4" /> Volver a socios
         </Link>
         <PageHeader
-          title={fullName(member)}
+          title={<span className="block truncate">{fullName(member)}</span>}
           description={
             <div className="flex flex-wrap items-center gap-2">
               {memberStatusBadge(member.status)}
@@ -725,7 +725,7 @@ export function MemberDetailPage() {
         open={membershipOpen}
         onClose={() => setMembershipOpen(false)}
         title="Registrar cuota"
-        description={`Membresía para ${fullName(member)}.`}
+        description={<span className="block truncate">Membresía para {fullName(member)}.</span>}
       >
         <MembershipForm
           memberId={member.id}
@@ -743,8 +743,9 @@ export function MemberDetailPage() {
       >
         <div className="space-y-4">
           <Alert variant="warning" title="Esta acción conserva el historial">
-            Se ocultará a {fullName(member)} de la lista de socios, pero sus cuotas y rutinas
-            seguirán guardadas en la base de datos.
+            <span className="block overflow-hidden text-ellipsis">
+              Se ocultará a {fullName(member)} de la lista de socios, pero sus cuotas y rutinas seguirán guardadas en la base de datos.
+            </span>
           </Alert>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setArchiveOpen(false)}>

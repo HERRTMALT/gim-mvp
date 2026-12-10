@@ -320,7 +320,7 @@ export function EventsPage() {
             {(inscriptionsQuery.data?.inscriptions ?? []).map((inscription) => (
               <li key={inscription.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium text-slate-800">
+                  <p className="min-w-0 truncate font-medium text-slate-800">
                     {inscription.lastName}, {inscription.firstName}
                   </p>
                   {inscription.cancelledAt ? (

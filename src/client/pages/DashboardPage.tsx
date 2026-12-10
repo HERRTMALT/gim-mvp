@@ -238,10 +238,11 @@ export function DashboardPage() {
                       <Link
                         to={`/socios/${member.id}`}
                         className="block truncate font-medium text-slate-900 hover:text-emerald-700"
+                        title={fullName(member)}
                       >
                         {fullName(member)}
                       </Link>
-                      <p className="text-xs text-slate-500">Alta: {formatDate(member.createdAt)}</p>
+                      <p className="truncate text-xs text-slate-500">Alta: {formatDate(member.createdAt)}</p>
                     </div>
                     <ArrowRight className="h-4 w-4 shrink-0 text-slate-300" />
                   </li>
@@ -274,6 +275,7 @@ export function DashboardPage() {
                       <Link
                         to={`/rutinas/${routine.id}`}
                         className="block truncate font-medium text-slate-900 hover:text-emerald-700"
+                        title={routine.memberName}
                       >
                         {routine.memberName}
                       </Link>

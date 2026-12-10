@@ -198,8 +198,8 @@ export function GeneralPage() {
                       <li key={gym.id} className="space-y-2 py-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">
-                            <p className="font-medium text-slate-800 break-words">{gym.name}</p>
-                            <p className="text-xs text-slate-500 break-words">{gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}</p>
+                            <p className="truncate font-medium text-slate-800">{gym.name}</p>
+                            <p className="truncate text-xs text-slate-500">{gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}</p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant={gym.member_portal_enabled ? 'success' : 'neutral'}>{gym.member_portal_enabled ? 'Portal activo' : 'Portal cerrado'}</Badge>

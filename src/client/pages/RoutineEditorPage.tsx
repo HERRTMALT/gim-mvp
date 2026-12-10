@@ -258,7 +258,7 @@ function RoutineEditorContent({ routine }: { routine: Routine }) {
         </Link>
         <PageHeader
           title={`Editar rutina v${routine.version}`}
-          description={`${routine.memberName ?? 'Socio'} · ${routine.plan.summary.goalLabel} · ${formatDate(routine.createdAt)}`}
+          description={<span className="block truncate">{routine.memberName ?? 'Socio'} · {routine.plan.summary.goalLabel} · {formatDate(routine.createdAt)}</span>}
           actions={
             <>
               <LinkButton to={`/rutinas/${routine.id}`} variant="outline">

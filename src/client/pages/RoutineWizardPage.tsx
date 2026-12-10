@@ -323,7 +323,7 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
       <div className="space-y-6">
         <PageHeader
           title="Vista previa de la rutina"
-          description={`Para ${fullName(member)}. Revisá el plan antes de guardarlo.`}
+          description={<span className="block truncate">Para {fullName(member)}. Revisá el plan antes de guardarlo.</span>}
         />
 
         <Alert variant="info" title="Todavía no está guardada">
@@ -359,7 +359,7 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
         </Link>
         <PageHeader
           title="Nueva rutina"
-          description={`Generador automático para ${fullName(member)}.`}
+          description={<span className="block truncate">Generador automático para {fullName(member)}.</span>}
         />
       </div>
 

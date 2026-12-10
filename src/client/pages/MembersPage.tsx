@@ -228,12 +228,12 @@ export function MembersPage() {
                     {members.map((member) => (
                       <tr key={member.id} className="transition hover:bg-slate-50/70">
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
                             <Avatar firstName={member.firstName} lastName={member.lastName} />
                             <div className="min-w-0">
                               <Link
                                 to={`/socios/${member.id}`}
-                                className="block truncate font-medium text-slate-900 hover:text-emerald-700"
+                                className="block max-w-[14rem] truncate font-medium text-slate-900 hover:text-emerald-700 xl:max-w-[20rem]"
                               >
                                 {fullName(member)}
                               </Link>
@@ -280,9 +280,9 @@ export function MembersPage() {
                     >
                       <Avatar firstName={member.firstName} lastName={member.lastName} />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate font-medium text-slate-900">{fullName(member)}</p>
-                          {statusBadge(member.status)}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="min-w-0 truncate font-medium text-slate-900">{fullName(member)}</p>
+                          <span className="shrink-0">{statusBadge(member.status)}</span>
                         </div>
                         <p className="truncate text-xs text-slate-500">
                           {member.planName ?? 'Sin plan'}
