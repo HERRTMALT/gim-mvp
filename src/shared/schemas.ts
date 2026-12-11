@@ -32,6 +32,12 @@ export const loginSchema = z.object({
 });
 
 export const registerSchema = z.object({
+  gymSlug: z
+    .string()
+    .trim()
+    .min(1, 'Ingresá el código del gimnasio')
+    .max(80)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i, 'El código del gimnasio no es válido'),
   firstName: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
   lastName: z.string().trim().min(1, 'El apellido es obligatorio').max(80),
   email: emailInput,

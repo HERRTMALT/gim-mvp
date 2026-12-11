@@ -45,7 +45,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 
 ### Atajos conscientes / deuda de Fase 1
 
-- El alta de socio apunta siempre al gimnasio por defecto (`GYM_SLUG`): es single-tenant en la puerta de registro. Si el gimnasio ya cargó a la persona a mano, el alta crea **otro** `member` (posible duplicado).
+- El alta de socio apuntaba al gimnasio por defecto (`GYM_SLUG`). **Resuelto el 11/12/2026 (B1):** `POST /api/auth/register` exige `gymSlug` explícito (`findGymPortalBySlug`), `RegisterPage` toma el slug (o `?gym=<slug>`), `PortalSettingsPage` muestra código y enlace compartible, y `tests/api.test.ts` verifica aislamiento entre dos gimnasios.
 - No hay reseteo de contraseña ni invitaciones.
 - `audit_logs` existe en el esquema pero todavía no se escribe.
 - El rate limit por IP sigue en memoria; en serverless es por instancia. El lockout por cuenta sí es persistente.

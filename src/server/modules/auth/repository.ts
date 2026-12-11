@@ -98,13 +98,11 @@ export function registerFailedAttempt(
   );
 }
 
-export function getDefaultGymPortal(): Promise<GymPortalRow | undefined> {
-  return getDefaultGymId().then((gymId) =>
-    queryOne<GymPortalRow>(
-      `SELECT id, status, member_portal_enabled, member_portal_password_hash
-       FROM gyms WHERE id = $1`,
-      [gymId],
-    ),
+export function findGymPortalBySlug(slug: string): Promise<GymPortalRow | undefined> {
+  return queryOne<GymPortalRow>(
+    `SELECT id, status, member_portal_enabled, member_portal_password_hash
+     FROM gyms WHERE lower(slug) = lower($1)`,
+    [slug],
   );
 }
 

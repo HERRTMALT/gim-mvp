@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dumbbell, KeyRound, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth';
 import { Alert, Button, Field, Input } from '../components/ui';
 
 type RegisterValues = {
+  gymSlug: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -20,6 +21,8 @@ type RegisterValues = {
 export function RegisterPage() {
   const { gymName } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialGymSlug = (searchParams.get('gym') ?? '').trim();
 
   const {
     register,
@@ -27,6 +30,7 @@ export function RegisterPage() {
     formState: { errors },
   } = useForm<RegisterValues>({
     defaultValues: {
+      gymSlug: initialGymSlug,
       firstName: '',
       lastName: '',
       email: '',
@@ -74,6 +78,21 @@ export function RegisterPage() {
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
             noValidate
           >
+            <Field
+              label="Código del gimnasio (slug)"
+              htmlFor="gymSlug"
+              error={errors.gymSlug?.message}
+              hint="Te lo da el gimnasio o viene en tu enlace de alta."
+              required
+            >
+              <Input
+                id="gymSlug"
+                autoComplete="off"
+                placeholder="ej. mi-gimnasio"
+                {...register('gymSlug', { required: 'Ingresá el código del gimnasio' })}
+              />
+            </Field>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Nombre" htmlFor="firstName" error={errors.firstName?.message} required>
                 <Input

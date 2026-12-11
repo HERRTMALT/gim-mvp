@@ -39,6 +39,7 @@ function mapAccount(row: GymUserRow): GymUserAccount {
 export async function getPortal() {
   const settings = await getPortalSettings();
   return {
+    slug: settings?.slug ?? '',
     enabled: Boolean(settings?.member_portal_enabled),
     hasPassword: Boolean(settings?.member_portal_password_hash),
   };

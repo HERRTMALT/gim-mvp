@@ -4,7 +4,7 @@ import type { RegisterInput } from '../../../shared/schemas';
 import type { AuthUser } from '../../../shared/types';
 import { cookieSecure, env } from '../../config/env';
 import { sendPasswordResetEmail } from '../../infra/email';
-import { ConflictError, RateLimitedError, UnauthorizedError, ValidationError } from '../../shared/errors';
+import { ConflictError, NotFoundError, RateLimitedError, UnauthorizedError, ValidationError } from '../../shared/errors';
 import { recordAudit } from '../audit/repository';
 import { hashPassword, verifyPassword } from './password';
 import {
@@ -14,11 +14,11 @@ import {
   createMemberAccount,
   createPasswordResetToken,
   createSession,
+  findGymPortalBySlug,
   findMemberAccountCandidates,
   findSessionUser,
   findUserByEmail,
   findUserById,
-  getDefaultGymPortal,
   hasRecentPasswordResetToken,
   registerFailedAttempt,
   registerSuccessfulLogin,
@@ -120,11 +120,12 @@ export async function logout(token: string): Promise<void> {
 }
 
 export async function registerMember(input: RegisterInput): Promise<void> {
-  const gym = await getDefaultGymPortal();
-  if (!gym || !gym.member_portal_enabled || !gym.member_portal_password_hash) {
+  const gym = await findGymPortalBySlug(input.gymSlug);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  if (gym.status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+  if (!gym.member_portal_enabled || !gym.member_portal_password_hash) {
     throw new ConflictError('El alta de socios no está habilitada');
   }
-  if (gym.status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
   if (!verifyPassword(input.portalPassword, gym.member_portal_password_hash)) {
     throw new UnauthorizedError('La contraseña del gimnasio es incorrecta');
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Save, ShieldCheck } from 'lucide-react';
+import { Copy, KeyRound, Save, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import {
@@ -18,7 +18,7 @@ import {
   PageHeader,
 } from '../components/ui';
 
-type PortalSettings = { enabled: boolean; hasPassword: boolean };
+type PortalSettings = { slug: string; enabled: boolean; hasPassword: boolean };
 
 export function PortalSettingsPage() {
   const queryClient = useQueryClient();
@@ -58,6 +58,19 @@ export function PortalSettingsPage() {
   }
 
   const settings = settingsQuery.data;
+  const registerUrl = settings.slug
+    ? `${window.location.origin}/register?gym=${encodeURIComponent(settings.slug)}`
+    : '';
+
+  async function copyRegisterUrl() {
+    if (!registerUrl) return;
+    try {
+      await navigator.clipboard.writeText(registerUrl);
+      toast.success('Enlace de alta copiado');
+    } catch {
+      toast.error('No pudimos copiar el enlace');
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -119,6 +132,23 @@ export function PortalSettingsPage() {
             <Save className="h-4 w-4" />
             {mutation.isPending ? 'Guardando…' : 'Guardar cambios'}
           </Button>
+
+          {settings.slug && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium text-slate-900">
+                    Código del gimnasio: <code className="font-mono text-xs">{settings.slug}</code>
+                  </p>
+                  <p className="mt-1 break-all text-xs text-slate-500">{registerUrl}</p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={copyRegisterUrl}>
+                  <Copy className="h-4 w-4" />
+                  Copiar enlace
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

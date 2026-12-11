@@ -9,6 +9,7 @@ import {
 } from '../src/server/domain/routines/engine';
 import { EXERCISES } from '../src/server/domain/routines/exercises';
 import type { RoutineInput } from '../src/shared/types';
+import { registerSchema } from '../src/shared/schemas';
 
 const baseInput: RoutineInput = {
   goal: 'general_health',
@@ -214,5 +215,22 @@ describe('generador de rutinas', () => {
       5,
     );
     expect(warnings.some((warning) => warning.includes('apto médico'))).toBe(true);
+  });
+});
+
+describe('esquema de alta pública', () => {
+  const valid = {
+    gymSlug: 'mi-gimnasio',
+    firstName: 'Ana',
+    lastName: 'Gómez',
+    email: 'ana@example.com',
+    password: 'clave-segura-123',
+    portalPassword: 'portal-clave',
+  };
+
+  it('exige un gymSlug explícito y válido', () => {
+    expect(registerSchema.safeParse(valid).success).toBe(true);
+    expect(registerSchema.safeParse({ ...valid, gymSlug: undefined }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, gymSlug: 'con espacios' }).success).toBe(false);
   });
 });

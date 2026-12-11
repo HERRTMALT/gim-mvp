@@ -2,7 +2,7 @@
 
 **Propósito:** listar lo que falta implementar antes de ofrecer el panel a gimnasios reales, con criterio de terminado por ítem, para que cualquier sesión nueva sepa qué atacar y cómo verificarlo.
 
-**Última actualización:** 10 de diciembre de 2026.
+**Última actualización:** 11 de diciembre de 2026.
 
 > Este archivo cubre **implementación faltante de producto**, no el estado de la migración. El estado por fases y la deuda ya asumida están en `docs/MIGRACION_FASES.md`; la operación y el despliegue, en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`. Si un ítem choca con una decisión ya tomada, manda `MIGRACION_FASES.md`.
 
@@ -24,15 +24,14 @@ Todo lo que sigue es necesario; el orden está al final.
 
 ## Bloqueantes
 
-### B1 — Alta de socio atada a un solo gimnasio
+### B1 — Alta de socio atada a un solo gimnasio (HECHO)
 
-- **Problema:** el registro público resuelve el gimnasio con `GYM_SLUG` (`src/server/infra/db/tenant.ts`), así que un socio puede quedar en el gimnasio equivocado. Si el gimnasio ya lo cargó a mano, se crea un `member` duplicado.
-- **Por qué bloquea:** con más de un cliente, el alta pública es incorrecta por diseño.
-- **Dónde:** `src/server/modules/auth/` (registro), `src/server/infra/db/tenant.ts`, `src/client/pages/RegisterPage.tsx`.
+- **Problema:** el registro público resolvía el gimnasio con `GYM_SLUG` (`src/server/infra/db/tenant.ts`), así que un socio podía quedar en el gimnasio equivocado.
+- **Dónde:** `src/shared/schemas.ts`, `src/server/modules/auth/` (registro por `slug`), `src/server/modules/gym/` (`slug` en portal), `src/client/pages/RegisterPage.tsx`, `src/client/pages/PortalSettingsPage.tsx`.
 - **Terminado cuando:**
-  - [ ] El alta recibe gimnasio explícito (invitación o selector por slug) y no usa el default.
-  - [ ] Si ya existe un socio con ese DNI/email en el gimnasio, el alta no duplica (ver I11).
-  - [ ] Test de integración: dos gimnasios, un alta cada uno, cada socio queda en el suyo.
+  - [x] El alta recibe gimnasio explícito (`gymSlug` obligatorio en `registerSchema`, prellenado opcional con `/register?gym=<slug>`) y no usa el default (`findGymPortalBySlug`). Hecho el 11/12/2026.
+  - [x] Si ya existe un socio con ese DNI/email en el gimnasio, el alta no duplica (`findMemberAccountCandidates` vincula la cuenta sin duplicar `members`). Verificado en `tests/api.test.ts`.
+  - [x] Test de integración: dos gimnasios, un alta cada uno, cada socio queda en el suyo (`aísla el alta pública entre dos gimnasios por slug` en `tests/api.test.ts`).
 
 ### B2 — Recuperación de contraseña depende de Brevo
 

@@ -264,27 +264,54 @@ describeApi('API con PostgreSQL', () => {
         .put('/api/gym/portal')
         .send({ enabled: true, password: PORTAL_PASSWORD })
         .expect(200);
-      expect(response.body).toMatchObject({ enabled: true, hasPassword: true });
+      expect(response.body).toMatchObject({ slug: 'default', enabled: true, hasPassword: true });
     });
 
     it('el socio se registra con la contraseña del gimnasio', async () => {
       await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName: 'Sofía',
           lastName: 'López',
           email: memberEmail,
           password: 'clave-socio-123',
           portalPassword: PORTAL_PASSWORD,
-          dni: '32111222',
+          dni: `SOC-${stamp}`,
         })
         .expect(201);
+    });
+
+    it('rechaza el alta sin slug o con slug inexistente', async () => {
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          firstName: 'Sin',
+          lastName: 'Slug',
+          email: `sinslug-${stamp}@example.com`,
+          password: 'clave-socio-123',
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(400);
+
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: `no-existe-${stamp}`,
+          firstName: 'Mal',
+          lastName: 'Slug',
+          email: `malslug-${stamp}@example.com`,
+          password: 'clave-socio-123',
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(404);
     });
 
     it('rechaza el alta con una contraseña de gimnasio incorrecta', async () => {
       const response = await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName: 'Nadie',
           lastName: 'Nadie',
           email: `mal-${stamp}@example.com`,
@@ -420,10 +447,87 @@ describeApi('API con PostgreSQL', () => {
       await adminAgent.get('/api/general/gyms').expect(403);
     });
 
+    it('aísla el alta pública entre dos gimnasios por slug', async () => {
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const slugB = `alta-b-${stamp}`;
+      const gymBRes = await superAgent
+        .post('/api/general/gyms')
+        .send({ name: `Gimnasio B ${stamp}`, slug: slugB, plan: 'basic', status: 'active' })
+        .expect(201);
+      const gymBId = gymBRes.body.gym.id as number;
+
+      const adminBEmail = `admin-b-${stamp}@example.com`;
+      await superAgent
+        .post('/api/general/admins')
+        .send({ email: adminBEmail, password: 'clave-admin-123', gymId: gymBId })
+        .expect(201);
+
+      const adminA = await loginAgent();
+      const adminB = await loginAgent(adminBEmail, 'clave-admin-123');
+      const portalB = await adminB
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: 'portal-gym-b-123' })
+        .expect(200);
+      expect(portalB.body.slug).toBe(slugB);
+
+      const dniB = `MT-B-${stamp}`;
+      const preMemberB = await adminB
+        .post('/api/members')
+        .send({ firstName: 'Bruno', lastName: 'GimnasioB', dni: dniB })
+        .expect(201);
+
+      const emailA = `socio-a-${stamp}@example.com`;
+      const emailB = `socio-b-${stamp}@example.com`;
+
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: 'default',
+          firstName: 'Alicia',
+          lastName: 'GimnasioA',
+          email: emailA,
+          password: 'clave-socio-123',
+          portalPassword: PORTAL_PASSWORD,
+          dni: `MT-A-${stamp}`,
+        })
+        .expect(201);
+
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: slugB,
+          firstName: 'Otro',
+          lastName: 'Nombre',
+          email: emailB,
+          password: 'clave-socio-123',
+          portalPassword: 'portal-gym-b-123',
+          dni: dniB,
+        })
+        .expect(201);
+
+      const memberA = await loginAgent(emailA, 'clave-socio-123');
+      const meA = await memberA.get('/api/auth/me').expect(200);
+      expect(meA.body.gymName).toBe('Gimnasio Test');
+
+      const memberB = await loginAgent(emailB, 'clave-socio-123');
+      const meB = await memberB.get('/api/auth/me').expect(200);
+      expect(meB.body.gymName).toBe(`Gimnasio B ${stamp}`);
+      const profileB = await memberB.get('/api/me/profile').expect(200);
+      expect(profileB.body.profile.firstName).toBe('Bruno');
+
+      const listA = await adminA.get(`/api/members?q=${encodeURIComponent(dniB)}`).expect(200);
+      expect(listA.body.members).toHaveLength(0);
+
+      const listB = await adminB.get(`/api/members?q=${encodeURIComponent(dniB)}`).expect(200);
+      expect(listB.body.members).toHaveLength(1);
+      expect(listB.body.members[0].id).toBe(preMemberB.body.member.id);
+    });
+
     it('bloquea la cuenta tras varios intentos fallidos', async () => {
       await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName: 'Bloqueo',
           lastName: 'Prueba',
           email: lockEmail,
@@ -468,6 +572,7 @@ describeApi('API con PostgreSQL', () => {
       await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName: 'Cuenta',
           lastName: 'Prueba',
           email,
@@ -513,6 +618,7 @@ describeApi('API con PostgreSQL', () => {
       const duplicate = await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName: 'Otra',
           lastName: 'Persona',
           email,
@@ -770,6 +876,7 @@ describeApi('API con PostgreSQL', () => {
       await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName,
           lastName: 'Entreno',
           email,
@@ -873,6 +980,7 @@ describeApi('API con PostgreSQL', () => {
       await request(app)
         .post('/api/auth/register')
         .send({
+          gymSlug: 'default',
           firstName,
           lastName: 'Evento',
           email,
