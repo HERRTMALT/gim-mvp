@@ -452,6 +452,10 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `TZ` | No | `America/Argentina/Buenos_Aires` | Zona del proceso; se sanea el prefijo `:` que pone Vercel. |
 | `APP_TZ` | No | — | Zona usada para fechas de negocio; tiene prioridad sobre `TZ`. |
 | `LOG_LEVEL` | No | `info` | Nivel de `pino`: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`. |
+| `BREVO_API_KEY` | **Sí en producción** | — | API key de Brevo (API HTTP). En desarrollo sin proveedor el envío se omite y solo se loguea el evento, sin token. |
+| `EMAIL_FROM` | **Sí en producción** | — | Remitente verificado en Brevo. |
+| `EMAIL_FROM_NAME` | No | `GYM_NAME` | Nombre visible del remitente. |
+| `BREVO_WEBHOOK_TOKEN` | **Sí en producción** | — | Token que Brevo envía como `Authorization: Bearer` al webhook de rebotes. Generalo con `openssl rand -hex 32`. |
 | `VERCEL` | Automática en Vercel | — | Si está definida, Zod exige `TURSO_DATABASE_URL`: en serverless no se puede escribir en disco. |
 
 **Archivos de entorno en esta máquina:** `.env` (desarrollo local), `.env.local` (generado por Vercel CLI con el OIDC token) y `.vercel/.env.production.local` (variables de producción bajadas por Vercel CLI). Los tres están excluidos de git; **nunca los compartas ni los subas**.
@@ -474,6 +478,7 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `npm run db:seed` | Migraciones + carga de planes/catálogo. |
 | `npm run db:setup` | `db:migrate` && `db:seed`. Solo hace falta la primera vez. |
 | `npm run hash-password -- "clave"` | Imprime `OWNER_PASSWORD_HASH=scrypt$...` para pegar en `.env`. |
+| `npm run email:test -- destino@ejemplo.com` | Envía un email de prueba por Brevo; falla con código 1 si el proveedor rechaza el envío. |
 | `npm test` | `vitest run`: unitarios + API (una vez). |
 | `npm run test:watch` | `vitest` en modo watch. |
 
@@ -718,6 +723,31 @@ docker ps                               # no debe aparecer el contenedor
 - **Turso:** usa las herramientas de backup de Turso; no dependas del filesystem de Vercel.
 - Los datos de salud son sensibles: guardá los backups con permisos restringidos y no los subas a repositorios ni canales públicos.
 
+### Email transaccional (Brevo)
+
+La recuperación de contraseña usa la API HTTP de Brevo desde `src/server/infra/email.ts`. En `NODE_ENV=production` la app **no arranca** si faltan `BREVO_API_KEY`, `EMAIL_FROM` o `BREVO_WEBHOOK_TOKEN`.
+
+**Puesta en marcha**
+
+1. **Verificar el dominio** en Brevo → *Senders, Domains & IPs* → *Domains*. Cargar los registros DNS que indica Brevo (SPF, DKIM y, si corresponde, DMARC) y esperar la verificación.
+2. **Crear el remitente** `no-reply@tudominio.com` y configurarlo en `EMAIL_FROM` (opcionalmente `EMAIL_FROM_NAME`).
+3. **Crear una API key** con permiso de email transaccional y guardarla en `BREVO_API_KEY`. No la subas al repositorio.
+4. **Configurar el webhook de rebotes**: URL `https://<APP_URL>/api/webhooks/brevo`, autenticación *Bearer token* con el valor de `BREVO_WEBHOOK_TOKEN`, y eventos `hard_bounce`, `invalid_email`, `blocked`, `spam` y `error`. El endpoint se monta antes de CSRF y de `requireAuth` porque Brevo no envía `Origin` ni sesión.
+5. **Probar el envío** con el proveedor real:
+   ```bash
+   npm run email:test -- tu@correo.com
+   ```
+   El comando falla con código 1 si Brevo rechaza el envío; si funciona imprime el `messageId`.
+6. **Probar la recuperación**: desde `/recuperar-contrasena`, pedir el enlace, confirmar que llega y que se puede usar una sola vez. El segundo pedido dentro de 60 s no reenvía el correo (cooldown por cuenta).
+
+**Rebotes y entregas fallidas**
+
+- Los eventos de fallo se registran en `audit_logs` con `action = 'email.delivery_failed'` y `metadata = { event, reason }`. No se guarda el email ni el contenido del mensaje en los logs.
+- El detalle de cada envío sigue disponible en el panel de Brevo (*Transactional → Logs*).
+- Si un socio no recibe el correo, revisar en este orden: variable de entorno configurada, remitente verificado, carpeta de spam, rebote en auditoría y logs de Brevo.
+
+**Vercel:** cargar las tres variables en *Project Settings → Environment Variables* y redeployar. Los previews heredan las variables del entorno configurado.
+
 ### Cambiar la contraseña del dueño
 
 ```bash
@@ -733,6 +763,8 @@ Al cambiar la credencial se invalidan todas las sesiones abiertas.
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | `Configuración inválida (.env)` al arrancar | Falta `SESSION_SECRET`, tiene menos de 32 caracteres o falta alguna credencial | Completar `.env` con `openssl rand -hex 32` y `OWNER_PASSWORD`/`OWNER_PASSWORD_HASH`. |
+| `Configuración inválida (.env)` solo en producción, con `BREVO_*` | Faltan variables de email obligatorias | Configurar `BREVO_API_KEY`, `EMAIL_FROM` y `BREVO_WEBHOOK_TOKEN`; ver «Email transaccional (Brevo)». |
+| No llega el email de recuperación | Proveedor, remitente o dominio mal configurado, o rebote | Revisar variables de Brevo, ejecutar `npm run email:test`, mirar spam y `audit_logs` (`email.delivery_failed`). |
 | `En Vercel el filesystem es efímero…` | Falta `TURSO_DATABASE_URL` | Configurar `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` en Vercel. |
 | Login correcto pero las API responden 401 | Cookie `Secure` sobre HTTP | `COOKIE_SECURE=false` en Docker local o en `npm start` sin HTTPS. |
 | Escrituras con 403 `CSRF` | `Origin` cross-site o no coincidente con el host/origen permitido | Ajustar `APP_URL` al origen público real; si accedés por otro host válido, el servidor ahora también acepta same-origin real. |

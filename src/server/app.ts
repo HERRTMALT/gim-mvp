@@ -25,6 +25,7 @@ import {
   memberRoutinesRouter,
   routinesRouter,
 } from './modules/routines/routes';
+import { webhooksRouter } from './modules/webhooks/routes';
 
 export const logger = pino({
   level: env.LOG_LEVEL,
@@ -63,6 +64,10 @@ export function createApp() {
   app.get('/api/health', (_request, response) => {
     response.json({ ok: true, app: 'gimnasio-mvp' });
   });
+
+  // Brevo llama desde sus servidores, sin Origin ni sesión: se monta antes de
+  // CSRF y de `requireAuth`, y se autentica con un bearer token propio.
+  app.use('/api/webhooks', webhooksRouter);
 
   app.use('/api', requireSameOrigin);
   app.use('/api/auth', authRouter);

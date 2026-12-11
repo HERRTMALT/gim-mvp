@@ -40,9 +40,9 @@ Todo lo que sigue es necesario; el orden está al final.
 - **Por qué bloquea:** sin recuperación real, cada olvido termina en soporte manual.
 - **Dónde:** `src/server/infra/email.ts`, `src/server/config/env.ts`, `src/server/modules/auth/`.
 - **Terminado cuando:**
-  - [ ] Variables de email obligatorias en producción (falla al arrancar si faltan, no en silencio).
-  - [ ] Dominio verificado, remitente válido y manejo de rebotes registrado.
-  - [ ] Test de humo con proveedor real o sandbox documentado en el runbook.
+  - [x] Variables de email obligatorias en producción (falla al arrancar si faltan, no en silencio). Hecho el 11/12/2026 en `env.ts`.
+  - [ ] Dominio verificado, remitente válido y manejo de rebotes registrado. El webhook `POST /api/webhooks/brevo` y el runbook están listos; falta verificar dominio y remitente en la cuenta real de Brevo.
+  - [x] Test de humo con proveedor real o sandbox documentado en el runbook. `npm run email:test -- destino@ejemplo.com`, documentado en la guía de operación; falta ejecutarlo con la API key real.
 
 ### B3 — Backups y restore sin evidencia
 

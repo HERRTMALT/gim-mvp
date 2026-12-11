@@ -19,6 +19,7 @@ import {
   findUserByEmail,
   findUserById,
   getDefaultGymPortal,
+  hasRecentPasswordResetToken,
   registerFailedAttempt,
   registerSuccessfulLogin,
   revokeSession,
@@ -28,6 +29,7 @@ import {
 export const SESSION_COOKIE = 'gym_session';
 const SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
 const RESET_TOKEN_DURATION_MS = 60 * 60 * 1000;
+const RESET_COOLDOWN_SECONDS = 60;
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 
@@ -163,6 +165,9 @@ export async function requestPasswordReset(email: string): Promise<void> {
   const row = await findUserByEmail(email);
   if (!row || row.status !== 'active') return;
 
+  // Cooldown por cuenta: evita que un tercero bombarde con correos a un socio.
+  if (await hasRecentPasswordResetToken(row.id, RESET_COOLDOWN_SECONDS)) return;
+
   const token = randomBytes(32).toString('base64url');
   await createPasswordResetToken(
     row.id,
@@ -171,7 +176,25 @@ export async function requestPasswordReset(email: string): Promise<void> {
   );
 
   const resetUrl = `${env.APP_URL.replace(/\/$/, '')}/restablecer-contrasena?token=${encodeURIComponent(token)}`;
-  await sendPasswordResetEmail(row.email, resetUrl, row.gym_name ?? env.GYM_NAME);
+  const delivery = await sendPasswordResetEmail(
+    row.email,
+    resetUrl,
+    row.gym_name ?? env.GYM_NAME,
+  );
+
+  // En desarrollo sin proveedor el envío se omite a propósito; no es un fallo
+  // que deba quedar en auditoría. En producción las variables son obligatorias.
+  if (!delivery.ok && delivery.reason !== 'not_configured') {
+    await recordAudit({
+      actorId: null,
+      gymId: row.gym_id,
+      action: 'password.reset_delivery_failed',
+      entityType: 'user',
+      entityId: row.id,
+      metadata: { reason: delivery.reason },
+    });
+    return;
+  }
 
   await recordAudit({
     actorId: null,

@@ -84,15 +84,17 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 
 ### Variables nuevas
 
-- `BREVO_API_KEY` (opcional).
-- `EMAIL_FROM` (opcional; email verificado en Brevo).
+- `BREVO_API_KEY` (obligatoria en producción).
+- `EMAIL_FROM` (obligatoria en producción; email verificado en Brevo).
 - `EMAIL_FROM_NAME` (opcional; default `GYM_NAME`).
+- `BREVO_WEBHOOK_TOKEN` (obligatoria en producción; protege el webhook de rebotes).
 
 ### Atajos conscientes / deuda de Fase 2
 
 - No hay flujo de invitación separado: crear cuenta sigue siendo por alta pública con la contraseña del gimnasio. El reseteo cubre la recuperación.
-- El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». Sin proveedor de email configurado no llega el enlace.
+- El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». En producción el proveedor de email es obligatorio, así que el enlace siempre puede salir.
 - El reseteo responde igual exista o no la cuenta, pero el tiempo de respuesta puede variar. Suficiente para el alcance actual.
+- Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; todavía no hay vista en el panel (I16).
 - Los tokens vencidos no se purgan aún; Fase 7 incluye limpieza periódica.
 - No se puede cambiar el email de la cuenta desde el portal.
 - Sigue pendiente el rate limit por IP con store compartido (hoy en memoria).

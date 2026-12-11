@@ -200,6 +200,21 @@ export async function createPasswordResetToken(
   });
 }
 
+/** Evita reenviar correos de reseteo a la misma cuenta en rápida sucesión. */
+export function hasRecentPasswordResetToken(
+  userId: number,
+  seconds: number,
+): Promise<boolean> {
+  return queryOne<{ recent: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM password_reset_tokens
+       WHERE user_id = $1 AND used_at IS NULL
+         AND created_at > now() - ($2 * interval '1 second')
+     ) AS recent`,
+    [userId, seconds],
+  ).then((row) => Boolean(row?.recent));
+}
+
 /** Marca el token como usado de forma atómica y devuelve el usuario. */
 export async function consumePasswordResetToken(tokenHash: string): Promise<number | undefined> {
   const row = await queryOne<{ user_id: number }>(

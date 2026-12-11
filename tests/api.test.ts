@@ -617,6 +617,66 @@ describeApi('API con PostgreSQL', () => {
         .expect(400);
     });
 
+    it('no reenvía el correo de reseteo dentro del cooldown por cuenta', async () => {
+      const email = `cooldown-${stamp}@example.com`;
+      await registerSocio(email);
+
+      await request(app).post('/api/auth/password-reset').send({ email }).expect(200);
+
+      const db = await import('../src/server/infra/db/index');
+      const user = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE lower(email) = lower($1)',
+        [email],
+      );
+      expect(user).toBeTruthy();
+
+      const activeTokens = () =>
+        db.queryOne<{ count: number }>(
+          `SELECT count(*)::int AS count FROM password_reset_tokens
+           WHERE user_id = $1 AND used_at IS NULL`,
+          [user!.id],
+        );
+
+      const before = await activeTokens();
+      await request(app).post('/api/auth/password-reset').send({ email }).expect(200);
+      const after = await activeTokens();
+
+      expect(before?.count).toBe(1);
+      expect(after?.count).toBe(1);
+    });
+
+    it('registra los rebotes de Brevo en auditoría sin exponer el email', async () => {
+      const email = `rebote-${stamp}@example.com`;
+      await registerSocio(email);
+
+      const db = await import('../src/server/infra/db/index');
+      const user = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE lower(email) = lower($1)',
+        [email],
+      );
+      expect(user).toBeTruthy();
+
+      const token = process.env.BREVO_WEBHOOK_TOKEN ?? 'test-webhook-token-de-prueba';
+
+      await request(app)
+        .post('/api/webhooks/brevo')
+        .send({ event: 'hard_bounce', email, reason: 'mailbox full' })
+        .expect(401);
+
+      await request(app)
+        .post('/api/webhooks/brevo')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ event: 'hard_bounce', email, reason: 'mailbox full' })
+        .expect(200);
+
+      const audit = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'email.delivery_failed' AND entity_id = $1`,
+        [user!.id],
+      );
+      expect(audit?.count).toBe(1);
+    });
+
     it('fuerza el cambio de contraseña y bloquea el panel hasta hacerlo', async () => {
       const email = `forzado-${stamp}@example.com`;
       await registerSocio(email);

@@ -28,9 +28,23 @@ const loginLimiter = rateLimit({
   },
 });
 
+const passwordResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  // En tests el límite se eleva para no interferir con los casos de reseteo.
+  limit: env.NODE_ENV === 'test' ? 1000 : 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Demasiados pedidos de recuperación. Esperá unos minutos e intentá de nuevo.',
+    },
+  },
+});
+
 authRouter.post('/login', loginLimiter, login);
 authRouter.post('/register', loginLimiter, register);
-authRouter.post('/password-reset', loginLimiter, requestPasswordResetHandler);
+authRouter.post('/password-reset', passwordResetLimiter, requestPasswordResetHandler);
 authRouter.post('/password-reset/confirm', loginLimiter, confirmPasswordResetHandler);
 authRouter.post('/logout', logout);
 authRouter.get('/me', requireAuth, me);

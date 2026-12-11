@@ -48,15 +48,28 @@ const envSchema = z
       .transform((value) => value.replace(/^:/, '').trim() || 'America/Argentina/Buenos_Aires'),
     APP_TZ: z.string().optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-    // Brevo (API HTTP) para emails transaccionales. Sin ambas variables el
-    // envío se omite y solo se registra el evento, nunca el token.
+    // Brevo (API HTTP) para emails transaccionales. En producción son
+    // obligatorias: sin proveedor, la recuperación de contraseña no funciona.
     BREVO_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().trim().email('EMAIL_FROM debe ser un email válido').optional(),
     EMAIL_FROM_NAME: z.string().trim().min(1).optional(),
+    // Token que Brevo envía en `Authorization: Bearer ...` al webhook de rebotes.
+    BREVO_WEBHOOK_TOKEN: z.string().min(16).optional(),
   })
   .refine((value) => Boolean(value.OWNER_PASSWORD_HASH || value.OWNER_PASSWORD), {
     message: 'Configurá OWNER_PASSWORD_HASH o OWNER_PASSWORD',
     path: ['OWNER_PASSWORD'],
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV !== 'production') return;
+    const required = [
+      ['BREVO_API_KEY', 'Falta BREVO_API_KEY: sin ella no se envían emails de recuperación'],
+      ['EMAIL_FROM', 'Falta EMAIL_FROM: es el remitente verificado en Brevo'],
+      ['BREVO_WEBHOOK_TOKEN', 'Falta BREVO_WEBHOOK_TOKEN: protege el webhook de rebotes'],
+    ] as const;
+    for (const [key, message] of required) {
+      if (!value[key]) ctx.addIssue({ code: 'custom', path: [key], message });
+    }
   });
 
 const parsed = envSchema.safeParse(process.env);

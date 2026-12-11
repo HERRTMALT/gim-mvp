@@ -20,6 +20,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
     "hash-password": "tsx scripts/hash-password.ts",
+    "email:test": "tsx scripts/email-smoke.ts",
     "test": "vitest run",
     "test:api": "node --env-file=.env.test.local node_modules/vitest/vitest.mjs run",
     "test:watch": "vitest"
