@@ -190,6 +190,28 @@ npm run hash-password -- "tu-contraseña"
 
 Copiá la línea `OWNER_PASSWORD_HASH=...` en `.env`, eliminá `OWNER_PASSWORD` y reiniciá el servidor.
 
+### MCP de Brevo (OpenCode)
+
+`opencode.jsonc` registra el MCP oficial de Brevo (`https://mcp.brevo.com/v1/brevo/mcp`) con auth Bearer. El token se guarda en `~/.secrets/brevo-mcp-token` (permisos `600`), fuera de git, y la config lo lee con `{file:...}`, así que no depende de variables de shell:
+
+```bash
+install -d -m 700 ~/.secrets
+printf '%s' 'tu-token' > ~/.secrets/brevo-mcp-token
+chmod 600 ~/.secrets/brevo-mcp-token
+```
+
+El token del MCP es un JSON en base64 con la API key de Brevo, así que se puede derivar de `BREVO_API_KEY` en lugar de generar uno aparte:
+
+```bash
+node -e "console.log(Buffer.from(JSON.stringify({api_key: process.env.BREVO_API_KEY})).toString('base64'))" \
+  > ~/.secrets/brevo-mcp-token
+chmod 600 ~/.secrets/brevo-mcp-token
+```
+
+Los permisos de las herramientas dependen de los scopes de esa API key (por ejemplo, sin *Webhooks* el MCP no puede administrar el webhook de rebotes).
+
+Reiniciá OpenCode y verificá con `/mcps` o `opencode mcp list`. Si editás el archivo, no dejes salto de línea al final.
+
 ## Scripts
 
 | Comando | Qué hace |

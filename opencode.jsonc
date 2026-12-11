@@ -12,6 +12,14 @@
       "supabase": {
         "type": "remote",
         "url": "https://mcp.supabase.com/mcp"
+      },
+      "brevo": {
+        "type": "remote",
+        "url": "https://mcp.brevo.com/v1/brevo/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {file:~/.secrets/brevo-mcp-token}"
+        }
       }
     }
   }
