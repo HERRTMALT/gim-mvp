@@ -41,7 +41,7 @@ Todo lo que sigue es necesario; el orden está al final.
 - **Dónde:** `src/server/infra/email.ts`, `src/server/config/env.ts`, `src/server/modules/auth/`.
 - **Terminado cuando:**
   - [x] Variables de email obligatorias en producción (falla al arrancar si faltan, no en silencio). Hecho el 11/12/2026 en `env.ts`.
-  - [ ] Dominio verificado, remitente válido y manejo de rebotes registrado. El webhook `POST /api/webhooks/brevo` y el runbook están listos; falta verificar dominio y remitente en la cuenta real de Brevo.
+  - [ ] Dominio verificado, remitente válido y manejo de rebotes registrado. El webhook `POST /api/webhooks/brevo` está desplegado y verificado en producción (401 sin token, 200 con token y rebote auditado), y las variables de Brevo están cargadas en Vercel. Remitente: `herrt.fit@gmail.com` (sin dominio propio). Falta autenticar un dominio y cargar la URL del webhook en Brevo.
   - [x] Test de humo con proveedor real o sandbox documentado en el runbook. `npm run email:test -- destino@ejemplo.com`, documentado en la guía de operación; falta ejecutarlo con la API key real.
 
 ### B3 — Backups y restore sin evidencia
