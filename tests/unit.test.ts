@@ -1,4 +1,13 @@
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  buildBackupNames,
+  decryptBackupBuffer,
+  encryptBackupBuffer,
+  pruneBackups,
+} from '../src/server/infra/backup';
 import { hashPassword, safeCompare, verifyPassword } from '../src/server/modules/auth/password';
 import { LoginThrottle } from '../src/server/modules/auth/throttle';
 import { displayDate, plusDays, plusMonths } from '../src/server/shared/dates';
@@ -232,5 +241,49 @@ describe('esquema de alta pública', () => {
     expect(registerSchema.safeParse(valid).success).toBe(true);
     expect(registerSchema.safeParse({ ...valid, gymSlug: undefined }).success).toBe(false);
     expect(registerSchema.safeParse({ ...valid, gymSlug: 'con espacios' }).success).toBe(false);
+  });
+});
+
+describe('backups cifrados y retención', () => {
+  it('cifra y descifra un dump y rechaza clave o payload inválido', () => {
+    const sample = Buffer.from('-- sql dump\nSELECT 1;\n', 'utf8');
+    const key = 'clave-backup-segura-12345';
+    const encrypted = encryptBackupBuffer(sample, key);
+
+    expect(encrypted.subarray(0, 6).toString('ascii')).toBe('GYMBK1');
+    expect(decryptBackupBuffer(encrypted, key).equals(sample)).toBe(true);
+    expect(() => decryptBackupBuffer(encrypted, 'clave-incorrecta-12345')).toThrow();
+    expect(() => encryptBackupBuffer(sample, 'corta')).toThrow();
+  });
+
+  it('arma nombres diarios/mensuales y respeta retención al podar', async () => {
+    const first = buildBackupNames(new Date('2026-12-01T03:00:00Z'));
+    expect(first).toEqual({
+      dailyName: 'gym-2026-12-01.sql.gz.enc',
+      monthlyName: 'gym-2026-12.sql.gz.enc',
+      isFirstOfMonth: true,
+    });
+
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'gym-backup-test-'));
+    try {
+      for (let day = 1; day <= 33; day += 1) {
+        const name = `gym-2026-12-${String(day).padStart(2, '0')}.sql.gz.enc`;
+        await writeFile(path.join(dir, name), 'x');
+      }
+      await writeFile(path.join(dir, 'readme.txt'), 'keep');
+
+      const deleted = await pruneBackups(dir, 30);
+      expect(deleted).toEqual([
+        'gym-2026-12-03.sql.gz.enc',
+        'gym-2026-12-02.sql.gz.enc',
+        'gym-2026-12-01.sql.gz.enc',
+      ]);
+
+      const remaining = await readdir(dir);
+      expect(remaining.filter((name) => name.endsWith('.sql.gz.enc'))).toHaveLength(30);
+      expect(remaining).toContain('readme.txt');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

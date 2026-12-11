@@ -477,6 +477,8 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `npm run db:migrate` | Aplica migraciones pendientes y cierra la DB. |
 | `npm run db:seed` | Migraciones + carga de planes/catálogo. |
 | `npm run db:setup` | `db:migrate` && `db:seed`. Solo hace falta la primera vez. |
+| `npm run db:backup` | Genera backup `pg_dump` comprimido y cifrado en `data/backups/` con retención (30 diarios + 12 mensuales) y alerta si falla. |
+| `npm run db:restore-drill` | Descifra el último backup, lo restaura en una DB temporal y compara conteos de tablas críticas. |
 | `npm run hash-password -- "clave"` | Imprime `OWNER_PASSWORD_HASH=scrypt$...` para pegar en `.env`. |
 | `npm run email:test -- destino@ejemplo.com` | Envía un email de prueba por Brevo; falla con código 1 si el proveedor rechaza el envío. |
 | `npm test` | `vitest run`: unitarios + API (una vez). |
@@ -716,12 +718,14 @@ docker ps                               # no debe aparecer el contenedor
 
 ## 13. Mantenimiento, backups y problemas frecuentes
 
-### Backups
+### Backups (PostgreSQL)
 
-- **SQLite local/Docker:** copiá `data/gym.sqlite` junto con `gym.sqlite-wal` y `gym.sqlite-shm` si existen. Lo más seguro es parar el servicio antes de copiar, o usar `sqlite3 data/gym.sqlite ".backup '/tmp/gym-backup.sqlite'"`.
-- **Docker:** el volumen `gimnasio-data` se puede inspeccionar con `docker volume inspect gimnasio-data` y respaldar con `docker run --rm -v gimnasio-data:/data -v "$PWD:/backup" alpine tar czf /backup/gym.tar.gz -C /data .`.
-- **Turso:** usa las herramientas de backup de Turso; no dependas del filesystem de Vercel.
-- Los datos de salud son sensibles: guardá los backups con permisos restringidos y no los subas a repositorios ni canales públicos.
+- **Script diario (`npm run db:backup`):** implementado en `scripts/backup-db.ts` + `src/server/infra/backup.ts`. Ejecuta `pg_dump --schema=public` (nativo o vía `postgres:17-alpine` en Docker si no hay `pg_dump` en el host), comprime con gzip, cifra con `AES-256-GCM` (`BACKUP_ENCRYPTION_KEY`) y guarda con permisos `0600` en `data/backups/daily/` y `data/backups/monthly/` (carpeta `data/` excluida de git).
+- **Retención:** conserva los últimos **30** backups diarios y **12** mensuales (se copia el día `01` de cada mes o si aún no hay copia del mes).
+- **Alertas ante fallo:** si el backup falla, `notifyBackupFailure` envía un email vía Brevo (`BACKUP_ALERT_EMAIL` o `OWNER_EMAIL`) y/o un POST JSON a `BACKUP_ALERT_WEBHOOK_URL`.
+- **Automatización local (Linux con systemd):** cargá `BACKUP_ENCRYPTION_KEY` (mínimo 16 caracteres) en `.env` y ejecutá `chmod +x scripts/install-backup-timer.sh && ./scripts/install-backup-timer.sh` (corre a las 03:00 con `Persistent=true`). En un VPS podés usar `cron`: `0 3 * * * cd /ruta/app && npm run db:backup >> /var/log/gym-backup.log 2>&1`.
+- **Restore drill (`npm run db:restore-drill`):** descifra el último dump en una base temporal sobre `RESTORE_TARGET_DATABASE_URL` (o `TEST_DATABASE_URL`), verifica conteos de las 11 tablas críticas contra `DATABASE_URL` y borra la base temporal.
+- Los datos de salud son sensibles: guardá `BACKUP_ENCRYPTION_KEY` fuera del repositorio y nunca subas `data/backups/` a git ni canales públicos.
 
 ### Email transaccional (Brevo)
 

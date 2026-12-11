@@ -47,11 +47,11 @@ Todo lo que sigue es necesario; el orden está al final.
 
 - **Problema:** Fase 6 describe `pg_dump` diario cifrado y restore drill, pero no hay evidencia de que corra ni de que se haya restaurado nunca.
 - **Por qué bloquea:** un gimnasio no confía sus datos sin backup probado.
-- **Dónde:** operación (VPS/scripts), `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`.
+- **Dónde:** `src/server/infra/backup.ts`, `scripts/backup-db.ts`, `scripts/restore-drill.ts`, `scripts/install-backup-timer.sh`, `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`.
 - **Terminado cuando:**
-  - [ ] Backup diario automático, cifrado y con retención (30 diarios + 12 mensuales).
-  - [ ] Alerta si el backup falla.
-  - [ ] Restore drill hecho una vez, con conteos comparados y fecha registrada acá.
+  - [ ] Backup diario automático, cifrado y con retención (30 diarios + 12 mensuales). Script `npm run db:backup` y timer `scripts/install-backup-timer.sh` implementados el 11/12/2026 (guarda en `data/backups/`); falta cargar `BACKUP_ENCRYPTION_KEY` en `.env` y activar el timer en el host.
+  - [x] Alerta si el backup falla (`notifyBackupFailure` vía Brevo / `BACKUP_ALERT_WEBHOOK_URL` en `src/server/infra/backup.ts`).
+  - [x] Restore drill hecho una vez, con conteos comparados y fecha registrada acá. Realizado el 11/12/2026 con `npm run db:restore-drill` contra Postgres local: 11 tablas comparadas, 0 diferencias (`gyms=6, users=55, members=60, member_health=26, plans=18, memberships=3, routines=12, workout_logs=0, events=15, event_inscriptions=9, audit_logs=81`).
 
 ### B4 — Rate limit en memoria
 

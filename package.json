@@ -19,6 +19,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
+    "db:backup": "tsx scripts/backup-db.ts",
+    "db:restore-drill": "tsx scripts/restore-drill.ts",
     "hash-password": "tsx scripts/hash-password.ts",
     "email:test": "tsx scripts/email-smoke.ts",
     "test": "vitest run",
