@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   CalendarDays,
   CreditCard,
+  Database,
   Dumbbell,
   KeyRound,
   LayoutDashboard,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { to: '/socios', label: 'Socios', shortLabel: 'Socios', icon: Users, end: false },
   { to: '/planes', label: 'Planes y precios', shortLabel: 'Planes', icon: CreditCard, end: false },
   { to: '/eventos', label: 'Eventos', shortLabel: 'Eventos', icon: CalendarDays, end: false },
+  { to: '/datos', label: 'Importar / exportar', shortLabel: 'Datos', icon: Database, end: false },
   { to: '/cuentas', label: 'Cuentas de socios', shortLabel: 'Cuentas', icon: UserCog, end: false },
   { to: '/portal-socios', label: 'Portal de socios', shortLabel: 'Portal', icon: KeyRound, end: false },
   { to: '/ajustes', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, end: false },

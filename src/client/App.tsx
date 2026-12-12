@@ -11,6 +11,7 @@ import { Alert, Button, Card, SplashScreen } from './components/ui';
 import { AccountsPage } from './pages/AccountsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DataPage } from './pages/DataPage';
 import { EventsPage } from './pages/EventsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GeneralPage } from './pages/GeneralPage';
@@ -120,6 +121,7 @@ export default function App() {
                     <Route path="rutinas/:id/editar" element={<RoutineEditorPage />} />
                     <Route path="planes" element={<PlansPage />} />
                     <Route path="eventos" element={<EventsPage />} />
+                    <Route path="datos" element={<DataPage />} />
                     <Route path="cuentas" element={<AccountsPage />} />
                     <Route path="portal-socios" element={<PortalSettingsPage />} />
                     <Route path="ajustes" element={<SettingsPage />} />

@@ -121,6 +121,11 @@ export type ApiErrorBody = {
   };
 };
 
+export const HEALTH_CONSENT_VERSION = '2026-12-12';
+
+export const HEALTH_CONSENT_TEXT =
+  'Autorizo al gimnasio a registrar y usar mis datos de salud (condiciones, lesiones, medicación y apto médico) con el único fin de adaptar mi entrenamiento y resguardar mi seguridad. Puedo pedir su exportación o borrado en cualquier momento.';
+
 export type MemberHealth = {
   conditions: Condition[];
   injuries: string;
@@ -128,6 +133,7 @@ export type MemberHealth = {
   medicalClearance: boolean;
   medicalClearanceExpiresOn: string | null;
   consentSignedAt: string | null;
+  consentVersion: string | null;
   notes: string;
   updatedAt: string;
 };
@@ -161,6 +167,32 @@ export type MemberListItem = {
   planName: string | null;
   membershipEndsOn: string | null;
   createdAt: string;
+};
+
+export type ImportRowStatus = 'valid' | 'invalid' | 'duplicate';
+
+export type MemberImportRowReport = {
+  rowNumber: number;
+  status: ImportRowStatus;
+  errors: string[];
+  firstName: string;
+  lastName: string;
+  dni: string;
+  email: string;
+  planName: string | null;
+  membershipStartsOn: string | null;
+  membershipEndsOn: string | null;
+};
+
+export type MemberImportReport = {
+  dryRun: boolean;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  duplicateRows: number;
+  importedRows: number;
+  errors: string[];
+  rows: MemberImportRowReport[];
 };
 
 export type Plan = {

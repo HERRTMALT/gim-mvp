@@ -210,6 +210,14 @@ export const membershipInputSchema = z
     path: ['endsOn'],
   });
 
+export const memberImportSchema = z.object({
+  content: z
+    .string()
+    .min(1, 'El archivo está vacío')
+    .max(1_000_000, 'El archivo supera el límite de 1 MB'),
+  dryRun: z.boolean().optional().default(true),
+});
+
 export const routineInputSchema = z.object({
   goal: z.enum(GOALS),
   level: z.enum(LEVELS),

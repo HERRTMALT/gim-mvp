@@ -11,6 +11,8 @@ import {
 import { hashPassword, safeCompare, verifyPassword } from '../src/server/modules/auth/password';
 import { LoginThrottle } from '../src/server/modules/auth/throttle';
 import { displayDate, plusDays, plusMonths } from '../src/server/shared/dates';
+import { parseCsv, toCsv } from '../src/server/domain/csv';
+import { normalizeImportDate, parseMemberImport } from '../src/server/domain/member-import';
 import {
   generateRoutine,
   RoutineSafetyError,
@@ -241,6 +243,65 @@ describe('esquema de alta pública', () => {
     expect(registerSchema.safeParse(valid).success).toBe(true);
     expect(registerSchema.safeParse({ ...valid, gymSlug: undefined }).success).toBe(false);
     expect(registerSchema.safeParse({ ...valid, gymSlug: 'con espacios' }).success).toBe(false);
+  });
+});
+
+describe('importación y exportación CSV', () => {
+  it('parsea comas, punto y coma, BOM, comillas y saltos de línea', () => {
+    const comma = parseCsv('\uFEFFnombre,apellido,notas\r\nAna,"Pérez, Ana","Dice ""hola"""\r\n');
+    expect(comma).toEqual([
+      ['nombre', 'apellido', 'notas'],
+      ['Ana', 'Pérez, Ana', 'Dice "hola"'],
+    ]);
+
+    const semicolon = parseCsv('nombre;apellido\nAna;Pérez\n');
+    expect(semicolon).toEqual([
+      ['nombre', 'apellido'],
+      ['Ana', 'Pérez'],
+    ]);
+
+    const multiline = parseCsv('nombre,notas\nAna,"línea 1\nlínea 2"\n');
+    expect(multiline[1][1]).toBe('línea 1\nlínea 2');
+  });
+
+  it('serializa CSV escapando comillas y separadores', () => {
+    const csv = toCsv(['nombre', 'notas'], [['Ana', 'Dice "hola", chau']]);
+    expect(csv).toBe('"nombre","notas"\r\n"Ana","Dice ""hola"", chau"\r\n');
+  });
+
+  it('normaliza fechas ISO, DD/MM/AAAA y serial de Excel', () => {
+    expect(normalizeImportDate('2026-12-12')).toBe('2026-12-12');
+    expect(normalizeImportDate('12/12/2026')).toBe('2026-12-12');
+    expect(normalizeImportDate('12-12-26')).toBe('2026-12-12');
+    expect(normalizeImportDate('46368')).toBe('2026-12-12');
+    expect(normalizeImportDate('31/02/2026')).toBeNull();
+    expect(normalizeImportDate('cualquier cosa')).toBeNull();
+  });
+
+  it('valida filas y arma el reporte de importación', () => {
+    const parsed = parseMemberImport(
+      'nombre,apellido,dni,email,plan,cuota_inicio,cuota_fin\n' +
+        'Ana,Pérez,30111222,ana@example.com,Plan 3 días,01/12/2026,01/01/2027\n' +
+        'Bruno,,123,bruno@example.com,,,\n' +
+        'Carla,Gómez,456,carla@example.com,Plan inexistente,2026-12-01,2026-12-31\n',
+    );
+
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows).toHaveLength(3);
+    expect(parsed.rows[0]).toMatchObject({
+      planName: 'Plan 3 días',
+      membershipStartsOn: '2026-12-01',
+      membershipEndsOn: '2027-01-01',
+    });
+    expect(parsed.rows[0].errors).toEqual([]);
+    expect(parsed.rows[1].errors.join(' ')).toContain('Falta el apellido');
+    expect(parsed.rows[2].errors).toEqual([]);
+  });
+
+  it('rechaza archivos sin las columnas obligatorias', () => {
+    const parsed = parseMemberImport('dni,email\n30111222,ana@example.com\n');
+    expect(parsed.rows).toEqual([]);
+    expect(parsed.errors).toContain('Faltan las columnas obligatorias: nombre y apellido');
   });
 });
 

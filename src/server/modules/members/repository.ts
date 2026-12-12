@@ -1,5 +1,5 @@
 import type { MemberInput, MemberUpdateInput } from '../../../shared/schemas';
-import type { MemberStatus } from '../../../shared/types';
+import { HEALTH_CONSENT_VERSION, type MemberStatus } from '../../../shared/types';
 import { execute, queryAll, queryOne, transaction } from '../../infra/db';
 import { getDefaultGymId } from '../../infra/db/tenant';
 import {
@@ -122,32 +122,74 @@ export async function createMember(input: MemberInput): Promise<number> {
   const gymId = await getDefaultGymId();
 
   return transaction(async () => {
-    const row = await queryOne<{ id: number }>(
-      `INSERT INTO members (
-        gym_id, first_name, last_name, dni, birth_date, phone, email, address,
-        emergency_name, emergency_phone, notes, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-      RETURNING id`,
-      [
-        gymId,
-        input.firstName,
-        input.lastName,
-        input.dni || '',
-        input.birthDate,
-        input.phone || '',
-        input.email || '',
-        input.address || '',
-        input.emergencyName || '',
-        input.emergencyPhone || '',
-        input.notes || '',
-        input.status,
-      ],
-    );
-
-    const memberId = row!.id;
+    const memberId = await insertMember(gymId, input);
     await upsertHealth(memberId, input);
     return memberId;
   });
+}
+
+type ImportedMemberInput = Omit<MemberInput, 'health'>;
+
+export async function createImportedMember(
+  input: ImportedMemberInput,
+  membership: {
+    planId: number;
+    priceCents: number;
+    startsOn: string;
+    endsOn: string;
+    notes?: string;
+  } | null,
+): Promise<number> {
+  const gymId = await getDefaultGymId();
+
+  return transaction(async () => {
+    const memberId = await insertMember(gymId, input);
+    if (membership) {
+      await execute(
+        `INSERT INTO memberships (gym_id, member_id, plan_id, price_cents, starts_on, ends_on, status, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7)`,
+        [
+          gymId,
+          memberId,
+          membership.planId,
+          membership.priceCents,
+          membership.startsOn,
+          membership.endsOn,
+          membership.notes ?? '',
+        ],
+      );
+    }
+    return memberId;
+  });
+}
+
+async function insertMember(
+  gymId: number,
+  input: Omit<MemberInput, 'health'>,
+): Promise<number> {
+  const row = await queryOne<{ id: number }>(
+    `INSERT INTO members (
+      gym_id, first_name, last_name, dni, birth_date, phone, email, address,
+      emergency_name, emergency_phone, notes, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    RETURNING id`,
+    [
+      gymId,
+      input.firstName,
+      input.lastName,
+      input.dni || '',
+      input.birthDate,
+      input.phone || '',
+      input.email || '',
+      input.address || '',
+      input.emergencyName || '',
+      input.emergencyPhone || '',
+      input.notes || '',
+      input.status,
+    ],
+  );
+
+  return row!.id;
 }
 
 export async function updateMember(id: number, input: MemberUpdateInput): Promise<void> {
@@ -203,15 +245,19 @@ async function upsertHealth(
   if (!health) return;
 
   const existing = await getHealthRow(memberId);
+  const keepsConsent = Boolean(
+    health.consentSigned && existing?.consent_version === HEALTH_CONSENT_VERSION,
+  );
   const consentSignedAt = health.consentSigned
-    ? (existing?.consent_signed_at ?? new Date())
+    ? (keepsConsent ? existing!.consent_signed_at : new Date())
     : null;
+  const consentVersion = health.consentSigned ? HEALTH_CONSENT_VERSION : null;
 
   await execute(
     `INSERT INTO member_health (
       member_id, conditions, injuries, medications, medical_clearance,
-      medical_clearance_expires_on, consent_signed_at, notes
-    ) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, $8)
+      medical_clearance_expires_on, consent_signed_at, consent_version, notes
+    ) VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, $8, $9)
     ON CONFLICT (member_id) DO UPDATE SET
       conditions = excluded.conditions,
       injuries = excluded.injuries,
@@ -219,6 +265,7 @@ async function upsertHealth(
       medical_clearance = excluded.medical_clearance,
       medical_clearance_expires_on = excluded.medical_clearance_expires_on,
       consent_signed_at = excluded.consent_signed_at,
+      consent_version = excluded.consent_version,
       notes = excluded.notes,
       updated_at = now()`,
     [
@@ -229,8 +276,20 @@ async function upsertHealth(
       health.medicalClearance,
       health.medicalClearanceExpiresOn ?? null,
       consentSignedAt,
+      consentVersion,
       health.notes ?? '',
     ],
+  );
+}
+
+/** Borra solo los datos de salud; cuotas y rutinas quedan intactas. */
+export async function deleteHealth(memberId: number): Promise<void> {
+  const gymId = await getDefaultGymId();
+  await execute(
+    `DELETE FROM member_health
+     WHERE member_id = $1
+       AND EXISTS (SELECT 1 FROM members WHERE id = $1 AND gym_id = $2)`,
+    [memberId, gymId],
   );
 }
 

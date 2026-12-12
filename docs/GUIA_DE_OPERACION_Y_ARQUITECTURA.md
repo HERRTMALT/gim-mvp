@@ -191,7 +191,7 @@ erDiagram
 | Tabla | Para qué sirve | Reglas importantes |
 | --- | --- | --- |
 | `members` | Datos personales, contacto, emergencia, notas y `status` | `status ∈ active/inactive/archived`. La búsqueda excluye archivados. |
-| `member_health` | Información de salud del socio (1:1) | `conditions_json` guarda las condiciones declaradas; `consent_signed_at` se registra una vez y se conserva en ediciones posteriores. |
+| `member_health` | Información de salud del socio (1:1) | `conditions_json` guarda las condiciones declaradas; `consent_signed_at` y `consent_version` registran la firma y la versión del texto. Borrar salud no toca cuotas ni rutinas. Política en `docs/POLITICA_DATOS_SALUD.md`. |
 | `plans` | Planes de 3, 4 y 5 días por semana | `days_per_week` es único; `price_cents` se puede editar. |
 | `memberships` | Historial de cuotas | Guarda `price_cents` **histórico**. Al insertar una nueva, las activas pasan a `expired` en la misma transacción. |
 | `exercises` | Catálogo de 59 ejercicios | `slug` único; `equipment`, `contraindications` y `sport_tags` se guardan como JSON en texto. |
@@ -332,6 +332,8 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | PATCH | `/api/members/:id` | Sí | Edición parcial de socio y/o salud. |
 | POST | `/api/members/:id/archive` | Sí | Archiva (no borra). |
 | POST | `/api/members/:id/memberships` | Sí | Registra cuota y finaliza la anterior. |
+| GET | `/api/members/:id/health/export` | Sí | Exporta los datos de salud del socio en JSON. |
+| DELETE | `/api/members/:id/health` | Sí | Borra solo los datos de salud; conserva cuotas y rutinas. |
 | POST | `/api/members/:memberId/routines/preview` | Sí | Genera rutina sin guardar. |
 | POST | `/api/members/:memberId/routines` | Sí | Guarda rutina como versión nueva. |
 | GET | `/api/routines/:id` | Sí | Devuelve una rutina guardada. |
@@ -342,6 +344,8 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | GET | `/api/plans` | Sí | Planes disponibles. |
 | PATCH | `/api/plans/:id` | Sí | Actualiza el precio del plan. |
 | GET | `/api/dashboard` | Sí | Indicadores del panel. |
+| GET | `/api/data/export/:entity?format=csv\|json` | Sí | Exporta `members`, `memberships`, `routines` o `events` del gimnasio. Sin datos de salud; auditado. |
+| POST | `/api/data/import/members` | Sí | Importa socios desde CSV/TSV; `dryRun: true` para vista previa. Detalle en `docs/IMPORTACION_DATOS.md`. |
 
 \* `logout` no exige sesión para poder limpiar una cookie vencida.
 

@@ -32,7 +32,7 @@ Todo lo que sigue es necesario; el orden está al final.
   - [x] El alta recibe gimnasio explícito (`gymSlug` obligatorio en `registerSchema`, prellenado opcional con `/register?gym=<slug>`) y no usa el default (`findGymPortalBySlug`). Hecho el 11/12/2026.
   - [x] Si ya existe un socio con ese DNI/email en el gimnasio, el alta no duplica (`findMemberAccountCandidates` vincula la cuenta sin duplicar `members`). Verificado en `tests/api.test.ts`.
   - [x] Test de integración: dos gimnasios, un alta cada uno, cada socio queda en el suyo (`aísla el alta pública entre dos gimnasios por slug` en `tests/api.test.ts`).
-- **Verificación 12/12/2026:** `npm run test:api` contra PostgreSQL de prueba: **54/54 tests OK**. Incluye alta por slug, rechazo de slug inexistente, vinculación sin duplicado y aislamiento entre dos gimnasios. No cubre el alta de un gimnasio nuevo: eso sigue siendo manual (B7).
+- **Verificación 12/12/2026:** `npm run test:api` contra PostgreSQL de prueba: **55/55 tests OK**. Incluye alta por slug, rechazo de slug inexistente, vinculación sin duplicado y aislamiento entre dos gimnasios. No cubre el alta de un gimnasio nuevo: eso sigue siendo manual (B7).
 
 ### B2 — Recuperación de contraseña con Brevo (FUNCIONAL; FALTA DOMINIO PROPIO)
 
@@ -72,7 +72,7 @@ Todo lo que sigue es necesario; el orden está al final.
 
 ### B5 — CI sin PostgreSQL
 
-- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 32 tests de API solo corren si alguien los lanza a mano.
+- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 33 tests de API solo corren si alguien los lanza a mano.
 - **Por qué bloquea:** los endpoints críticos (auth, roles, alta, lockout) no se prueban en cada cambio.
 - **Dónde:** CI, `package.json` (`test:api`), `tests/setup.ts`, `tests/api.test.ts`.
 - **Terminado cuando:**
@@ -99,15 +99,16 @@ Todo lo que sigue es necesario; el orden está al final.
   - [ ] Alta de gimnasio con admin inicial y datos mínimos en un flujo.
   - [ ] Checklist de puesta en marcha (plan, portal, contraseña, primer socio).
 
-### B8 — Política de datos sensibles de salud
+### B8 — Política de datos sensibles de salud (HECHO)
 
-- **Problema:** hay aviso en UI y `member_health` guarda condiciones, lesiones, medicación y apto médico (`src/server/modules/members/repository.ts`), pero no hay retención, exportación ni borrado por socio ni consentimiento explícito versionado.
-- **Por qué bloquea:** son datos sensibles; sin política no se puede ofrecer con tranquilidad.
-- **Dónde:** `src/server/modules/members/`, `src/server/modules/audit/`, `docs/`.
+- **Problema:** había aviso en UI y `member_health` guardaba condiciones, lesiones, medicación y apto médico, pero sin retención, exportación, borrado ni consentimiento versionado.
+- **Por qué importa:** son datos sensibles; sin política no se puede ofrecer con tranquilidad.
+- **Dónde:** `src/server/modules/members/`, `src/server/modules/audit/`, `docs/POLITICA_DATOS_SALUD.md`.
 - **Terminado cuando:**
-  - [ ] Consentimiento explícito con fecha y versión del texto.
-  - [ ] Exportación y borrado de salud por socio (sin romper el historial de cuotas/rutinas).
-  - [ ] Retención definida y documento de política publicado.
+  - [x] Consentimiento explícito con fecha y versión del texto. El panel muestra el texto versionado (`HEALTH_CONSENT_VERSION`) y guarda `consent_signed_at` + `consent_version` en `member_health` (migración `20261212000000_health_consent_version.sql`). Si cambia la versión, se pide firmar de nuevo.
+  - [x] Exportación y borrado de salud por socio (sin romper el historial de cuotas/rutinas). Endpoints `GET /api/members/:id/health/export` y `DELETE /api/members/:id/health`; botones en la ficha del socio; auditados como `member.health.exported` y `member.health.deleted` sin guardar datos de salud.
+  - [x] Retención definida y documento de política publicado en `docs/POLITICA_DATOS_SALUD.md` (activo mientras el socio esté vigente; máximo 12 meses tras archivo; exportación/borrado manuales).
+- **Pendiente menor:** purga automática al vencer la retención. Hoy el borrado es manual desde el panel.
 
 ---
 
@@ -117,19 +118,21 @@ Primeros pedidos de un gimnasio que ya opera.
 
 ### I9 — Importar desde planilla/CSV
 
+- **Estado:** implementado. Requisitos exactos en `docs/IMPORTACION_DATOS.md`.
 - **Problema:** no hay importación de socios, cuotas ni vencimientos.
 - **Dónde:** `src/server/modules/members/`, `src/server/modules/plans/`, página de socios.
 - **Terminado cuando:**
-  - [ ] Importación con vista previa, validación Zod y reporte de filas rechazadas.
-  - [ ] No duplica socios existentes (ver I11).
+  - [x] Importación con vista previa, validación Zod y reporte de filas rechazadas.
+  - [x] No duplica socios existentes (ver I11).
 
 ### I10 — Exportar datos
 
+- **Estado:** implementado. Detalle en `docs/IMPORTACION_DATOS.md`.
 - **Problema:** no hay exportación para portabilidad ni para el propio gimnasio.
 - **Dónde:** módulos `members`, `plans`, `routines`, `events`.
 - **Terminado cuando:**
-  - [ ] CSV/JSON de socios, cuotas, rutinas y eventos, filtrado por gimnasio.
-  - [ ] Sin datos de salud salvo pedido explícito y auditado.
+  - [x] CSV/JSON de socios, cuotas, rutinas y eventos, filtrado por gimnasio.
+  - [x] Sin datos de salud salvo pedido explícito y auditado.
 
 ### I11 — Detección y fusión de duplicados
 
@@ -238,6 +241,8 @@ Dependencias:
 - B5 primero: sin tests de API en CI, el resto se rompe en silencio.
 - B2 antes de B1: el alta sin email verificado deja cuentas irrecuperables.
 - I11 antes de I9: importar sin detectar duplicados empeora el problema.
+  (Mitigado: la importación ya detecta y omite duplicados por DNI/email; la
+  fusión de duplicados de I11 sigue pendiente.)
 - I12 depende de I16 para que la anulación se pueda ver.
 
 ---

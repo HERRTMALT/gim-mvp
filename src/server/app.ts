@@ -14,6 +14,7 @@ import {
 } from './modules/auth/middleware';
 import { authRouter } from './modules/auth/routes';
 import { dashboardRouter } from './modules/dashboard/routes';
+import { dataRouter } from './modules/data/routes';
 import { adminEventsRouter, memberEventsRouter } from './modules/events/routes';
 import { generalRouter } from './modules/general/routes';
 import { gymRouter } from './modules/gym/routes';
@@ -85,6 +86,7 @@ export function createApp() {
   app.use('/api/members/:memberId/routines', memberRoutinesRouter);
   app.use('/api/members', membersRouter);
   app.use('/api/plans', plansRouter);
+  app.use('/api/data', dataRouter);
   app.use('/api/routines', routinesRouter);
   app.use('/api/exercises', exercisesRouter);
   app.use('/api/dashboard', dashboardRouter);

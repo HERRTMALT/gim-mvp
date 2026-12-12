@@ -1,10 +1,13 @@
 import type { MemberInput, MemberUpdateInput, MembershipInput } from '../../../shared/schemas';
+import type { AuthUser } from '../../../shared/types';
 import { NotFoundError, ValidationError } from '../../shared/errors';
 import { getPlanById } from '../plans/repository';
+import { recordAudit } from '../audit/repository';
 import {
   archiveMember,
   createMember,
   createMembership,
+  deleteHealth,
   getHealthRow,
   getLatestMembershipRow,
   getMemberDetails,
@@ -14,7 +17,7 @@ import {
   listRoutinesForMember,
   updateMember,
 } from './repository';
-import { mapMember } from '../../shared/mappers';
+import { mapHealthRow, mapMember } from '../../shared/mappers';
 
 export function searchMembers(query: string, status?: Parameters<typeof listMembers>[1]) {
   return listMembers(query, status);
@@ -60,6 +63,45 @@ export async function removeMember(id: number) {
   const existing = await getMemberRow(id);
   if (!existing) throw new NotFoundError('Socio no encontrado');
   await archiveMember(id);
+}
+
+export async function exportMemberHealth(id: number, actor: AuthUser) {
+  const row = await getMemberRow(id);
+  if (!row) throw new NotFoundError('Socio no encontrado');
+  const health = await getHealthRow(id);
+  if (!health) throw new NotFoundError('El socio no tiene datos de salud registrados');
+
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'member.health.exported',
+    entityType: 'member',
+    entityId: id,
+  });
+
+  return {
+    member: {
+      id: row.id,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      dni: row.dni,
+    },
+    exportedAt: new Date().toISOString(),
+    health: mapHealthRow(health),
+  };
+}
+
+export async function removeMemberHealth(id: number, actor: AuthUser) {
+  const existing = await getMemberRow(id);
+  if (!existing) throw new NotFoundError('Socio no encontrado');
+  await deleteHealth(id);
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'member.health.deleted',
+    entityType: 'member',
+    entityId: id,
+  });
 }
 
 export async function addMembership(id: number, input: MembershipInput) {

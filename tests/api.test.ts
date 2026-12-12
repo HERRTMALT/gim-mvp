@@ -129,6 +129,50 @@ describeApi('API con PostgreSQL', () => {
       expect(response.body.member.health.conditions).toEqual(['knee_pain']);
     });
 
+    it('exporta y borra los datos de salud sin tocar cuotas ni rutinas', async () => {
+      const agent = await loginAgent();
+      const created = await agent
+        .post('/api/members')
+        .send({
+          firstName: 'Carla',
+          lastName: 'Ruiz',
+          health: {
+            conditions: ['knee_pain'],
+            injuries: 'Molestia en rodilla',
+            consentSigned: true,
+          },
+        })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+
+      expect(created.body.member.health).toMatchObject({
+        consentVersion: expect.any(String),
+        consentSignedAt: expect.any(String),
+      });
+
+      const plans = await agent.get('/api/plans').expect(200);
+      const plan = plans.body.plans.find(
+        (item: { daysPerWeek: number }) => item.daysPerWeek === 3,
+      );
+      await agent
+        .post(`/api/members/${memberId}/memberships`)
+        .send({ planId: plan.id, startsOn: '2026-11-01', endsOn: '2026-12-01' })
+        .expect(201);
+
+      const exported = await agent.get(`/api/members/${memberId}/health/export`).expect(200);
+      expect(exported.headers['content-disposition']).toContain('attachment');
+      expect(exported.body.health).toMatchObject({
+        conditions: ['knee_pain'],
+        injuries: 'Molestia en rodilla',
+      });
+      expect(exported.body.health.consentVersion).toBeTruthy();
+
+      await agent.delete(`/api/members/${memberId}/health`).expect(200);
+      const detail = await agent.get(`/api/members/${memberId}`).expect(200);
+      expect(detail.body.member.health).toBeNull();
+      expect(detail.body.memberships).toHaveLength(1);
+    });
+
     it('registra una cuota y refleja el plan en el panel', async () => {
       const agent = await loginAgent();
       const created = await agent
@@ -250,6 +294,86 @@ describeApi('API con PostgreSQL', () => {
       await agent.post(`/api/members/${memberId}/archive`).expect(200);
       const detail = await agent.get(`/api/members/${memberId}`).expect(200);
       expect(detail.body.member.status).toBe('archived');
+    });
+  });
+
+  describe('importación y exportación de datos', () => {
+    it('previsualiza, importa socios y detecta duplicados', async () => {
+      const agent = await loginAgent();
+      const stamp = Date.now();
+      const content =
+        'nombre,apellido,dni,email,plan,cuota_inicio,cuota_fin\n' +
+        `Ana,Import${stamp},${stamp},import-${stamp}@example.com,Plan 3 días,01/12/2026,01/01/2027\n` +
+        `SinApellido,,${stamp}1,sin-${stamp}@example.com,,,\n`;
+
+      const preview = await agent
+        .post('/api/data/import/members')
+        .send({ content, dryRun: true })
+        .expect(200);
+      expect(preview.body).toMatchObject({
+        dryRun: true,
+        totalRows: 2,
+        validRows: 1,
+        invalidRows: 1,
+        duplicateRows: 0,
+        importedRows: 0,
+      });
+
+      const before = await agent.get(`/api/members?q=${stamp}`).expect(200);
+      expect(before.body.members).toHaveLength(0);
+
+      const applied = await agent
+        .post('/api/data/import/members')
+        .send({ content, dryRun: false })
+        .expect(200);
+      expect(applied.body).toMatchObject({ dryRun: false, importedRows: 1, validRows: 1 });
+
+      const list = await agent.get(`/api/members?q=${stamp}`).expect(200);
+      expect(list.body.members).toHaveLength(1);
+      const memberId = list.body.members[0].id as number;
+      const detail = await agent.get(`/api/members/${memberId}`).expect(200);
+      expect(detail.body.memberships).toHaveLength(1);
+      expect(detail.body.member.health).toBeNull();
+
+      const again = await agent
+        .post('/api/data/import/members')
+        .send({ content, dryRun: true })
+        .expect(200);
+      expect(again.body).toMatchObject({ validRows: 0, invalidRows: 1, duplicateRows: 1 });
+    });
+
+    it('exporta socios, cuotas, rutinas y eventos sin datos de salud', async () => {
+      const agent = await loginAgent();
+      const stamp = Date.now();
+      const created = await agent
+        .post('/api/members')
+        .send({
+          firstName: 'Export',
+          lastName: `Test${stamp}`,
+          dni: `${stamp}9`,
+          health: { conditions: ['knee_pain'], injuries: 'Dato sensible' },
+        })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+
+      const membersCsv = await agent.get('/api/data/export/members?format=csv').expect(200);
+      expect(membersCsv.headers['content-type']).toContain('text/csv');
+      expect(membersCsv.text).toContain('"nombre"');
+      expect(membersCsv.text).not.toContain('condiciones');
+      expect(membersCsv.text).not.toContain('Dato sensible');
+
+      const membersJson = await agent.get('/api/data/export/members?format=json').expect(200);
+      const exported = membersJson.body.find((member: { id: number }) => member.id === memberId);
+      expect(exported).toBeTruthy();
+      expect(exported).not.toHaveProperty('health');
+
+      for (const entity of ['memberships', 'routines', 'events']) {
+        const response = await agent.get(`/api/data/export/${entity}?format=json`).expect(200);
+        expect(Array.isArray(response.body)).toBe(true);
+      }
+
+      await agent.get('/api/data/export/members?format=xml').expect(400);
+      await agent.get('/api/data/export/nope?format=csv').expect(400);
     });
   });
 

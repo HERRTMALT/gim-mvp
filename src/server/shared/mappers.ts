@@ -44,6 +44,7 @@ export type HealthRow = {
   medical_clearance: boolean;
   medical_clearance_expires_on: string | null;
   consent_signed_at: string | Date | null;
+  consent_version: string | null;
   notes: string;
   updated_at: string | Date;
 };
@@ -155,6 +156,7 @@ export function mapHealthRow(row: HealthRow | undefined): MemberHealth | null {
     medicalClearance: Boolean(row.medical_clearance),
     medicalClearanceExpiresOn: row.medical_clearance_expires_on,
     consentSignedAt: row.consent_signed_at ? toIso(row.consent_signed_at) : null,
+    consentVersion: row.consent_version,
     notes: row.notes,
     updatedAt: toIso(row.updated_at),
   };

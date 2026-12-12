@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import {
   CONDITIONS,
   CONDITION_LABELS,
+  HEALTH_CONSENT_TEXT,
+  HEALTH_CONSENT_VERSION,
   MEMBER_STATUSES,
   MEMBER_STATUS_LABELS,
   type Condition,
@@ -115,7 +117,7 @@ export function MemberFormPage() {
       medications: member.health?.medications ?? '',
       medicalClearance: member.health?.medicalClearance ?? false,
       medicalClearanceExpiresOn: member.health?.medicalClearanceExpiresOn ?? '',
-      consentSigned: Boolean(member.health?.consentSignedAt),
+      consentSigned: member.health?.consentVersion === HEALTH_CONSENT_VERSION,
       healthNotes: member.health?.notes ?? '',
     });
   }, [memberQuery.data, reset]);
@@ -378,8 +380,9 @@ export function MemberFormPage() {
                 <Checkbox className="mt-0.5" {...register('consentSigned')} />
                 <span>
                   <span className="font-medium text-slate-800">Consentimiento informado firmado</span>
-                  <span className="block text-xs text-slate-500">
-                    El socio autoriza el registro de sus datos y la programación del entrenamiento.
+                  <span className="block text-xs text-slate-500">{HEALTH_CONSENT_TEXT}</span>
+                  <span className="block text-xs text-slate-400">
+                    Texto versión {HEALTH_CONSENT_VERSION}. Al guardar se registra la fecha de firma.
                   </span>
                 </span>
               </label>

@@ -231,6 +231,7 @@ export function MemberDetailPage() {
   const queryClient = useQueryClient();
   const [membershipOpen, setMembershipOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [healthDeleteOpen, setHealthDeleteOpen] = useState(false);
   const today = todayISO();
 
   const memberQuery = useQuery({
@@ -252,6 +253,32 @@ export function MemberDetailPage() {
       queryClient.removeQueries({ queryKey: ['member', id] });
       toast.success('Socio archivado');
       navigate('/socios', { replace: true });
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const exportHealthMutation = useMutation({
+    mutationFn: () => api<unknown>(`/members/${id}/health/export`),
+    onSuccess: (data) => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `salud-socio-${id}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success('Datos de salud exportados');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const deleteHealthMutation = useMutation({
+    mutationFn: () => api<{ ok: true }>(`/members/${id}/health`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['member', id] });
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+      setHealthDeleteOpen(false);
+      toast.success('Datos de salud eliminados');
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
@@ -564,9 +591,18 @@ export function MemberDetailPage() {
                       </Badge>
                     )}
                     <Badge variant={health.consentSignedAt ? 'success' : 'neutral'}>
-                      {health.consentSignedAt ? 'Consentimiento firmado' : 'Consentimiento pendiente'}
+                      {health.consentSignedAt
+                        ? `Consentimiento v${health.consentVersion ?? '—'}`
+                        : 'Consentimiento pendiente'}
                     </Badge>
                   </div>
+
+                  {health.consentSignedAt && (
+                    <p className="text-xs text-slate-400">
+                      Firmado el {formatDateTime(health.consentSignedAt)} · Texto versión{' '}
+                      {health.consentVersion ?? '—'}
+                    </p>
+                  )}
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
@@ -601,6 +637,26 @@ export function MemberDetailPage() {
                   <p className="text-xs text-slate-400">
                     Última actualización: {formatDateTime(health.updatedAt)}
                   </p>
+
+                  <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={exportHealthMutation.isPending}
+                      onClick={() => exportHealthMutation.mutate()}
+                    >
+                      <Download className="h-4 w-4" />
+                      {exportHealthMutation.isPending ? 'Exportando…' : 'Exportar datos de salud'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                      onClick={() => setHealthDeleteOpen(true)}
+                    >
+                      <Trash2 className="h-4 w-4" /> Borrar datos de salud
+                    </Button>
+                  </div>
                 </>
               )}
             </CardContent>
@@ -758,6 +814,39 @@ export function MemberDetailPage() {
             >
               <Trash2 className="h-4 w-4" />
               {archiveMutation.isPending ? 'Archivando…' : 'Archivar socio'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={healthDeleteOpen}
+        onClose={() => setHealthDeleteOpen(false)}
+        title="Borrar datos de salud"
+        description="Se eliminan condiciones, lesiones, medicación, apto médico y notas de salud."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <Alert variant="danger" title="Esta acción no se puede deshacer">
+            <p className="break-words">
+              Se borran solo los datos de salud de{' '}
+              <span className="inline-block max-w-full truncate align-bottom font-medium" title={fullName(member)}>
+                {fullName(member)}
+              </span>
+              . Sus cuotas, rutinas y el resto de la ficha se conservan.
+            </p>
+          </Alert>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setHealthDeleteOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deleteHealthMutation.isPending}
+              onClick={() => deleteHealthMutation.mutate()}
+            >
+              <Trash2 className="h-4 w-4" />
+              {deleteHealthMutation.isPending ? 'Borrando…' : 'Borrar datos de salud'}
             </Button>
           </div>
         </div>
