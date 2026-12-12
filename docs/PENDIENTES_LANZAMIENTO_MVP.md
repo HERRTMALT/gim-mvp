@@ -2,7 +2,7 @@
 
 **Propósito:** listar lo que falta implementar antes de ofrecer el panel a gimnasios reales, con criterio de terminado por ítem, para que cualquier sesión nueva sepa qué atacar y cómo verificarlo.
 
-**Última actualización:** 11 de diciembre de 2026.
+**Última actualización:** 12 de diciembre de 2026.
 
 > Este archivo cubre **implementación faltante de producto**, no el estado de la migración. El estado por fases y la deuda ya asumida están en `docs/MIGRACION_FASES.md`; la operación y el despliegue, en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`. Si un ítem choca con una decisión ya tomada, manda `MIGRACION_FASES.md`.
 
@@ -32,26 +32,34 @@ Todo lo que sigue es necesario; el orden está al final.
   - [x] El alta recibe gimnasio explícito (`gymSlug` obligatorio en `registerSchema`, prellenado opcional con `/register?gym=<slug>`) y no usa el default (`findGymPortalBySlug`). Hecho el 11/12/2026.
   - [x] Si ya existe un socio con ese DNI/email en el gimnasio, el alta no duplica (`findMemberAccountCandidates` vincula la cuenta sin duplicar `members`). Verificado en `tests/api.test.ts`.
   - [x] Test de integración: dos gimnasios, un alta cada uno, cada socio queda en el suyo (`aísla el alta pública entre dos gimnasios por slug` en `tests/api.test.ts`).
+- **Verificación 12/12/2026:** `npm run test:api` contra PostgreSQL de prueba: **54/54 tests OK**. Incluye alta por slug, rechazo de slug inexistente, vinculación sin duplicado y aislamiento entre dos gimnasios. No cubre el alta de un gimnasio nuevo: eso sigue siendo manual (B7).
 
-### B2 — Recuperación de contraseña depende de Brevo
+### B2 — Recuperación de contraseña con Brevo (FUNCIONAL; FALTA DOMINIO PROPIO)
 
 - **Problema:** el envío usa `BREVO_API_KEY` (`src/server/infra/email.ts`); sin proveedor configurado, el enlace no llega y no hay fallback visible.
-- **Por qué bloquea:** sin recuperación real, cada olvido termina en soporte manual.
-- **Dónde:** `src/server/infra/email.ts`, `src/server/config/env.ts`, `src/server/modules/auth/`.
+- **Por qué importa:** sin recuperación real, cada olvido termina en soporte manual.
+- **Dónde:** `src/server/infra/email.ts`, `src/server/config/env.ts`, `src/server/modules/auth/`, `src/server/modules/webhooks/`.
 - **Terminado cuando:**
   - [x] Variables de email obligatorias en producción (falla al arrancar si faltan, no en silencio). Hecho el 11/12/2026 en `env.ts`.
-  - [ ] Dominio verificado, remitente válido y manejo de rebotes registrado. El webhook `POST /api/webhooks/brevo` está desplegado y verificado en producción (401 sin token, 200 con token y rebote auditado), y las variables de Brevo están cargadas en Vercel. Remitente: `herrt.fit@gmail.com` (sin dominio propio). Falta autenticar un dominio y cargar la URL del webhook en Brevo.
-  - [x] Test de humo con proveedor real o sandbox documentado en el runbook. `npm run email:test -- destino@ejemplo.com`, documentado en la guía de operación; falta ejecutarlo con la API key real.
+  - [x] Envío real verificado **sin dominio propio**. Los logs de Brevo del 11/12/2026 muestran el smoke test entregado y abierto, y un enlace de reseteo entregado y usado. Brevo envía con su dominio compartido (`*.brevosend.com`), así que el flujo funciona aunque todavía no haya un dominio autenticado.
+  - [x] Test de humo con proveedor real ejecutado (`npm run email:test -- destino@ejemplo.com`): el correo «Prueba de email — Gimnasio» figura como entregado/abierto en Brevo.
+  - [x] Webhook `POST /api/webhooks/brevo` implementado y probado: 401 sin token, 200 con token y rebote auditado sin exponer el email (`tests/api.test.ts`). Está desplegado en producción; falta confirmar en el panel de Brevo que la URL esté cargada.
+- **Único pendiente para cerrar B2:** autenticar un dominio propio (SPF/DKIM/DMARC), cambiar el remitente a ese dominio y cargar la URL del webhook en Brevo. **No bloquea el uso actual**: sin dominio propio la recuperación funciona; el dominio mejora entregabilidad, reputación y branding.
 
-### B3 — Backups y restore sin evidencia
+### B3 — Backups y restore (IMPLEMENTADO Y PROBADO; FALTA OPERARLO EN VPS)
 
 - **Problema:** Fase 6 describe `pg_dump` diario cifrado y restore drill, pero no hay evidencia de que corra ni de que se haya restaurado nunca.
 - **Por qué bloquea:** un gimnasio no confía sus datos sin backup probado.
 - **Dónde:** `src/server/infra/backup.ts`, `scripts/backup-db.ts`, `scripts/restore-drill.ts`, `scripts/install-backup-timer.sh`, `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`.
 - **Terminado cuando:**
-  - [ ] Backup diario automático, cifrado y con retención (30 diarios + 12 mensuales). Script `npm run db:backup` y timer `scripts/install-backup-timer.sh` implementados el 11/12/2026 (guarda en `data/backups/`); falta cargar `BACKUP_ENCRYPTION_KEY` en `.env` y activar el timer en el host.
+  - [x] Backup cifrado con retención (30 diarios + 12 mensuales) implementado y probado. El 12/12/2026 `npm run db:backup` generó un dump cifrado real contra PostgreSQL local y aplicó la retención sin errores.
+  - [ ] Backup diario automático activo en el host/VPS. Falta cargar `BACKUP_ENCRYPTION_KEY` (>= 16 caracteres) en el `.env` del servidor y activar el timer (`scripts/install-backup-timer.sh`) o un cron diario.
   - [x] Alerta si el backup falla (`notifyBackupFailure` vía Brevo / `BACKUP_ALERT_WEBHOOK_URL` en `src/server/infra/backup.ts`).
-  - [x] Restore drill hecho una vez, con conteos comparados y fecha registrada acá. Realizado el 11/12/2026 con `npm run db:restore-drill` contra Postgres local: 11 tablas comparadas, 0 diferencias (`gyms=6, users=55, members=60, member_health=26, plans=18, memberships=3, routines=12, workout_logs=0, events=15, event_inscriptions=9, audit_logs=81`).
+  - [x] Restore drill hecho y repetido, con conteos comparados y fecha registrada acá. Realizado el 11/12/2026 y repetido el 12/12/2026 con `npm run db:restore-drill` contra Postgres local: **11 tablas críticas comparadas, 0 diferencias**.
+- **Pendiente para producción comercial en VPS:**
+  - [ ] Copiar los backups fuera del VPS (Storage Box/S3) para sobrevivir a la pérdida del servidor. Hoy quedan solo en `data/backups/`.
+  - [ ] Configurar `BACKUP_ALERT_EMAIL` o `BACKUP_ALERT_WEBHOOK_URL` y probar una alerta real.
+- **Estado:** el mecanismo está funcional y probado; para vender con VPS falta la parte operativa (automatización + copia externa), no el código.
 
 ### B4 — Rate limit en memoria
 
@@ -64,7 +72,7 @@ Todo lo que sigue es necesario; el orden está al final.
 
 ### B5 — CI sin PostgreSQL
 
-- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 28 tests de API solo corren si alguien los lanza a mano.
+- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 32 tests de API solo corren si alguien los lanza a mano.
 - **Por qué bloquea:** los endpoints críticos (auth, roles, alta, lockout) no se prueban en cada cambio.
 - **Dónde:** CI, `package.json` (`test:api`), `tests/setup.ts`, `tests/api.test.ts`.
 - **Terminado cuando:**
@@ -218,7 +226,7 @@ Primeros pedidos de un gimnasio que ya opera.
 ## Orden sugerido
 
 ```
-B5 (CI) → B2 (email) → B1 (alta) → B3 (backup) → B8 (salud)
+B5 (CI) → B2 (dominio propio) → B3 (automatizar + copia externa) → B8 (salud)
       ↘ B4 (rate limit)   ↘ B6/B7 (cobro y onboarding)
 
 Después: I9/I10 (import/export) → I11/I12 (duplicados y anulaciones)

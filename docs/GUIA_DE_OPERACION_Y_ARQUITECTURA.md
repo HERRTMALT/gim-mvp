@@ -3,6 +3,7 @@
 Documentación de referencia para entender **qué hace cada parte del proyecto, por qué está ahí y cómo ejecutarlo/detenerlo en cada entorno**.
 
 - **Fecha:** 25 de noviembre de 2026.
+- **Última verificación de estado (Brevo y backups):** 12 de diciembre de 2026.
 - **Código fuente:** `/home/herrtmalt/gimnasio-mvp`.
 - **Documentos relacionados:**
   - `README.md`: resumen rápido, instalación y despliegue.
@@ -453,7 +454,7 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `APP_TZ` | No | — | Zona usada para fechas de negocio; tiene prioridad sobre `TZ`. |
 | `LOG_LEVEL` | No | `info` | Nivel de `pino`: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`. |
 | `BREVO_API_KEY` | **Sí en producción** | — | API key de Brevo (API HTTP). En desarrollo sin proveedor el envío se omite y solo se loguea el evento, sin token. |
-| `EMAIL_FROM` | **Sí en producción** | — | Remitente verificado en Brevo. |
+| `EMAIL_FROM` | **Sí en producción** | — | Remitente verificado en Brevo. Sin dominio propio, Brevo puede entregar con su dominio compartido (`*.brevosend.com`). |
 | `EMAIL_FROM_NAME` | No | `GYM_NAME` | Nombre visible del remitente. |
 | `BREVO_WEBHOOK_TOKEN` | **Sí en producción** | — | Token que Brevo envía como `Authorization: Bearer` al webhook de rebotes. Generalo con `openssl rand -hex 32`. |
 | `VERCEL` | Automática en Vercel | — | Si está definida, Zod exige `TURSO_DATABASE_URL`: en serverless no se puede escribir en disco. |
@@ -720,16 +721,20 @@ docker ps                               # no debe aparecer el contenedor
 
 ### Backups (PostgreSQL)
 
+- **Estado verificado el 12/12/2026:** `npm run db:backup` generó un dump cifrado real contra PostgreSQL local y `npm run db:restore-drill` lo restauró en una base temporal: **11 tablas críticas comparadas, 0 diferencias**. El mecanismo de backup/restore funciona; lo que falta es la operación en VPS (automatización y copia externa).
 - **Script diario (`npm run db:backup`):** implementado en `scripts/backup-db.ts` + `src/server/infra/backup.ts`. Ejecuta `pg_dump --schema=public` (nativo o vía `postgres:17-alpine` en Docker si no hay `pg_dump` en el host), comprime con gzip, cifra con `AES-256-GCM` (`BACKUP_ENCRYPTION_KEY`) y guarda con permisos `0600` en `data/backups/daily/` y `data/backups/monthly/` (carpeta `data/` excluida de git).
 - **Retención:** conserva los últimos **30** backups diarios y **12** mensuales (se copia el día `01` de cada mes o si aún no hay copia del mes).
 - **Alertas ante fallo:** si el backup falla, `notifyBackupFailure` envía un email vía Brevo (`BACKUP_ALERT_EMAIL` o `OWNER_EMAIL`) y/o un POST JSON a `BACKUP_ALERT_WEBHOOK_URL`.
 - **Automatización local (Linux con systemd):** cargá `BACKUP_ENCRYPTION_KEY` (mínimo 16 caracteres) en `.env` y ejecutá `chmod +x scripts/install-backup-timer.sh && ./scripts/install-backup-timer.sh` (corre a las 03:00 con `Persistent=true`). En un VPS podés usar `cron`: `0 3 * * * cd /ruta/app && npm run db:backup >> /var/log/gym-backup.log 2>&1`.
 - **Restore drill (`npm run db:restore-drill`):** descifra el último dump en una base temporal sobre `RESTORE_TARGET_DATABASE_URL` (o `TEST_DATABASE_URL`), verifica conteos de las 11 tablas críticas contra `DATABASE_URL` y borra la base temporal.
+- **Pendiente para operar en VPS:** cargar `BACKUP_ENCRYPTION_KEY` en el entorno, activar el timer/cron, configurar una alerta real y copiar los backups fuera del servidor (Storage Box/S3). Hoy los archivos quedan solo en `data/backups/`: si se pierde el VPS, se pierden también.
 - Los datos de salud son sensibles: guardá `BACKUP_ENCRYPTION_KEY` fuera del repositorio y nunca subas `data/backups/` a git ni canales públicos.
 
 ### Email transaccional (Brevo)
 
 La recuperación de contraseña usa la API HTTP de Brevo desde `src/server/infra/email.ts`. En `NODE_ENV=production` la app **no arranca** si faltan `BREVO_API_KEY`, `EMAIL_FROM` o `BREVO_WEBHOOK_TOKEN`.
+
+**Estado verificado el 11/12/2026:** el envío funciona **sin dominio propio**. Brevo entregó el smoke test y un enlace de reseteo usando su dominio compartido (`*.brevosend.com`); el correo de prueba se abrió y el enlace se usó. Autenticar un dominio propio (SPF/DKIM/DMARC) sigue pendiente, pero es una mejora de entregabilidad y branding, no un bloqueante para usar el flujo.
 
 **Puesta en marcha**
 

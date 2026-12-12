@@ -2,7 +2,7 @@
 
 **Propósito:** dejar constancia del avance real de la migración multi-usuario y de las fases que faltan, para que cualquier sesión nueva sepa qué está hecho, qué no y con qué criterios continuar.
 
-**Última actualización:** 8 de diciembre de 2026.
+**Última actualización:** 12 de diciembre de 2026.
 
 > Este archivo manda sobre el estado de la migración. `docs/DOCUMENTACION_TECNICA.md` describe el diseño objetivo, pero algunas secciones quedaron desactualizadas (ver «Reglas de lectura»).
 
@@ -74,6 +74,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
   - Tabla `password_reset_tokens` (`user_id`, `token_hash` sha256, `expires_at` 1 h, `used_at`).
   - Endpoints `POST /api/auth/password-reset` (respuesta genérica, sin revelar si el email existe) y `POST /api/auth/password-reset/confirm` (token de un solo uso).
   - Envío con **Brevo por API HTTP** (`BREVO_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME`). Sin proveedor configurado, el evento se loguea sin token y el flujo responde igual.
+  - **Envío real verificado (11/12/2026), sin dominio propio:** Brevo entregó el smoke test y un enlace de reseteo usando su dominio compartido (`*.brevosend.com`); el correo de prueba se abrió y el enlace se usó. El webhook de rebotes está desplegado y probado (401 sin token, 200 con token, rebote auditado).
   - El reseteo revoca todas las sesiones del usuario.
 - **Cambio de contraseña propio.** `POST /api/auth/password` con contraseña actual; revoca sesiones y limpia la cookie.
 - **Gestión de cuentas del gimnasio.** `GET /api/gym/users` y `PATCH /api/gym/users/:id` para deshabilitar/reactivar y forzar `must_change_password`. Deshabilitar y forzar el cambio revocan las sesiones abiertas; `requirePasswordChanged` bloquea el resto del panel hasta cambiarla.
@@ -92,6 +93,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 ### Atajos conscientes / deuda de Fase 2
 
 - No hay flujo de invitación separado: crear cuenta sigue siendo por alta pública con la contraseña del gimnasio. El reseteo cubre la recuperación.
+- **Falta autenticar un dominio propio en Brevo.** Hoy el envío funciona con el dominio compartido de Brevo; el dominio propio es una mejora de entregabilidad/reputación, no un bloqueante funcional.
 - El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». En producción el proveedor de email es obligatorio, así que el enlace siempre puede salir.
 - El reseteo responde igual exista o no la cuenta, pero el tiempo de respuesta puede variar. Suficiente para el alcance actual.
 - Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; todavía no hay vista en el panel (I16).
@@ -235,6 +237,8 @@ npm run build
 ## Fase 6 — Producción en VPS y operación
 
 **Objetivo:** salir de Vercel/Supabase si se confirma ese destino.
+
+**Estado actual (12/12/2026):** los scripts de backup y restore drill están implementados y probados localmente, pero **la operación en VPS todavía no está montada**. Falta cargar la clave de cifrado, activar el backup diario, copiar los backups fuera del servidor y desplegar NGINX/PostgreSQL en el VPS. El detalle está en B3 de `docs/PENDIENTES_LANZAMIENTO_MVP.md`.
 
 ### Alcance
 
