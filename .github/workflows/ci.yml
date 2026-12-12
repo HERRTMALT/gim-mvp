@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: Tipos, tests y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: gimnasio
+          POSTGRES_PASSWORD: gimnasio
+          POSTGRES_DB: gimnasio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gimnasio -d gimnasio_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgres://gimnasio:gimnasio@127.0.0.1:5432/gimnasio_test
+      DATABASE_URL: postgres://gimnasio:gimnasio@127.0.0.1:5432/gimnasio_test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Regenerar migraciones y verificar que no cambien
+        run: |
+          npm run migrations:generate
+          git diff --exit-code -- src/server/infra/db/migrations.generated.ts
+
+      # TEST_DATABASE_URL está definido, así que tests/api.test.ts no se saltea.
+      - name: Tests unitarios y de API
+        run: npm test
+
+      - name: Build
+        run: npm run build

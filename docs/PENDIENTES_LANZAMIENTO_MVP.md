@@ -72,9 +72,10 @@ Todo lo que sigue es necesario; el orden está al final.
 
 ### B5 — CI sin PostgreSQL
 
-- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 33 tests de API solo corren si alguien los lanza a mano.
+- **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 35 tests de API solo corren si alguien los lanza a mano.
 - **Por qué bloquea:** los endpoints críticos (auth, roles, alta, lockout) no se prueban en cada cambio.
-- **Dónde:** CI, `package.json` (`test:api`), `tests/setup.ts`, `tests/api.test.ts`.
+- **Dónde:** CI (`.github/workflows/ci.yml`), `package.json` (`test:api`), `tests/setup.ts`, `tests/api.test.ts`.
+- **Estado:** workflow creado el 12/12/2026. Falta la primera ejecución verde en GitHub para marcar los checkboxes. El job levanta PostgreSQL 17 como servicio, exporta `TEST_DATABASE_URL`, corre `typecheck`, `npm test` (sin saltear API), verifica que el archivo de migraciones generado no cambie y corre `build`.
 - **Terminado cuando:**
   - [ ] CI levanta PostgreSQL y corre el equivalente a `npm run test:api`.
   - [ ] 0 tests salteados por falta de base.
