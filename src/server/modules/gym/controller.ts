@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 import {
   gymAppearanceSchema,
+  gymReminderSettingsSchema,
+  gymUserPasswordResetSchema,
   gymUserUpdateSchema,
   portalSettingsSchema,
 } from '../../../shared/schemas';
@@ -8,9 +10,12 @@ import { parseBody, parseId } from '../../shared/validation';
 import {
   getAppearance,
   getPortal,
+  getReminderSettings,
   listAccounts,
+  resetAccountPassword,
   setAppearance,
   setPortal,
+  setReminderSettings,
   updateAccount,
 } from './service';
 
@@ -41,4 +46,29 @@ export async function updateAccountHandler(request: Request, response: Response)
   const input = parseBody(gymUserUpdateSchema, request.body);
   await updateAccount(id, input, request.actor!);
   response.json({ ok: true });
+}
+
+export async function resetAccountPasswordHandler(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const id = parseId(request.params.id, 'ID de cuenta');
+  const input = parseBody(gymUserPasswordResetSchema, request.body);
+  await resetAccountPassword(id, input, request.actor!);
+  response.json({ ok: true });
+}
+
+export async function getReminderSettingsHandler(
+  _request: Request,
+  response: Response,
+): Promise<void> {
+  response.json(await getReminderSettings());
+}
+
+export async function putReminderSettingsHandler(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const input = parseBody(gymReminderSettingsSchema, request.body);
+  response.json(await setReminderSettings(input, request.actor!));
 }

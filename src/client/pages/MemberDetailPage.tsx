@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Ban,
   CalendarDays,
   Contact,
   CreditCard,
@@ -10,6 +11,7 @@ import {
   Dumbbell,
   Edit3,
   FileText,
+  GitMerge,
   HeartPulse,
   Mail,
   MapPin,
@@ -22,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import {
   CONDITION_LABELS,
+  type MemberListItem,
   type MemberStatus,
   type Membership,
   type Plan,
@@ -232,6 +235,9 @@ export function MemberDetailPage() {
   const [membershipOpen, setMembershipOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [healthDeleteOpen, setHealthDeleteOpen] = useState(false);
+  const [voidTarget, setVoidTarget] = useState<Membership | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [mergeTarget, setMergeTarget] = useState<MemberListItem | null>(null);
   const today = todayISO();
 
   const memberQuery = useQuery({
@@ -243,6 +249,43 @@ export function MemberDetailPage() {
   const plansQuery = useQuery({
     queryKey: ['plans'],
     queryFn: () => api<{ plans: Plan[] }>('/plans'),
+  });
+
+  const duplicatesQuery = useQuery({
+    queryKey: ['member-duplicates', id],
+    queryFn: () => api<{ members: MemberListItem[] }>(`/members/${id}/duplicates`),
+    enabled: Boolean(id),
+  });
+
+  const voidMutation = useMutation({
+    mutationFn: ({ membershipId, reason }: { membershipId: number; reason: string }) =>
+      api(`/members/${id}/memberships/${membershipId}/void`, {
+        method: 'POST',
+        body: { reason },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['member', id] });
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      setVoidTarget(null);
+      setVoidReason('');
+      toast.success('Cuota anulada');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const mergeMutation = useMutation({
+    mutationFn: (sourceMemberId: number) =>
+      api(`/members/${id}/merge`, { method: 'POST', body: { sourceMemberId } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['member', id] });
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+      queryClient.invalidateQueries({ queryKey: ['member-duplicates', id] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      setMergeTarget(null);
+      toast.success('Socios fusionados');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
 
   const archiveMutation = useMutation({
@@ -483,6 +526,54 @@ export function MemberDetailPage() {
             </CardContent>
           </Card>
 
+          {(duplicatesQuery.data?.members.length ?? 0) > 0 && (
+            <Card>
+              <CardHeader className="flex-row items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <GitMerge className="h-5 w-5" />
+                </div>
+                <div>
+                  <CardTitle>Posibles duplicados</CardTitle>
+                  <CardDescription>
+                    Otros socios con el mismo DNI o email. Fusionar conserva cuotas, rutinas e
+                    inscripciones.
+                  </CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <ul className="divide-y divide-slate-100">
+                  {duplicatesQuery.data!.members.map((duplicate) => (
+                    <li
+                      key={duplicate.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <Link
+                          to={`/socios/${duplicate.id}`}
+                          className="font-medium text-slate-800 hover:text-emerald-700"
+                        >
+                          {fullName(duplicate)}
+                        </Link>
+                        <p className="text-xs text-slate-500">
+                          {[duplicate.dni && `DNI ${duplicate.dni}`, duplicate.email]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setMergeTarget(duplicate)}
+                      >
+                        <GitMerge className="h-4 w-4" /> Fusionar acá
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Historial de cuotas</CardTitle>
@@ -508,6 +599,23 @@ export function MemberDetailPage() {
                           {membershipStatusBadge(membership, today)}
                         </div>
                         <p className="mt-2 text-sm font-medium text-slate-700">{formatCurrency(membership.priceCents)}</p>
+                        {membership.status === 'cancelled' ? (
+                          membership.cancelReason && (
+                            <p className="mt-1 text-xs text-rose-600">Motivo: {membership.cancelReason}</p>
+                          )
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-2 w-full border-rose-200 text-rose-700 hover:bg-rose-50"
+                            onClick={() => {
+                              setVoidReason('');
+                              setVoidTarget(membership);
+                            }}
+                          >
+                            <Ban className="h-4 w-4" /> Anular cuota
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -520,6 +628,7 @@ export function MemberDetailPage() {
                           <th className="pb-2 font-semibold">Fin</th>
                           <th className="pb-2 font-semibold">Precio</th>
                           <th className="pb-2 font-semibold">Estado</th>
+                          <th className="pb-2 font-semibold text-right">Acciones</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -538,6 +647,25 @@ export function MemberDetailPage() {
                               {formatCurrency(membership.priceCents)}
                             </td>
                             <td className="py-2.5">{membershipStatusBadge(membership, today)}</td>
+                            <td className="py-2.5 text-right">
+                              {membership.status === 'cancelled' ? (
+                                <span className="text-xs text-slate-400">
+                                  {membership.cancelReason || 'Anulada'}
+                                </span>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                                  onClick={() => {
+                                    setVoidReason('');
+                                    setVoidTarget(membership);
+                                  }}
+                                >
+                                  <Ban className="h-4 w-4" /> Anular
+                                </Button>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -814,6 +942,82 @@ export function MemberDetailPage() {
             >
               <Trash2 className="h-4 w-4" />
               {archiveMutation.isPending ? 'Archivando…' : 'Archivar socio'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={voidTarget !== null}
+        onClose={() => setVoidTarget(null)}
+        title="Anular cuota"
+        description="La cuota queda anulada en el historial; no se borra."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <Alert variant="warning" title="Se conserva el historial">
+            <p className="break-words">
+              El plan <span className="font-medium">{voidTarget?.planName}</span> (
+              {voidTarget ? `${formatDate(voidTarget.startsOn)} - ${formatDate(voidTarget.endsOn)}` : ''})
+              quedará marcado como anulado con el motivo y quién lo hizo.
+            </p>
+          </Alert>
+          <Field label="Motivo" htmlFor="void-reason" required>
+            <Textarea
+              id="void-reason"
+              rows={3}
+              value={voidReason}
+              onChange={(event) => setVoidReason(event.target.value)}
+              placeholder="Ej.: cobro duplicado, error de carga…"
+            />
+          </Field>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setVoidTarget(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              disabled={voidMutation.isPending || voidReason.trim().length < 3}
+              onClick={() =>
+                voidTarget &&
+                voidMutation.mutate({ membershipId: voidTarget.id, reason: voidReason })
+              }
+            >
+              <Ban className="h-4 w-4" />
+              {voidMutation.isPending ? 'Anulando…' : 'Anular cuota'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={mergeTarget !== null}
+        onClose={() => setMergeTarget(null)}
+        title="Fusionar socios"
+        description="El socio duplicado se archiva y sus datos pasan a esta ficha."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <Alert variant="warning" title="Revisá antes de fusionar">
+            <p className="break-words">
+              Se moverán cuotas, rutinas e inscripciones de{' '}
+              <span className="font-medium">
+                {mergeTarget ? fullName(mergeTarget) : ''}
+              </span>{' '}
+              a <span className="font-medium">{fullName(member)}</span>. El duplicado queda
+              archivado; no se borra nada del historial.
+            </p>
+          </Alert>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setMergeTarget(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={mergeMutation.isPending}
+              onClick={() => mergeTarget && mergeMutation.mutate(mergeTarget.id)}
+            >
+              <GitMerge className="h-4 w-4" />
+              {mergeMutation.isPending ? 'Fusionando…' : 'Fusionar socios'}
             </Button>
           </div>
         </div>

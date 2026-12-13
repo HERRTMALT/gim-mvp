@@ -32,14 +32,17 @@ const envSchema = z
       .optional(),
     SUPER_ADMIN_PASSWORD_HASH: z.string().optional(),
     SUPER_ADMIN_PASSWORD: z.string().optional(),
-    GYM_NAME: z.string().min(1).default('Gimnasio'),
-    GYM_SLUG: z
+    GYM_NAME: z.string().min(1).default('Gimnasio'),    GYM_SLUG: z
       .string()
       .min(1)
       .regex(/^[a-z0-9-]+$/, 'GYM_SLUG solo puede tener minúsculas, números y guiones')
       .default('default'),
     GYM_PHONE: z.string().optional().default(''),
     GYM_ADDRESS: z.string().optional().default(''),
+    // Token que protege los endpoints de cron (recordatorios). Vercel lo envía
+    // como `Authorization: Bearer <CRON_SECRET>`. Sin él, en producción el
+    // endpoint responde 503.
+    CRON_SECRET: z.string().min(16).optional(),
     // Vercel define `TZ=:UTC` en el runtime y no permite sobreescribirla desde
     // el dashboard, por eso el prefijo `:` se limpia y `APP_TZ` tiene prioridad.
     TZ: z

@@ -296,3 +296,26 @@ export async function setUserStatus(id: number, status: 'active' | 'disabled'): 
 export async function setMustChangePassword(id: number, value: boolean): Promise<void> {
   await execute('UPDATE users SET must_change_password = $2 WHERE id = $1', [id, value]);
 }
+
+/**
+ * Reset hecha por el gym-admin: define una contraseña temporal, obliga el
+ * cambio y corta las sesiones abiertas. No registra la contraseña.
+ */
+export async function resetUserPasswordByAdmin(
+  userId: number,
+  passwordHash: string,
+): Promise<void> {
+  await transaction(async () => {
+    await execute(
+      `UPDATE users
+       SET password_hash = $2, must_change_password = true,
+           failed_attempts = 0, locked_until = null
+       WHERE id = $1`,
+      [userId, passwordHash],
+    );
+    await execute(
+      'UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+      [userId],
+    );
+  });
+}

@@ -68,6 +68,8 @@ export type MembershipRow = {
   ends_on: string;
   status: 'active' | 'expired' | 'cancelled';
   notes: string | null;
+  cancelled_at: string | Date | null;
+  cancel_reason: string | null;
   created_at: string | Date;
   plan_name?: string;
   days_per_week?: number;
@@ -175,6 +177,8 @@ export function mapMembershipRow(row: MembershipRow | undefined): Membership | n
     endsOn: row.ends_on,
     status: row.status,
     notes: row.notes,
+    cancelledAt: row.cancelled_at ? toIso(row.cancelled_at) : null,
+    cancelReason: row.cancel_reason || null,
     createdAt: toIso(row.created_at),
   };
 }
@@ -210,6 +214,7 @@ export function mapMemberListItem(row: MemberListRow): MemberListItem {
     firstName: row.first_name,
     lastName: row.last_name,
     dni: row.dni,
+    email: row.email,
     phone: row.phone,
     status: row.status,
     planName: row.plan_name,

@@ -138,35 +138,39 @@ Primeros pedidos de un gimnasio que ya opera.
 
 ### I11 — Detección y fusión de duplicados
 
+- **Estado:** implementado. El alta admin devuelve `409` si el DNI o email ya existe (normalizado) y el detalle de socio muestra los duplicados con fusión auditada.
 - **Problema:** el alta pública puede crear un socio que ya existe; no hay detección por DNI/email ni fusión.
 - **Dónde:** `src/server/modules/members/`.
 - **Terminado cuando:**
-  - [ ] Aviso al crear si DNI/email ya existe en el gimnasio.
-  - [ ] Fusión que conserva cuotas, rutinas y eventos, con auditoría.
+  - [x] Aviso al crear si DNI/email ya existe en el gimnasio.
+  - [x] Fusión que conserva cuotas, rutinas y eventos, con auditoría.
 
 ### I12 — Anular cuotas/pagos con motivo y auditoría
 
+- **Estado:** implementado. La cuota anulada conserva su historial (`status='cancelled'`, `cancelled_at`, `cancelled_by`, `cancel_reason`) y deja de contar como cuota vigente.
 - **Problema:** el historial es inmutable (correcto), pero un error de carga no se puede corregir.
 - **Dónde:** `src/server/modules/members/`, `src/server/modules/audit/`.
 - **Terminado cuando:**
-  - [ ] Anulación que no borra: marca la cuota como anulada, guarda motivo y actor.
-  - [ ] `audit_logs` registra la anulación.
+  - [x] Anulación que no borra: marca la cuota como anulada, guarda motivo y actor.
+  - [x] `audit_logs` registra la anulación.
 
 ### I13 — Reset de contraseña desde el panel
 
+- **Estado:** implementado. `POST /api/gym/users/:id/reset-password` define una temporal, revoca sesiones, obliga el cambio y audita `user.password_reset` sin la contraseña.
 - **Problema:** el gym-admin no puede resetear la contraseña de un socio; depende del email de recuperación.
 - **Dónde:** `src/server/modules/gym/`, `src/server/modules/members/`, portal.
 - **Terminado cuando:**
-  - [ ] Acción de reset que invalida sesiones y obliga cambio.
-  - [ ] Queda en auditoría sin exponer la contraseña.
+  - [x] Acción de reset que invalida sesiones y obliga cambio.
+  - [x] Queda en auditoría sin exponer la contraseña.
 
 ### I14 — Recordatorios automáticos
 
+- **Estado:** implementado. Cron diario `GET /api/cron/reminders` (protegido por `CRON_SECRET`) y confirmación de inscripción por email. La frecuencia se configura en Ajustes (`reminders_enabled`, `reminder_days_before`).
 - **Problema:** no hay aviso de cuota por vencer ni de inscripción a eventos.
 - **Dónde:** job/cron, `src/server/infra/email.ts`, `src/server/modules/events/`.
 - **Terminado cuando:**
-  - [ ] Recordatorio de cuota por vencer con plantilla y frecuencia configurable.
-  - [ ] Confirmación de inscripción a evento.
+  - [x] Recordatorio de cuota por vencer con plantilla y frecuencia configurable.
+  - [x] Confirmación de inscripción a evento.
 
 ### I15 — Pasarela de pago de cuotas
 

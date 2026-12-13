@@ -1348,4 +1348,200 @@ describeApi('API con PostgreSQL', () => {
       await memberA.get('/api/gym/events').expect(403);
     });
   });
+
+  describe('fusión de socios, anulación de cuotas, reset y recordatorios', () => {
+    async function firstPlan(agent: Awaited<ReturnType<typeof loginAgent>>) {
+      const plans = await agent.get('/api/plans').expect(200);
+      return plans.body.plans[0] as { id: number; priceCents: number };
+    }
+
+    it('bloquea el alta duplicada y fusiona socios conservando cuotas', async () => {
+      const agent = await loginAgent();
+      const dni = `DUP-${stamp}`;
+      const email = `dup-${stamp}@example.com`;
+      const target = await agent
+        .post('/api/members')
+        .send({ firstName: 'Fusión', lastName: 'Destino', dni, email })
+        .expect(201);
+      const targetId = target.body.member.id as number;
+
+      const conflict = await agent
+        .post('/api/members')
+        .send({
+          firstName: 'Otro',
+          lastName: 'Socio',
+          dni: dni.toLowerCase(),
+          email: `otro-${stamp}@example.com`,
+        })
+        .expect(409);
+      expect(conflict.body.error.code).toBe('CONFLICT');
+
+      // Duplicado preexistente (por ejemplo, importado antes del control).
+      const db = await import('../src/server/infra/db/index');
+      const source = await db.queryOne<{ id: number }>(
+        `INSERT INTO members (gym_id, first_name, last_name, dni, email)
+         SELECT gym_id, 'Fusión', 'Origen', $1, $2 FROM members WHERE id = $3
+         RETURNING id`,
+        [dni, `viejo-${stamp}@example.com`, targetId],
+      );
+      const plan = await firstPlan(agent);
+      await db.execute(
+        `INSERT INTO memberships (gym_id, member_id, plan_id, price_cents, starts_on, ends_on, status)
+         SELECT gym_id, $1, $2, $3, '2026-01-01', '2026-02-01', 'expired'
+         FROM members WHERE id = $1`,
+        [source!.id, plan.id, plan.priceCents],
+      );
+
+      const duplicates = await agent.get(`/api/members/${targetId}/duplicates`).expect(200);
+      expect(duplicates.body.members.map((item: { id: number }) => item.id)).toContain(
+        source!.id,
+      );
+
+      const merged = await agent
+        .post(`/api/members/${targetId}/merge`)
+        .send({ sourceMemberId: source!.id })
+        .expect(200);
+      expect(merged.body.memberships).toHaveLength(1);
+
+      const sourceRow = await db.queryOne<{ status: string }>(
+        'SELECT status FROM members WHERE id = $1',
+        [source!.id],
+      );
+      expect(sourceRow?.status).toBe('archived');
+
+      const audit = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'member.merged' AND entity_id = $1`,
+        [targetId],
+      );
+      expect(audit?.count).toBe(1);
+    });
+
+    it('anula una cuota sin borrarla y registra motivo y auditoría', async () => {
+      const agent = await loginAgent();
+      const created = await agent
+        .post('/api/members')
+        .send({ firstName: 'Anulación', lastName: 'Cuota', dni: `VOID-${stamp}` })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+      const plan = await firstPlan(agent);
+
+      const withMembership = await agent
+        .post(`/api/members/${memberId}/memberships`)
+        .send({ planId: plan.id, startsOn: '2026-01-01', endsOn: '2026-02-01' })
+        .expect(201);
+      const membershipId = withMembership.body.memberships[0].id as number;
+      expect(withMembership.body.member.currentMembership).not.toBeNull();
+
+      const voided = await agent
+        .post(`/api/members/${memberId}/memberships/${membershipId}/void`)
+        .send({ reason: 'Cobro duplicado' })
+        .expect(200);
+      const cancelled = voided.body.memberships.find(
+        (item: { id: number }) => item.id === membershipId,
+      );
+      expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: 'Cobro duplicado' });
+      expect(voided.body.member.currentMembership).toBeNull();
+
+      const again = await agent
+        .post(`/api/members/${memberId}/memberships/${membershipId}/void`)
+        .send({ reason: 'Otra vez' })
+        .expect(409);
+      expect(again.body.error.code).toBe('CONFLICT');
+
+      const db = await import('../src/server/infra/db/index');
+      const audit = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'membership.cancelled' AND entity_id = $1`,
+        [membershipId],
+      );
+      expect(audit?.count).toBe(1);
+    });
+
+    it('el admin resetea la contraseña, invalida sesiones y obliga el cambio', async () => {
+      const email = `reset-admin-${stamp}@example.com`;
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: 'default',
+          firstName: 'Reset',
+          lastName: 'Socio',
+          email,
+          password: 'clave-vieja-123',
+          portalPassword: PORTAL_PASSWORD,
+          dni: `RESET-${stamp}`,
+        })
+        .expect(201);
+
+      const admin = await loginAgent();
+      const list = await admin.get('/api/gym/users').expect(200);
+      const account = list.body.users.find((item: { email: string }) => item.email === email);
+      expect(account).toBeTruthy();
+
+      await admin
+        .post(`/api/gym/users/${account.id}/reset-password`)
+        .send({ password: 'nueva-temporal-123' })
+        .expect(200);
+
+      const memberAgent = await loginAgent(email, 'nueva-temporal-123');
+      const blocked = await memberAgent.get('/api/me/profile').expect(403);
+      expect(blocked.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+
+      const db = await import('../src/server/infra/db/index');
+      const audit = await db.queryOne<{ metadata: unknown }>(
+        `SELECT metadata FROM audit_logs
+         WHERE action = 'user.password_reset' AND entity_id = $1`,
+        [account.id],
+      );
+      expect(audit).toBeTruthy();
+      expect(JSON.stringify(audit?.metadata)).not.toContain('nueva-temporal-123');
+    });
+
+    it('guarda la frecuencia de recordatorios y el cron no repite el aviso del día', async () => {
+      const admin = await loginAgent();
+      const settings = await admin
+        .put('/api/gym/reminders')
+        .send({ enabled: true, daysBefore: 3 })
+        .expect(200);
+      expect(settings.body).toEqual({ enabled: true, daysBefore: 3 });
+
+      const created = await admin
+        .post('/api/members')
+        .send({
+          firstName: 'Recordatorio',
+          lastName: 'Socio',
+          email: `rem-${stamp}@example.com`,
+          dni: `REM-${stamp}`,
+        })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+      const plan = await firstPlan(admin);
+      const withMembership = await admin
+        .post(`/api/members/${memberId}/memberships`)
+        .send({ planId: plan.id, startsOn: '2026-01-01', endsOn: '2026-02-01' })
+        .expect(201);
+      const membershipId = withMembership.body.memberships[0].id as number;
+
+      const db = await import('../src/server/infra/db/index');
+      await db.execute('UPDATE memberships SET ends_on = current_date + 3 WHERE id = $1', [
+        membershipId,
+      ]);
+
+      // Sin proveedor de email configurado el envío se omite y no se audita.
+      const run = await request(app).get('/api/cron/reminders').expect(200);
+      expect(run.body.candidates).toBeGreaterThanOrEqual(1);
+      expect(run.body.sent).toBe(0);
+      expect(run.body.skipped).toBeGreaterThanOrEqual(1);
+
+      await db.execute(
+        `INSERT INTO audit_logs (actor_id, gym_id, action, entity_type, entity_id)
+         SELECT null, gym_id, 'membership.reminder_sent', 'membership', $1
+         FROM memberships WHERE id = $1`,
+        [membershipId],
+      );
+
+      const again = await request(app).get('/api/cron/reminders').expect(200);
+      expect(again.body.candidates).toBe(0);
+    });
+  });
 });

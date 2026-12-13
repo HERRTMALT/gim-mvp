@@ -1,6 +1,6 @@
-import type { MemberInput, MemberUpdateInput, MembershipInput } from '../../../shared/schemas';
-import type { AuthUser } from '../../../shared/types';
-import { NotFoundError, ValidationError } from '../../shared/errors';
+import type { MemberInput, MemberUpdateInput, MembershipInput, MembershipVoidInput } from '../../../shared/schemas';
+import type { AuthUser, MemberListItem } from '../../../shared/types';
+import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors';
 import { getPlanById } from '../plans/repository';
 import { recordAudit } from '../audit/repository';
 import {
@@ -12,15 +12,47 @@ import {
   getLatestMembershipRow,
   getMemberDetails,
   getMemberRow,
+  getMembershipRow,
   getMemberships,
   listMembers,
   listRoutinesForMember,
+  mergeMembers,
   updateMember,
+  voidMembership,
 } from './repository';
 import { mapHealthRow, mapMember } from '../../shared/mappers';
 
 export function searchMembers(query: string, status?: Parameters<typeof listMembers>[1]) {
   return listMembers(query, status);
+}
+
+function normalizeKey(value: string | null | undefined): string {
+  return (value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+async function findMembersByKeys(
+  keys: { dni?: string | null; email?: string | null },
+  excludeId?: number,
+): Promise<MemberListItem[]> {
+  const dniKey = normalizeKey(keys.dni);
+  const emailKey = normalizeKey(keys.email);
+  if (!dniKey && !emailKey) return [];
+
+  const members = await listMembers('');
+  return members.filter(
+    (member) =>
+      member.id !== excludeId &&
+      member.status !== 'archived' &&
+      ((dniKey !== '' && normalizeKey(member.dni) === dniKey) ||
+        (emailKey !== '' && normalizeKey(member.email) === emailKey)),
+  );
+}
+
+/** Socios activos con el mismo DNI o email normalizado. */
+export async function findMemberDuplicates(id: number): Promise<MemberListItem[]> {
+  const row = await getMemberRow(id);
+  if (!row) throw new NotFoundError('Socio no encontrado');
+  return findMembersByKeys({ dni: row.dni, email: row.email }, id);
 }
 
 export async function getMember(id: number) {
@@ -48,8 +80,62 @@ export async function getMemberWithHistory(id: number) {
 }
 
 export async function addMember(input: MemberInput) {
+  const duplicates = await findMembersByKeys({ dni: input.dni, email: input.email });
+  if (duplicates.length > 0) {
+    const duplicate = duplicates[0]!;
+    throw new ConflictError(
+      `Ya existe un socio con esos datos: ${duplicate.firstName} ${duplicate.lastName}. Revisá si es un duplicado y usá la fusión.`,
+    );
+  }
   const id = await createMember(input);
   return getMemberWithHistory(id);
+}
+
+export async function mergeMember(targetId: number, sourceId: number, actor: AuthUser) {
+  if (targetId === sourceId) throw new ValidationError('No podés fusionar un socio consigo mismo');
+  const [target, source] = await Promise.all([getMemberRow(targetId), getMemberRow(sourceId)]);
+  if (!target) throw new NotFoundError('Socio destino no encontrado');
+  if (!source) throw new NotFoundError('Socio origen no encontrado');
+
+  await mergeMembers(targetId, sourceId);
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'member.merged',
+    entityType: 'member',
+    entityId: targetId,
+    metadata: { sourceMemberId: sourceId },
+  });
+  return getMemberWithHistory(targetId);
+}
+
+export async function voidMembershipOfMember(
+  memberId: number,
+  membershipId: number,
+  input: MembershipVoidInput,
+  actor: AuthUser,
+) {
+  const member = await getMemberRow(memberId);
+  if (!member) throw new NotFoundError('Socio no encontrado');
+
+  const membership = await getMembershipRow(memberId, membershipId);
+  if (!membership) throw new NotFoundError('Cuota no encontrada');
+  if (membership.status === 'cancelled') {
+    throw new ConflictError('La cuota ya estaba anulada');
+  }
+
+  const voided = await voidMembership(memberId, membershipId, input.reason, actor.id);
+  if (!voided) throw new ConflictError('No se pudo anular la cuota');
+
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'membership.cancelled',
+    entityType: 'membership',
+    entityId: membershipId,
+    metadata: { memberId, reason: input.reason },
+  });
+  return getMemberWithHistory(memberId);
 }
 
 export async function editMember(id: number, input: MemberUpdateInput) {

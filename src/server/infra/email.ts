@@ -106,3 +106,53 @@ export function sendTestEmail(to: string): Promise<MailResult> {
     tags: ['smoke-test'],
   });
 }
+
+/** Recordatorio de cuota por vencer (I14). */
+export function sendMembershipReminderEmail(
+  to: string,
+  gymName: string,
+  memberName: string,
+  planName: string,
+  endsOn: string,
+): Promise<MailResult> {
+  const name = escapeHtml(gymName);
+  const member = escapeHtml(memberName);
+  const plan = escapeHtml(planName);
+  const date = escapeHtml(endsOn);
+  return sendMail({
+    to,
+    subject: `Tu cuota vence el ${endsOn} — ${gymName}`,
+    html: `
+      <p>Hola ${member},</p>
+      <p>Tu cuota de <strong>${plan}</strong> en <strong>${name}</strong> vence el <strong>${date}</strong>.</p>
+      <p>Acercate al gimnasio para renovarla y no perder el acceso.</p>
+    `,
+    text: `Hola ${memberName},\n\nTu cuota de ${planName} en ${gymName} vence el ${endsOn}.\n\nAcercate al gimnasio para renovarla y no perder el acceso.`,
+    tags: ['membership-reminder'],
+  });
+}
+
+/** Confirmación de inscripción a un evento (I14). */
+export function sendInscriptionConfirmationEmail(
+  to: string,
+  gymName: string,
+  memberName: string,
+  eventTitle: string,
+  eventAt: string,
+): Promise<MailResult> {
+  const name = escapeHtml(gymName);
+  const member = escapeHtml(memberName);
+  const title = escapeHtml(eventTitle);
+  const date = escapeHtml(eventAt);
+  return sendMail({
+    to,
+    subject: `Inscripción confirmada: ${eventTitle}`,
+    html: `
+      <p>Hola ${member},</p>
+      <p>Quedaste inscripto/a en <strong>${title}</strong> de <strong>${name}</strong>.</p>
+      <p>Fecha y hora: <strong>${date}</strong>.</p>
+    `,
+    text: `Hola ${memberName},\n\nQuedaste inscripto/a en ${eventTitle} de ${gymName}.\n\nFecha y hora: ${eventAt}.`,
+    tags: ['event-inscription'],
+  });
+}

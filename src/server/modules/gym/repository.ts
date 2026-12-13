@@ -13,6 +13,11 @@ export type GymAppearanceRow = {
   admin_display_name: string;
 };
 
+export type GymReminderRow = {
+  reminders_enabled: boolean;
+  reminder_days_before: number;
+};
+
 export async function getPortalSettings(): Promise<GymPortalRow | undefined> {
   const gymId = await getDefaultGymId();
   return queryOne<GymPortalRow>(
@@ -55,6 +60,33 @@ export async function updateAppearanceSettings(
      WHERE id = $3
      RETURNING theme_accent, admin_display_name`,
     [themeAccent ?? null, adminDisplayName ?? null, gymId],
+  );
+  return row!;
+}
+
+export async function getGymNameById(gymId: number): Promise<string | undefined> {
+  const row = await queryOne<{ name: string }>('SELECT name FROM gyms WHERE id = $1', [gymId]);
+  return row?.name;
+}
+
+export async function getReminderSettingsRow(): Promise<GymReminderRow | undefined> {  const gymId = await getDefaultGymId();
+  return queryOne<GymReminderRow>(
+    'SELECT reminders_enabled, reminder_days_before FROM gyms WHERE id = $1',
+    [gymId],
+  );
+}
+
+export async function updateReminderSettings(
+  enabled: boolean,
+  daysBefore: number,
+): Promise<GymReminderRow> {
+  const gymId = await getDefaultGymId();
+  const row = await queryOne<GymReminderRow>(
+    `UPDATE gyms
+     SET reminders_enabled = $1, reminder_days_before = $2
+     WHERE id = $3
+     RETURNING reminders_enabled, reminder_days_before`,
+    [enabled, daysBefore, gymId],
   );
   return row!;
 }

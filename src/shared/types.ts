@@ -162,6 +162,7 @@ export type MemberListItem = {
   firstName: string;
   lastName: string;
   dni: string | null;
+  email: string | null;
   phone: string | null;
   status: MemberStatus;
   planName: string | null;
@@ -215,6 +216,8 @@ export type Membership = {
   endsOn: string;
   status: 'active' | 'expired' | 'cancelled';
   notes: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
   createdAt: string;
 };
 
@@ -436,6 +439,11 @@ export const THEME_ACCENT_LABELS: Record<ThemeAccent, string> = {
 export type GymAppearance = {
   themeAccent: ThemeAccent;
   adminDisplayName: string;
+};
+
+export type GymReminderSettings = {
+  enabled: boolean;
+  daysBefore: number;
 };
 
 export const ROLES = ['super_admin', 'admin', 'member'] as const;

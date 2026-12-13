@@ -159,6 +159,15 @@ export const gymUserUpdateSchema = z
     message: 'Indicá qué querés cambiar de la cuenta',
   });
 
+export const gymUserPasswordResetSchema = z.object({
+  password: passwordInput,
+});
+
+export const gymReminderSettingsSchema = z.object({
+  enabled: z.boolean(),
+  daysBefore: z.number().int().min(1, 'Mínimo 1 día').max(30, 'Máximo 30 días'),
+});
+
 export const healthInputSchema = z.object({
   conditions: z.array(z.enum(CONDITIONS)).default([]),
   injuries: optionalText,
@@ -209,6 +218,14 @@ export const membershipInputSchema = z
     message: 'La fecha de fin no puede ser anterior al inicio',
     path: ['endsOn'],
   });
+
+export const membershipVoidSchema = z.object({
+  reason: z.string().trim().min(3, 'Indicá el motivo').max(300),
+});
+
+export const memberMergeSchema = z.object({
+  sourceMemberId: z.number().int().positive(),
+});
 
 export const memberImportSchema = z.object({
   content: z
@@ -356,6 +373,10 @@ export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchem
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type GymUserUpdateInput = z.infer<typeof gymUserUpdateSchema>;
+export type GymUserPasswordResetInput = z.infer<typeof gymUserPasswordResetSchema>;
+export type GymReminderSettingsInput = z.infer<typeof gymReminderSettingsSchema>;
+export type MembershipVoidInput = z.infer<typeof membershipVoidSchema>;
+export type MemberMergeInput = z.infer<typeof memberMergeSchema>;
 export type MemberInput = z.infer<typeof memberInputSchema>;
 export type MemberUpdateInput = z.infer<typeof memberUpdateSchema>;
 export type HealthInput = z.infer<typeof healthInputSchema>;

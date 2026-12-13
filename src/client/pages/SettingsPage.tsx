@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Zap, Building2 } from 'lucide-react';
+import { Check, BellRing, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Zap, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { GymAppearance, Member, ThemeAccent } from '../../shared/types';
+import type { GymAppearance, GymReminderSettings, Member, ThemeAccent } from '../../shared/types';
 import { THEME_ACCENT_LABELS } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -73,6 +73,27 @@ export function SettingsPage() {
     onSuccess: (data) => {
       applyGymAppearance(data);
       setAdminName(data.adminDisplayName);
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const remindersQuery = useQuery({
+    queryKey: ['gym-reminders'],
+    queryFn: () => api<GymReminderSettings>('/gym/reminders'),
+    enabled: isAdmin,
+  });
+  const [reminders, setReminders] = useState<GymReminderSettings>({ enabled: true, daysBefore: 3 });
+  useEffect(() => {
+    if (remindersQuery.data) setReminders(remindersQuery.data);
+  }, [remindersQuery.data]);
+
+  const remindersMutation = useMutation({
+    mutationFn: (input: GymReminderSettings) =>
+      api<GymReminderSettings>('/gym/reminders', { method: 'PUT', body: input }),
+    onSuccess: (data) => {
+      setReminders(data);
+      toast.success('Recordatorios actualizados');
+      void queryClient.invalidateQueries({ queryKey: ['gym-reminders'] });
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
@@ -163,6 +184,61 @@ export function SettingsPage() {
             </Field>
             <Button onClick={() => appearanceMutation.mutate({ adminDisplayName: adminName })} disabled={appearanceMutation.isPending || adminName.trim() === gymAdminName.trim()}>
               <Save className="h-4 w-4" />{appearanceMutation.isPending ? 'Guardando…' : 'Guardar nombre'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isAdmin && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <BellRing className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Recordatorios de cuota</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Aviso automático por email a los socios cuya cuota está por vencer. El cron corre una vez
+            al día y no repite el aviso del mismo día.
+          </CardDescription>
+          <CardContent className="space-y-4 pt-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-slate-700">Enviar recordatorios</p>
+                <p className="text-xs text-slate-500">Solo a socios con email cargado.</p>
+              </div>
+              <Checkbox
+                checked={reminders.enabled}
+                onChange={(event) =>
+                  setReminders((current) => ({ ...current, enabled: event.target.checked }))
+                }
+                aria-label="Activar recordatorios de cuota"
+              />
+            </div>
+            <Field label="Avisar con anticipación" htmlFor="reminder-days">
+              <Input
+                id="reminder-days"
+                type="number"
+                min={1}
+                max={30}
+                value={reminders.daysBefore}
+                onChange={(event) =>
+                  setReminders((current) => ({
+                    ...current,
+                    daysBefore: Number(event.target.value),
+                  }))
+                }
+              />
+            </Field>
+            <Button
+              onClick={() => remindersMutation.mutate(reminders)}
+              disabled={
+                remindersMutation.isPending ||
+                !Number.isInteger(reminders.daysBefore) ||
+                reminders.daysBefore < 1 ||
+                reminders.daysBefore > 30
+              }
+            >
+              <Save className="h-4 w-4" />
+              {remindersMutation.isPending ? 'Guardando…' : 'Guardar recordatorios'}
             </Button>
           </CardContent>
         </Card>

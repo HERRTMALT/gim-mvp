@@ -41,7 +41,7 @@ export async function listMembers(query: string, status?: MemberStatus) {
      FROM members m
      LEFT JOIN memberships ms ON ms.id = (
        SELECT id FROM memberships
-       WHERE member_id = m.id AND gym_id = m.gym_id
+       WHERE member_id = m.id AND gym_id = m.gym_id AND status <> 'cancelled'
        ORDER BY ends_on DESC, id DESC
        LIMIT 1
      )
@@ -79,7 +79,7 @@ export async function getLatestMembershipRow(
     `SELECT ms.*, p.name AS plan_name, p.days_per_week
      FROM memberships ms
      JOIN plans p ON p.id = ms.plan_id AND p.gym_id = ms.gym_id
-     WHERE ms.member_id = $1 AND ms.gym_id = $2
+     WHERE ms.member_id = $1 AND ms.gym_id = $2 AND ms.status <> 'cancelled'
      ORDER BY ms.ends_on DESC, ms.id DESC
      LIMIT 1`,
     [memberId, gymId],
@@ -97,6 +97,113 @@ export async function getMemberships(memberId: number) {
     [memberId, gymId],
   );
   return rows.map(mapMembershipRow);
+}
+
+export async function getMembershipRow(
+  memberId: number,
+  membershipId: number,
+): Promise<MembershipRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<MembershipRow>(
+    `SELECT ms.*, p.name AS plan_name, p.days_per_week
+     FROM memberships ms
+     JOIN plans p ON p.id = ms.plan_id AND p.gym_id = ms.gym_id
+     WHERE ms.id = $1 AND ms.member_id = $2 AND ms.gym_id = $3`,
+    [membershipId, memberId, gymId],
+  );
+}
+
+/** La cuota no se borra: se marca anulada con motivo y actor. */
+export async function voidMembership(
+  memberId: number,
+  membershipId: number,
+  reason: string,
+  actorId: number,
+): Promise<boolean> {
+  const gymId = await getDefaultGymId();
+  const row = await queryOne<{ id: number }>(
+    `UPDATE memberships
+     SET status = 'cancelled', cancelled_at = now(), cancelled_by = $4, cancel_reason = $5
+     WHERE id = $1 AND member_id = $2 AND gym_id = $3 AND status <> 'cancelled'
+     RETURNING id`,
+    [membershipId, memberId, gymId, actorId, reason],
+  );
+  return Boolean(row);
+}
+
+/**
+ * Fusiona `sourceId` dentro de `targetId` conservando cuotas, rutinas e
+ * inscripciones. El socio origen queda archivado (no se borra).
+ */
+export async function mergeMembers(targetId: number, sourceId: number): Promise<void> {
+  const gymId = await getDefaultGymId();
+
+  await transaction(async () => {
+    // Las versiones de rutina son únicas por socio: se corren para evitar choque.
+    await execute(
+      `UPDATE routines
+       SET version = version + (
+         SELECT COALESCE(MAX(version), 0) FROM routines
+         WHERE member_id = $1 AND gym_id = $2
+       )
+       WHERE member_id = $3 AND gym_id = $2`,
+      [targetId, gymId, sourceId],
+    );
+    await execute('UPDATE routines SET member_id = $1 WHERE member_id = $2 AND gym_id = $3', [
+      targetId,
+      sourceId,
+      gymId,
+    ]);
+    await execute('UPDATE memberships SET member_id = $1 WHERE member_id = $2 AND gym_id = $3', [
+      targetId,
+      sourceId,
+      gymId,
+    ]);
+
+    // Un socio no puede quedar inscripto dos veces al mismo evento.
+    await execute(
+      `DELETE FROM event_inscriptions source
+       USING event_inscriptions target
+       WHERE source.member_id = $1 AND target.member_id = $2
+         AND source.event_id = target.event_id
+         AND source.gym_id = $3 AND target.gym_id = $3`,
+      [sourceId, targetId, gymId],
+    );
+    await execute(
+      'UPDATE event_inscriptions SET member_id = $1 WHERE member_id = $2 AND gym_id = $3',
+      [targetId, sourceId, gymId],
+    );
+
+    // Si el origen tenía cuenta y el destino no, la cuenta se mueve; si no, se deshabilita.
+    const moved = await queryOne<{ id: number }>(
+      `UPDATE users SET member_id = $1
+       WHERE member_id = $2 AND gym_id = $3
+         AND NOT EXISTS (
+           SELECT 1 FROM users existing WHERE existing.member_id = $1 AND existing.gym_id = $3
+         )
+       RETURNING id`,
+      [targetId, sourceId, gymId],
+    );
+    if (!moved) {
+      await execute(
+        `UPDATE users SET status = 'disabled' WHERE member_id = $1 AND gym_id = $2`,
+        [sourceId, gymId],
+      );
+    }
+    await execute(
+      `UPDATE sessions SET revoked_at = now()
+       WHERE revoked_at IS NULL
+         AND user_id IN (
+           SELECT id FROM users WHERE member_id = $1 AND gym_id = $2 AND status = 'disabled'
+         )`,
+      [sourceId, gymId],
+    );
+
+    await execute("UPDATE members SET status = 'archived' WHERE id = $1 AND gym_id = $2", [
+      sourceId,
+      gymId,
+    ]);
+  });
 }
 
 export async function getMemberDetails(id: number) {

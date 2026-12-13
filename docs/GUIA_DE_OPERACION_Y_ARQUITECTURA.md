@@ -332,6 +332,9 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | PATCH | `/api/members/:id` | Sí | Edición parcial de socio y/o salud. |
 | POST | `/api/members/:id/archive` | Sí | Archiva (no borra). |
 | POST | `/api/members/:id/memberships` | Sí | Registra cuota y finaliza la anterior. |
+| POST | `/api/members/:id/memberships/:membershipId/void` | Sí | Anula la cuota con motivo; no la borra. Auditado. |
+| GET | `/api/members/:id/duplicates` | Sí | Socios con el mismo DNI o email normalizado. |
+| POST | `/api/members/:id/merge` | Sí | Fusiona el socio origen en `:id`; archiva el origen y conserva historial. Auditado. |
 | GET | `/api/members/:id/health/export` | Sí | Exporta los datos de salud del socio en JSON. |
 | DELETE | `/api/members/:id/health` | Sí | Borra solo los datos de salud; conserva cuotas y rutinas. |
 | POST | `/api/members/:memberId/routines/preview` | Sí | Genera rutina sin guardar. |
@@ -346,10 +349,14 @@ Códigos usados: `UNAUTHORIZED` (401), `CSRF` (403), `NOT_FOUND` (404), `VALIDAT
 | GET | `/api/dashboard` | Sí | Indicadores del panel. |
 | GET | `/api/data/export/:entity?format=csv\|json` | Sí | Exporta `members`, `memberships`, `routines` o `events` del gimnasio. Sin datos de salud; auditado. |
 | POST | `/api/data/import/members` | Sí | Importa socios desde CSV/TSV; `dryRun: true` para vista previa. Detalle en `docs/IMPORTACION_DATOS.md`. |
+| PATCH | `/api/gym/users/:id` | Sí | Activa/desactiva una cuenta o fuerza el cambio de contraseña. |
+| POST | `/api/gym/users/:id/reset-password` | Sí | Define una contraseña temporal, revoca sesiones y obliga el cambio. Auditado. |
+| GET/PUT | `/api/gym/reminders` | Sí | Lee/actualiza `enabled` y `daysBefore` de los recordatorios de cuota. |
+| GET | `/api/cron/reminders` | Token | Cron diario de recordatorios. Requiere `Authorization: Bearer <CRON_SECRET>`; en producción sin secreto responde 503. |
 
 \* `logout` no exige sesión para poder limpiar una cookie vencida.
 
-**Orden de los middlewares en `app.ts` (importante):** `helmet` → `express.json` → `pino-http` → `/api/health` → `requireSameOrigin` → `/api/auth/*` → `requireAuth` → resto de módulos → 404 de API → estáticos + fallback SPA → manejador de errores.
+**Orden de los middlewares en `app.ts` (importante):** `helmet` → `express.json` → `pino-http` → `/api/health` → `/api/webhooks` (token propio) → `/api/cron` (token propio) → `requireSameOrigin` → `/api/auth/*` → `requireAuth` → resto de módulos → 404 de API → estáticos + fallback SPA → manejador de errores.
 
 ---
 
@@ -461,6 +468,7 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `EMAIL_FROM` | **Sí en producción** | — | Remitente verificado en Brevo. Sin dominio propio, Brevo puede entregar con su dominio compartido (`*.brevosend.com`). |
 | `EMAIL_FROM_NAME` | No | `GYM_NAME` | Nombre visible del remitente. |
 | `BREVO_WEBHOOK_TOKEN` | **Sí en producción** | — | Token que Brevo envía como `Authorization: Bearer` al webhook de rebotes. Generalo con `openssl rand -hex 32`. |
+| `CRON_SECRET` | Recomendada en producción | — | Protege `/api/cron/reminders`. Vercel lo envía como `Authorization: Bearer`. Sin él, el cron responde 503 en producción. |
 | `VERCEL` | Automática en Vercel | — | Si está definida, Zod exige `TURSO_DATABASE_URL`: en serverless no se puede escribir en disco. |
 
 **Archivos de entorno en esta máquina:** `.env` (desarrollo local), `.env.local` (generado por Vercel CLI con el OIDC token) y `.vercel/.env.production.local` (variables de producción bajadas por Vercel CLI). Los tres están excluidos de git; **nunca los compartas ni los subas**.

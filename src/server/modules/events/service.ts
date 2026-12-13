@@ -7,7 +7,10 @@ import {
   type EventStatus,
 } from '../../../shared/types';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors';
+import { sendInscriptionConfirmationEmail } from '../../infra/email';
+import { env } from '../../config/env';
 import { recordAudit } from '../audit/repository';
+import { getGymNameById } from '../gym/repository';
 import {
   cancelInscription,
   createEvent,
@@ -146,6 +149,20 @@ export async function inscribe(actor: AuthUser, eventId: number, input: Inscript
     entityId: inscription.id,
     metadata: { eventId },
   });
+
+  // La confirmación es best-effort: si falla el email, la inscripción ya quedó.
+  const gymName = (actor.gymId ? await getGymNameById(actor.gymId) : undefined) ?? env.GYM_NAME;
+  await sendInscriptionConfirmationEmail(
+    input.email,
+    gymName,
+    `${input.firstName} ${input.lastName}`.trim(),
+    event.title,
+    new Date(event.eventAt).toLocaleString('es-AR', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+      timeZone: env.APP_TZ ?? env.TZ,
+    }),
+  );
 
   return inscription;
 }

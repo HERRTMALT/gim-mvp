@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, RotateCcw, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import type { GymUserAccount } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
@@ -14,7 +15,10 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Field,
+  Input,
   LoadingBlock,
+  Modal,
   PageHeader,
 } from '../components/ui';
 
@@ -22,6 +26,8 @@ type UpdateBody = { status?: 'active' | 'disabled'; mustChangePassword?: boolean
 
 export function AccountsPage() {
   const queryClient = useQueryClient();
+  const [resetUser, setResetUser] = useState<GymUserAccount | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
   const query = useQuery({
     queryKey: ['gym-users'],
     queryFn: () => api<{ users: GymUserAccount[] }>('/gym/users'),
@@ -32,6 +38,18 @@ export function AccountsPage() {
       api(`/gym/users/${id}`, { method: 'PATCH', body }),
     onSuccess: () => {
       toast.success('Cuenta actualizada');
+      void queryClient.invalidateQueries({ queryKey: ['gym-users'] });
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const resetMutation = useMutation({
+    mutationFn: ({ id, password }: { id: number; password: string }) =>
+      api(`/gym/users/${id}/reset-password`, { method: 'POST', body: { password } }),
+    onSuccess: () => {
+      toast.success('Contraseña restablecida. Se pedirá cambiarla al ingresar.');
+      setResetUser(null);
+      setResetPassword('');
       void queryClient.invalidateQueries({ queryKey: ['gym-users'] });
     },
     onError: (error) => toast.error(getErrorMessage(error)),
@@ -135,6 +153,18 @@ export function AccountsPage() {
                         <KeyRound className="h-4 w-4" />
                         {user.mustChangePassword ? 'Quitar obligación' : 'Forzar cambio'}
                       </Button>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setResetPassword('');
+                          setResetUser(user);
+                        }}
+                      >
+                        <RotateCcw className="h-4 w-4" /> Resetear contraseña
+                      </Button>
                     </div>
                   </li>
                 );
@@ -143,6 +173,49 @@ export function AccountsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Modal
+        open={resetUser !== null}
+        onClose={() => setResetUser(null)}
+        title="Resetear contraseña"
+        description="Definí una contraseña temporal para el socio."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <Alert variant="warning" title="Se cerrarán las sesiones abiertas">
+            <p>
+              {resetUser
+                ? `${resetUser.firstName} ${resetUser.lastName} podrá ingresar con la contraseña temporal y deberá cambiarla.`
+                : ''}{' '}
+              Compartila por un canal seguro.
+            </p>
+          </Alert>
+          <Field label="Contraseña temporal" htmlFor="reset-password" required>
+            <Input
+              id="reset-password"
+              type="text"
+              autoComplete="new-password"
+              value={resetPassword}
+              onChange={(event) => setResetPassword(event.target.value)}
+              placeholder="Mínimo 8 caracteres"
+            />
+          </Field>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => setResetUser(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={resetMutation.isPending || resetPassword.length < 8 || resetUser === null}
+              onClick={() =>
+                resetUser && resetMutation.mutate({ id: resetUser.id, password: resetPassword })
+              }
+            >
+              <RotateCcw className="h-4 w-4" />
+              {resetMutation.isPending ? 'Restableciendo…' : 'Resetear contraseña'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

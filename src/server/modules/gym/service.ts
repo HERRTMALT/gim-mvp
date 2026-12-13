@@ -1,14 +1,17 @@
 import type {
   GymAppearanceInput,
+  GymReminderSettingsInput,
+  GymUserPasswordResetInput,
   PortalSettingsInput,
   GymUserUpdateInput,
 } from '../../../shared/schemas';
-import type { GymAppearance, GymUserAccount } from '../../../shared/types';
+import type { GymAppearance, GymReminderSettings, GymUserAccount } from '../../../shared/types';
 import { NotFoundError, ValidationError } from '../../shared/errors';
 import { recordAudit } from '../audit/repository';
 import {
   findGymMemberUser,
   listGymMemberUsers,
+  resetUserPasswordByAdmin,
   revokeUserSessions,
   setMustChangePassword,
   setUserStatus,
@@ -18,8 +21,10 @@ import { hashPassword } from '../auth/password';
 import {
   getAppearanceSettings,
   getPortalSettings,
+  getReminderSettingsRow,
   updateAppearanceSettings,
   updatePortalSettings,
+  updateReminderSettings,
 } from './repository';
 
 function mapAccount(row: GymUserRow): GymUserAccount {
@@ -125,4 +130,45 @@ export async function updateAccount(
       entityId: id,
     });
   }
+}
+
+export async function resetAccountPassword(
+  id: number,
+  input: GymUserPasswordResetInput,
+  actor: { id: number; gymId: number | null },
+): Promise<void> {
+  const row = await findGymMemberUser(id);
+  if (!row) throw new NotFoundError('Cuenta no encontrada');
+
+  await resetUserPasswordByAdmin(id, hashPassword(input.password));
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'user.password_reset',
+    entityType: 'user',
+    entityId: id,
+  });
+}
+
+export async function getReminderSettings(): Promise<GymReminderSettings> {
+  const row = await getReminderSettingsRow();
+  return {
+    enabled: row?.reminders_enabled ?? true,
+    daysBefore: row?.reminder_days_before ?? 3,
+  };
+}
+
+export async function setReminderSettings(
+  input: GymReminderSettingsInput,
+  actor: { id: number; gymId: number | null },
+): Promise<GymReminderSettings> {
+  const row = await updateReminderSettings(input.enabled, input.daysBefore);
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'gym.reminders_updated',
+    entityType: 'gym',
+    metadata: { enabled: input.enabled, daysBefore: input.daysBefore },
+  });
+  return { enabled: row.reminders_enabled, daysBefore: row.reminder_days_before };
 }

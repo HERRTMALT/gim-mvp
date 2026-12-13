@@ -26,6 +26,7 @@ import {
   memberRoutinesRouter,
   routinesRouter,
 } from './modules/routines/routes';
+import { cronRouter } from './modules/reminders/routes';
 import { webhooksRouter } from './modules/webhooks/routes';
 
 export const logger = pino({
@@ -69,6 +70,9 @@ export function createApp() {
   // Brevo llama desde sus servidores, sin Origin ni sesión: se monta antes de
   // CSRF y de `requireAuth`, y se autentica con un bearer token propio.
   app.use('/api/webhooks', webhooksRouter);
+
+  // El cron de Vercel también entra sin sesión; se protege con CRON_SECRET.
+  app.use('/api/cron', cronRouter);
 
   app.use('/api', requireSameOrigin);
   app.use('/api/auth', authRouter);
