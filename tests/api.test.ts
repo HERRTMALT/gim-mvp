@@ -36,6 +36,7 @@ describeApi('API con PostgreSQL', () => {
     ]);
     await runMigrations();
     await seedDatabase();
+    await db.execute('DELETE FROM rate_limit_counters');
     app = createApp();
     closeDb = db.closeDb;
   });
@@ -678,6 +679,24 @@ describeApi('API con PostgreSQL', () => {
         .post('/api/auth/login')
         .send({ email: lockEmail, password: 'clave-socio-123' })
         .expect(429);
+    });
+  });
+
+  describe('rate limit compartido', () => {
+    it('dos instancias comparten el contador', async () => {
+      const { PostgresRateLimitStore } = await import('../src/server/infra/rate-limit-store');
+      const instanceA = new PostgresRateLimitStore('shared-test');
+      const instanceB = new PostgresRateLimitStore('shared-test');
+      instanceA.init({ windowMs: 60_000 });
+      instanceB.init({ windowMs: 60_000 });
+      const key = `ip-${Date.now()}`;
+
+      expect((await instanceA.increment(key)).totalHits).toBe(1);
+      expect((await instanceB.increment(key)).totalHits).toBe(2);
+      expect((await instanceA.get(key))?.totalHits).toBe(2);
+
+      await instanceB.resetKey(key);
+      expect(await instanceA.get(key)).toBeUndefined();
     });
   });
 

@@ -48,7 +48,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 - El alta de socio apuntaba al gimnasio por defecto (`GYM_SLUG`). **Resuelto el 11/12/2026 (B1):** `POST /api/auth/register` exige `gymSlug` explícito (`findGymPortalBySlug`), `RegisterPage` toma el slug (o `?gym=<slug>`), `PortalSettingsPage` muestra código y enlace compartible, y `tests/api.test.ts` verifica aislamiento entre dos gimnasios.
 - No hay reseteo de contraseña ni invitaciones.
 - `audit_logs` existe en el esquema pero todavía no se escribe.
-- El rate limit por IP sigue en memoria; en serverless es por instancia. El lockout por cuenta sí es persistente.
+- El rate limit por IP usa un store compartido en PostgreSQL desde el 13/12/2026 (B4); antes era por instancia en serverless. El lockout por cuenta es persistente.
 - No hay tabla de registros de entrenamiento; por eso el portal muestra rutina, cuota e historial de rutinas, no «entrenamientos de la semana/mes».
 - `getDefaultGymId()` conserva el nombre viejo aunque ya respeta el tenant.
 
@@ -99,7 +99,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 - Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; todavía no hay vista en el panel (I16).
 - Los tokens vencidos no se purgan aún; Fase 7 incluye limpieza periódica.
 - No se puede cambiar el email de la cuenta desde el portal.
-- Sigue pendiente el rate limit por IP con store compartido (hoy en memoria).
+- Rate limit por IP con store compartido en PostgreSQL desde el 13/12/2026 (B4).
 
 ### Verificación usada
 
@@ -261,7 +261,7 @@ npm run build
 
 Ítems chicos que no bloquean producto pero conviene cerrar:
 
-- Rate limit por IP con store compartido (DB/Redis) si se mantiene serverless.
+- Rate limit por IP con store compartido: implementado en PostgreSQL el 13/12/2026 (B4).
 - Limpieza periódica de sesiones expiradas y tokens usados.
 - CI con servicio PostgreSQL para correr los tests de API (hoy se saltean sin `TEST_DATABASE_URL`).
 - Revisar CSP/headers y CORS implícito al cambiar de dominio.

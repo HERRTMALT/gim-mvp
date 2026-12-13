@@ -222,7 +222,7 @@ erDiagram
 - Cambiar la contraseña o el secreto cambia la huella `v` y **invalida todas las sesiones existentes**.
 - `GET /api/auth/me` devuelve `{ authenticated, gymName, gymPhone }`; el cliente lo usa al cargar para decidir si muestra el panel o el login.
 - `POST /api/auth/logout` limpia la cookie.
-- Rate limit: 20 intentos cada 15 minutos por IP (`express-rate-limit`).
+- Rate limit: 20 intentos cada 15 minutos por IP (`express-rate-limit` con contador compartido en PostgreSQL).
 - Bloqueo progresivo: a partir del tercer fallo por IP se exige una espera de 30 s que se duplica en cada fallo siguiente (60 s, 120 s, …) hasta un tope de 15 minutos. La espera se devuelve en `Retry-After` y en `error.details.retryAfterSeconds`; el cliente muestra una cuenta regresiva y deshabilita el botón sin volver a consultar.
 - En el cliente, `AuthProvider` (`src/client/lib/auth.tsx`) mantiene `loading | authenticated | unauthenticated`. Si cualquier API responde 401, dispara el evento `auth:unauthorized`, limpia la caché de TanStack Query y redirige a `/login`.
 

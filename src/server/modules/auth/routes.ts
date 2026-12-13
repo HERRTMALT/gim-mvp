@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../../config/env';
+import { PostgresRateLimitStore } from '../../infra/rate-limit-store';
 import { requireAuth } from './middleware';
 import {
   changePasswordHandler,
@@ -15,6 +16,7 @@ import {
 export const authRouter = Router();
 
 const loginLimiter = rateLimit({
+  store: new PostgresRateLimitStore('auth-login'),
   windowMs: 15 * 60 * 1000,
   // En tests el límite se eleva para no interferir con los casos de bloqueo.
   limit: env.NODE_ENV === 'test' ? 1000 : 20,
@@ -29,6 +31,7 @@ const loginLimiter = rateLimit({
 });
 
 const passwordResetLimiter = rateLimit({
+  store: new PostgresRateLimitStore('auth-password-reset'),
   windowMs: 60 * 60 * 1000,
   // En tests el límite se eleva para no interferir con los casos de reseteo.
   limit: env.NODE_ENV === 'test' ? 1000 : 5,

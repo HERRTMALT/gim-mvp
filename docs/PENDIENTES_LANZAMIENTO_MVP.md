@@ -61,14 +61,15 @@ Todo lo que sigue es necesario; el orden está al final.
   - [ ] Configurar `BACKUP_ALERT_EMAIL` o `BACKUP_ALERT_WEBHOOK_URL` y probar una alerta real.
 - **Estado:** el mecanismo está funcional y probado; para vender con VPS falta la parte operativa (automatización + copia externa), no el código.
 
-### B4 — Rate limit en memoria
+### B4 — Rate limit en memoria (HECHO)
 
 - **Problema:** `LoginThrottle` guarda intentos en un `Map` (`src/server/modules/auth/throttle.ts`) y el limiter de Express también es por proceso. En serverless cada instancia tiene su propio estado.
 - **Por qué bloquea:** fuerza bruta distribuida queda abierta; el lockout por cuenta sí persiste, pero el de IP no.
 - **Dónde:** `src/server/modules/auth/routes.ts`, `src/server/modules/auth/throttle.ts`, store compartido (PostgreSQL o Redis).
 - **Terminado cuando:**
-  - [ ] Rate limit por IP con store compartido.
-  - [ ] Test: dos instancias simuladas comparten el contador.
+  - [x] Rate limit por IP con store compartido. `PostgresRateLimitStore` (`src/server/infra/rate-limit-store.ts`) guarda los contadores en la tabla `rate_limit_counters`; login, alta y recuperación de contraseña lo usan. Hecho el 13/12/2026.
+  - [x] Test: dos instancias simuladas comparten el contador (`tests/api.test.ts`, «rate limit compartido»). `npm run test:api`: 63/63 OK.
+- **Nota:** `LoginThrottle` quedó sin uso; el bloqueo por cuenta es el de `users.failed_attempts`/`locked_until` y ya persiste en PostgreSQL.
 
 ### B5 — CI sin PostgreSQL
 
