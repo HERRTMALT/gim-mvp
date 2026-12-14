@@ -577,7 +577,7 @@ describeApi('API con PostgreSQL', () => {
       const slugB = `alta-b-${stamp}`;
       const gymBRes = await superAgent
         .post('/api/general/gyms')
-        .send({ name: `Gimnasio B ${stamp}`, slug: slugB, plan: 'basic', status: 'active' })
+        .send({ name: `Gimnasio B ${stamp}`, slug: slugB, plan: 'premium', status: 'active' })
         .expect(201);
       const gymBId = gymBRes.body.gym.id as number;
 
@@ -1529,9 +1529,9 @@ describeApi('API con PostgreSQL', () => {
 
       // Sin proveedor de email configurado el envío se omite y no se audita.
       const run = await request(app).get('/api/cron/reminders').expect(200);
-      expect(run.body.candidates).toBeGreaterThanOrEqual(1);
-      expect(run.body.sent).toBe(0);
-      expect(run.body.skipped).toBeGreaterThanOrEqual(1);
+      expect(run.body.members.candidates).toBeGreaterThanOrEqual(1);
+      expect(run.body.members.sent).toBe(0);
+      expect(run.body.members.skipped).toBeGreaterThanOrEqual(1);
 
       await db.execute(
         `INSERT INTO audit_logs (actor_id, gym_id, action, entity_type, entity_id)
@@ -1541,7 +1541,7 @@ describeApi('API con PostgreSQL', () => {
       );
 
       const again = await request(app).get('/api/cron/reminders').expect(200);
-      expect(again.body.candidates).toBe(0);
+      expect(again.body.members.candidates).toBe(0);
     });
   });
 });
