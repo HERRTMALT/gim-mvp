@@ -13,6 +13,7 @@ import { LoginThrottle } from '../src/server/modules/auth/throttle';
 import { displayDate, plusDays, plusMonths } from '../src/server/shared/dates';
 import { parseCsv, toCsv } from '../src/server/domain/csv';
 import { normalizeImportDate, parseMemberImport } from '../src/server/domain/member-import';
+import { billingState } from '../src/server/modules/billing/service';
 import {
   generateRoutine,
   RoutineSafetyError,
@@ -302,6 +303,15 @@ describe('importación y exportación CSV', () => {
     const parsed = await parseMemberImport('dni,email\n30111222,ana@example.com\n');
     expect(parsed.rows).toEqual([]);
     expect(parsed.errors).toContain('Faltan las columnas obligatorias: nombre y apellido');
+  });
+
+  it('calcula estado de cobro B6 (vencido/gracia/por vencer/al día)', () => {
+    expect(billingState(null, 5, 1000, '2026-12-12')).toBe('none');
+    expect(billingState('2026-12-31', 5, 0, '2026-12-12')).toBe('none');
+    expect(billingState('2026-12-31', 5, 1000, '2026-12-12')).toBe('ok');
+    expect(billingState('2026-12-14', 5, 1000, '2026-12-12')).toBe('due_soon'); // vence en 2d
+    expect(billingState('2026-12-10', 5, 1000, '2026-12-12')).toBe('grace'); // vencido, dentro gracia
+    expect(billingState('2026-12-01', 5, 1000, '2026-12-12')).toBe('over_grace'); // gracia agotada
   });
 
   it('importa socios desde un Excel (.xlsx)', async () => {

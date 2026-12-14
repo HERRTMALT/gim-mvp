@@ -40,6 +40,20 @@ type Gym = {
   created_at: string;
 };
 
+function billingState(gym: Gym): { label: string; variant: 'success' | 'warning' | 'danger' | 'neutral' } {
+  if (gym.status === 'suspended') return { label: 'Suspendido', variant: 'danger' };
+  if (!gym.paid_until || gym.monthly_price_cents <= 0) return { label: 'Sin cobro', variant: 'neutral' };
+  const today = new Date().toISOString().slice(0, 10);
+  const graceEnd = new Date(`${gym.paid_until}T00:00:00Z`);
+  graceEnd.setUTCDate(graceEnd.getUTCDate() + gym.grace_days);
+  const graceEndIso = graceEnd.toISOString().slice(0, 10);
+  if (today > graceEndIso) return { label: 'Vencido (gracia agotada)', variant: 'danger' };
+  if (today > gym.paid_until) return { label: 'En gracia', variant: 'warning' };
+  const dueIn = Math.round((new Date(`${gym.paid_until}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / 86400000);
+  if (dueIn <= 3) return { label: `Vence en ${dueIn}d`, variant: 'warning' };
+  return { label: 'Al día', variant: 'success' };
+}
+
 type Admin = {
   id: number;
   email: string;
@@ -142,6 +156,10 @@ export function GeneralPage() {
 
   const gyms = gymsQuery.data?.gyms ?? [];
   const admins = adminsQuery.data?.admins ?? [];
+  const dueOrOverdue = gyms.filter((g) => {
+    const b = billingState(g);
+    return b.variant === 'warning' || b.variant === 'danger';
+  });
 
   function openGym(gym?: Gym) {
     setEditingGym(gym ?? ({ id: 0 } as Gym));
@@ -162,6 +180,11 @@ export function GeneralPage() {
         <PageHeader title="Gimnasios y administradores" description="Gestión de la plataforma. Sin acceso a datos de socios." />
 
         {gymsQuery.error && <Alert variant="danger" title="No pudimos cargar los gimnasios">{getErrorMessage(gymsQuery.error)}</Alert>}
+        {dueOrOverdue.length > 0 && (
+          <Alert variant="warning" title={`Cobro: ${dueOrOverdue.length} gimnasio(s) por vencer o vencidos`}>
+            <p>{dueOrOverdue.map((g) => `${g.name} (${g.paid_until ?? 'sin fecha'})`).join(' · ')}</p>
+          </Alert>
+        )}
 
         <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
           <Card>
@@ -194,14 +217,22 @@ export function GeneralPage() {
               <CardContent className="pt-4">
                 {gymsQuery.isLoading ? <LoadingBlock label="Cargando gimnasios…" /> : gyms.length === 0 ? <p className="text-sm text-slate-500">No hay gimnasios cargados.</p> : (
                   <ul className="divide-y divide-slate-100">
-                    {gyms.map((gym) => (
+                    {gyms.map((gym) => {
+                      const billing = billingState(gym);
+                      return (
                       <li key={gym.id} className="space-y-2 py-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">
                             <p className="truncate font-medium text-slate-800">{gym.name}</p>
-                            <p className="truncate text-xs text-slate-500">{gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}</p>
+                            <p className="truncate text-xs text-slate-500">
+                              {gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}
+                            </p>
+                            <p className="truncate text-xs text-slate-500">
+                              Pago hasta: {gym.paid_until ?? '—'} · gracia {gym.grace_days}d · ${ (gym.monthly_price_cents / 100).toFixed(2) }/mes
+                            </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant={billing.variant}>{billing.label}</Badge>
                             <Badge variant={gym.member_portal_enabled ? 'success' : 'neutral'}>{gym.member_portal_enabled ? 'Portal activo' : 'Portal cerrado'}</Badge>
                             <Badge variant={gym.status === 'suspended' ? 'danger' : gym.status === 'active' ? 'success' : 'warning'}>{gym.status}</Badge>
                           </div>
@@ -216,7 +247,7 @@ export function GeneralPage() {
                           )}
                         </div>
                       </li>
-                    ))}
+                    );})}
                   </ul>
                 )}
               </CardContent>

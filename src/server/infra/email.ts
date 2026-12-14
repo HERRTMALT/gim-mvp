@@ -156,3 +156,28 @@ export function sendInscriptionConfirmationEmail(
     tags: ['event-inscription'],
   });
 }
+
+/** Aviso de pago de suscripción del gimnasio (B6). */
+export function sendGymBillingEmail(
+  to: string,
+  gymName: string,
+  kind: 'due_soon' | 'suspended',
+  paidUntil: string | null,
+  graceDays: number,
+): Promise<MailResult> {
+  const name = escapeHtml(gymName);
+  const until = paidUntil ? escapeHtml(paidUntil) : '—';
+  const subject =
+    kind === 'due_soon'
+      ? `Tu suscripción vence pronto — ${gymName}`
+      : `Servicio suspendido por falta de pago — ${gymName}`;
+  const body =
+    kind === 'due_soon'
+      ? `<p>La suscripción de <strong>${name}</strong> vence el <strong>${until}</strong>. Pagá antes del vencimiento para evitar la suspensión.</p>`
+      : `<p>La suscripción de <strong>${name}</strong> venció (pago hasta <strong>${until}</strong>, gracia de ${graceDays} días) y el servicio fue suspendido. Regularizá el pago para reactivarlo.</p>`;
+  const text =
+    kind === 'due_soon'
+      ? `La suscripción de ${gymName} vence el ${paidUntil ?? '—'}. Pagá antes del vencimiento para evitar la suspensión.`
+      : `La suscripción de ${gymName} venció (pago hasta ${paidUntil ?? '—'}, gracia de ${graceDays} días) y el servicio fue suspendido. Regularizá el pago para reactivarlo.`;
+  return sendMail({ to, subject, html: body, text, tags: ['gym-billing'] });
+}

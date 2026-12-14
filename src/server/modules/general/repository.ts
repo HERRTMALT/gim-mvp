@@ -210,18 +210,28 @@ export function listPayments(gymId: number): Promise<SubscriptionPaymentRow[]> {
   );
 }
 
-export function createPayment(
+export async function createPayment(
   gymId: number,
   actorId: number,
   input: { periodStart: string; periodEnd: string; amountCents: number; method: string; reference: string; notes: string },
 ): Promise<SubscriptionPaymentRow | undefined> {
-  return queryOne<SubscriptionPaymentRow>(
-    `INSERT INTO subscription_payments (
-       gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_by
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-     RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at`,
-    [gymId, input.periodStart, input.periodEnd, input.amountCents, input.method, input.reference, input.notes, actorId],
-  );
+  return transaction(async () => {
+    const payment = await queryOne<SubscriptionPaymentRow>(
+      `INSERT INTO subscription_payments (
+         gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_by
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at`,
+      [gymId, input.periodStart, input.periodEnd, input.amountCents, input.method, input.reference, input.notes, actorId],
+    );
+    // El pago aprobado extiende paid_until al fin del período pagado.
+    await execute(
+      `UPDATE gyms
+       SET paid_until = GREATEST(COALESCE(paid_until, $2::date), $2::date)
+       WHERE id = $1`,
+      [gymId, input.periodEnd],
+    );
+    return payment;
+  });
 }
 
 export async function revokeGymUserSessions(gymId: number): Promise<void> {

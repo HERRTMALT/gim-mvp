@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { env, isProduction } from '../../config/env';
 import { AppError, UnauthorizedError } from '../../shared/errors';
 import { runMembershipReminders } from './service';
+import { runGymBilling } from '../billing/service';
 
 function tokenMatches(authorization: string | undefined): boolean {
   const expected = env.CRON_SECRET;
@@ -34,5 +35,6 @@ export async function runReminders(request: Request, response: Response): Promis
     throw new UnauthorizedError('Cron no autorizado');
   }
 
-  response.json({ ok: true, ...(await runMembershipReminders()) });
+  const [members, billing] = await Promise.all([runMembershipReminders(), runGymBilling()]);
+  response.json({ ok: true, members, billing });
 }
