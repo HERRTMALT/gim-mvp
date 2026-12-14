@@ -45,6 +45,7 @@ export async function getPortal() {
   const settings = await getPortalSettings();
   return {
     slug: settings?.slug ?? '',
+    plan: settings?.plan ?? 'basic',
     enabled: Boolean(settings?.member_portal_enabled),
     hasPassword: Boolean(settings?.member_portal_password_hash),
   };
@@ -52,6 +53,9 @@ export async function getPortal() {
 
 export async function setPortal(input: PortalSettingsInput, actorId: number, gymId: number | null) {
   const current = await getPortalSettings();
+  if (current?.plan === 'basic' && input.enabled) {
+    throw new ValidationError('El plan Basic no incluye portal de socios. Actualizá a Premium.');
+  }
   if (input.enabled && !input.password && !current?.member_portal_password_hash) {
     throw new ValidationError('Definí una contraseña para habilitar el portal');
   }

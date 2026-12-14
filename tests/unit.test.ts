@@ -306,12 +306,13 @@ describe('importación y exportación CSV', () => {
   });
 
   it('calcula estado de cobro B6 (vencido/gracia/por vencer/al día)', () => {
-    expect(billingState(null, 5, 1000, '2026-12-12')).toBe('none');
-    expect(billingState('2026-12-31', 5, 0, '2026-12-12')).toBe('none');
-    expect(billingState('2026-12-31', 5, 1000, '2026-12-12')).toBe('ok');
-    expect(billingState('2026-12-14', 5, 1000, '2026-12-12')).toBe('due_soon'); // vence en 2d
-    expect(billingState('2026-12-10', 5, 1000, '2026-12-12')).toBe('grace'); // vencido, dentro gracia
-    expect(billingState('2026-12-01', 5, 1000, '2026-12-12')).toBe('over_grace'); // gracia agotada
+    const base = { status: 'active' as const, grace_days: 5, monthly_price_cents: 1000, paid_until: null as string | null };
+    expect(billingState({ ...base, paid_until: null }, '2026-12-12')).toBe('none');
+    expect(billingState({ ...base, paid_until: '2026-12-31', monthly_price_cents: 0 }, '2026-12-12')).toBe('none');
+    expect(billingState({ ...base, paid_until: '2026-12-31' }, '2026-12-12')).toBe('ok');
+    expect(billingState({ ...base, paid_until: '2026-12-14' }, '2026-12-12')).toBe('due_soon'); // vence en 2d
+    expect(billingState({ ...base, paid_until: '2026-12-10' }, '2026-12-12')).toBe('grace'); // vencido, dentro gracia
+    expect(billingState({ ...base, paid_until: '2026-12-01' }, '2026-12-12')).toBe('over_grace'); // gracia agotada
   });
 
   it('importa socios desde un Excel (.xlsx)', async () => {

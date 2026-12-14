@@ -19,34 +19,45 @@ export type UserRow = {
   gym_phone: string | null;
   gym_theme: ThemeAccent | null;
   gym_admin_name: string | null;
-  gym_status: string | null;
+  gym_status: 'trial' | 'active' | 'suspended' | null;
+  gym_plan: 'basic' | 'premium' | null;
   member_portal_enabled: boolean | null;
+  gym_monthly_price_cents: number | null;
+  gym_paid_until: string | Date | null;
+  gym_grace_days: number | null;
 };
 
 export type GymPortalRow = {
   id: number;
-  status: string;
+  status: 'trial' | 'active' | 'suspended';
+  plan: 'basic' | 'premium';
   member_portal_enabled: boolean;
   member_portal_password_hash: string;
+  monthly_price_cents: number;
+  paid_until: string | Date | null;
+  grace_days: number;
 };
 
+const USER_SELECT = `
+  SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
+         g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
+         g.status AS gym_status, g.plan AS gym_plan, g.member_portal_enabled,
+         g.monthly_price_cents AS gym_monthly_price_cents,
+         g.paid_until AS gym_paid_until, g.grace_days AS gym_grace_days
+  FROM users u
+  LEFT JOIN gyms g ON g.id = u.gym_id`;
+
 export function findUserByEmail(email: string): Promise<UserRow | undefined> {
-  return queryOne<UserRow>(
-    `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
-            g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
-            g.status AS gym_status, g.member_portal_enabled
-     FROM users u
-     LEFT JOIN gyms g ON g.id = u.gym_id
-     WHERE lower(u.email) = lower($1)`,
-    [email],
-  );
+  return queryOne<UserRow>(`${USER_SELECT} WHERE lower(u.email) = lower($1)`, [email]);
 }
 
 export function findSessionUser(tokenHash: string): Promise<UserRow | undefined> {
   return queryOne<UserRow>(
     `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
             g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
-            g.status AS gym_status, g.member_portal_enabled
+            g.status AS gym_status, g.plan AS gym_plan, g.member_portal_enabled,
+            g.monthly_price_cents AS gym_monthly_price_cents,
+            g.paid_until AS gym_paid_until, g.grace_days AS gym_grace_days
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      LEFT JOIN gyms g ON g.id = u.gym_id
@@ -100,7 +111,8 @@ export function registerFailedAttempt(
 
 export function findGymPortalBySlug(slug: string): Promise<GymPortalRow | undefined> {
   return queryOne<GymPortalRow>(
-    `SELECT id, status, member_portal_enabled, member_portal_password_hash
+    `SELECT id, status, plan, member_portal_enabled, member_portal_password_hash,
+            monthly_price_cents, paid_until, grace_days
      FROM gyms WHERE lower(slug) = lower($1)`,
     [slug],
   );
@@ -172,7 +184,9 @@ export function findUserById(id: number): Promise<UserRow | undefined> {
   return queryOne<UserRow>(
     `SELECT u.*, g.name AS gym_name, g.contact_phone AS gym_phone,
             g.theme_accent AS gym_theme, g.admin_display_name AS gym_admin_name,
-            g.status AS gym_status, g.member_portal_enabled
+            g.status AS gym_status, g.plan AS gym_plan, g.member_portal_enabled,
+            g.monthly_price_cents AS gym_monthly_price_cents,
+            g.paid_until AS gym_paid_until, g.grace_days AS gym_grace_days
      FROM users u
      LEFT JOIN gyms g ON g.id = u.gym_id
      WHERE u.id = $1`,

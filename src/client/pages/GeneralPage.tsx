@@ -80,10 +80,11 @@ type AdminValues = { email: string; password: string; gymId: string };
 type GymValues = {
   name: string; slug: string; plan: 'basic' | 'premium'; status: 'trial' | 'active' | 'suspended';
   monthlyPriceCents: string; graceDays: string; contactName: string; contactEmail: string; contactPhone: string; notes: string;
+  adminEmail: string; adminPassword: string;
 };
 type PaymentValues = { periodStart: string; periodEnd: string; amountCents: string; method: string; reference: string; notes: string };
 
-const emptyGym: GymValues = { name: '', slug: '', plan: 'basic', status: 'trial', monthlyPriceCents: '0', graceDays: '5', contactName: '', contactEmail: '', contactPhone: '', notes: '' };
+const emptyGym: GymValues = { name: '', slug: '', plan: 'basic', status: 'trial', monthlyPriceCents: '0', graceDays: '5', contactName: '', contactEmail: '', contactPhone: '', notes: '', adminEmail: '', adminPassword: '' };
 
 export function GeneralPage() {
   const queryClient = useQueryClient();
@@ -118,7 +119,16 @@ export function GeneralPage() {
 
   const saveGym = useMutation({
     mutationFn: (values: GymValues) => {
-      const body = { ...values, monthlyPriceCents: Math.round(Number(values.monthlyPriceCents || 0) * 100), graceDays: Number(values.graceDays || 0) };
+      const body: Record<string, unknown> = {
+        name: values.name, slug: values.slug, plan: values.plan, status: values.status,
+        monthlyPriceCents: Math.round(Number(values.monthlyPriceCents || 0) * 100),
+        graceDays: Number(values.graceDays || 0),
+        contactName: values.contactName, contactEmail: values.contactEmail, contactPhone: values.contactPhone, notes: values.notes,
+      };
+      if (!editingGym?.id) {
+        if (values.adminEmail.trim()) body.adminEmail = values.adminEmail.trim();
+        if (values.adminPassword) body.adminPassword = values.adminPassword;
+      }
       return editingGym?.id
         ? api(`/general/gyms/${editingGym.id}`, { method: 'PATCH', body })
         : api('/general/gyms', { method: 'POST', body });
@@ -167,6 +177,7 @@ export function GeneralPage() {
       name: gym.name, slug: gym.slug, plan: gym.plan, status: gym.status,
       monthlyPriceCents: String(gym.monthly_price_cents / 100), graceDays: String(gym.grace_days),
       contactName: gym.contact_name, contactEmail: gym.contact_email, contactPhone: gym.contact_phone, notes: gym.notes,
+      adminEmail: '', adminPassword: '',
     } : emptyGym);
   }
 
@@ -281,7 +292,7 @@ export function GeneralPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Nombre" htmlFor="gym-name" error={gymForm.formState.errors.name?.message} required><Input id="gym-name" {...gymForm.register('name', { required: 'Ingresá el nombre' })} /></Field>
             <Field label="Slug" htmlFor="gym-slug" error={gymForm.formState.errors.slug?.message} hint="Minúsculas, números y guiones." required><Input id="gym-slug" {...gymForm.register('slug', { required: 'Ingresá el slug' })} /></Field>
-            <Field label="Plan" htmlFor="gym-plan"><Select id="gym-plan" {...gymForm.register('plan')}><option value="basic">basic</option><option value="premium">premium</option></Select></Field>
+            <Field label="Plan" htmlFor="gym-plan" hint="Basic: sin rutinas automáticas ni portal. Premium: incluye ambos."><Select id="gym-plan" {...gymForm.register('plan')}><option value="basic">basic</option><option value="premium">premium</option></Select></Field>
             <Field label="Estado" htmlFor="gym-status"><Select id="gym-status" {...gymForm.register('status')}><option value="trial">trial</option><option value="active">active</option><option value="suspended">suspended</option></Select></Field>
             <Field label="Precio mensual (ARS)" htmlFor="gym-price"><Input id="gym-price" type="number" min={0} {...gymForm.register('monthlyPriceCents')} /></Field>
             <Field label="Días de gracia" htmlFor="gym-grace"><Input id="gym-grace" type="number" min={0} max={90} {...gymForm.register('graceDays')} /></Field>
@@ -290,6 +301,13 @@ export function GeneralPage() {
             <Field label="Teléfono contacto" htmlFor="gym-contact-phone"><Input id="gym-contact-phone" {...gymForm.register('contactPhone')} /></Field>
           </div>
           <Field label="Notas" htmlFor="gym-notes"><Input id="gym-notes" {...gymForm.register('notes')} /></Field>
+          {!editingGym?.id && (
+            <div className="grid gap-4 rounded-xl border border-slate-100 p-3 sm:grid-cols-2">
+              <p className="text-xs font-medium text-slate-600 sm:col-span-2">Admin inicial (opcional, se crea junto al gimnasio)</p>
+              <Field label="Email admin" htmlFor="gym-admin-email"><Input id="gym-admin-email" type="email" autoComplete="off" {...gymForm.register('adminEmail')} /></Field>
+              <Field label="Contraseña admin" htmlFor="gym-admin-pass" hint="Mínimo 8 caracteres."><Input id="gym-admin-pass" type="password" autoComplete="new-password" {...gymForm.register('adminPassword')} /></Field>
+            </div>
+          )}
           <div className="flex gap-2"><Button type="submit" disabled={saveGym.isPending}>Guardar</Button><Button type="button" variant="outline" onClick={() => setEditingGym(null)}>Cancelar</Button></div>
         </form>
       </Modal>

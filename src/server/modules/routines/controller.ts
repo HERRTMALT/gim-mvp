@@ -2,6 +2,9 @@ import type { NextFunction, Request, Response } from 'express';
 import { routineInputSchema, routineSaveSchema, routineUpdateSchema } from '../../../shared/schemas';
 import { parseBody, parseId } from '../../shared/validation';
 import { renderRoutinePdf } from '../../infra/pdf/render';
+import { ForbiddenError } from '../../shared/errors';
+import { queryOne } from '../../infra/db';
+import { getDefaultGymId } from '../../infra/db/tenant';
 import {
   editRoutine,
   getRoutineOrThrow,
@@ -13,10 +16,19 @@ import {
   saveRoutine,
 } from './service';
 
+async function assertPremiumGym(): Promise<void> {
+  const gymId = await getDefaultGymId();
+  const gym = await queryOne<{ plan: string }>('SELECT plan FROM gyms WHERE id = $1', [gymId]);
+  if (gym?.plan !== 'premium') {
+    throw new ForbiddenError('La generación automática de rutinas está disponible en el plan Premium.');
+  }
+}
+
 export async function previewMemberRoutine(request: Request, response: Response): Promise<void> {
   const memberId = parseId((request.params as { memberId?: string }).memberId, 'socio');
   const input = parseBody(routineInputSchema, request.body);
   try {
+    await assertPremiumGym();
     response.json(await previewRoutine(memberId, input));
   } catch (error) {
     handleRoutineError(error);
@@ -27,6 +39,7 @@ export async function createMemberRoutine(request: Request, response: Response):
   const memberId = parseId((request.params as { memberId?: string }).memberId, 'socio');
   const { input, plan } = parseBody(routineSaveSchema, request.body);
   try {
+    await assertPremiumGym();
     const routine = await saveRoutine(memberId, input, plan);
     response.status(201).json({ routine });
   } catch (error) {
@@ -48,6 +61,7 @@ export async function patchRoutine(request: Request, response: Response): Promis
 export async function regenerate(request: Request, response: Response): Promise<void> {
   const id = parseId(request.params.id);
   try {
+    await assertPremiumGym();
     response.status(201).json({ routine: await regenerateRoutine(id) });
   } catch (error) {
     handleRoutineError(error);

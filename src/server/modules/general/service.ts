@@ -42,7 +42,15 @@ export async function addGym(input: GymCreateInput, actorId: number) {
   } catch (error) {
     return conflict(error, 'Ya existe un gimnasio con ese slug');
   }
-  if (gym) await seedGymDefaults(gym.id);
+  if (gym) {
+    await seedGymDefaults(gym.id);
+    // Si viene admin inicial, lo creamos en el mismo flujo.
+    if (input.adminEmail && input.adminPassword) {
+      if (await findUserByEmail(input.adminEmail)) throw new ConflictError('Ese email ya está registrado');
+      const admin = await createAdmin(input.adminEmail, hashPassword(input.adminPassword), gym.id);
+      await recordAudit({ actorId, gymId: gym.id, action: 'admin.created', entityType: 'user', entityId: admin?.id ?? null });
+    }
+  }
   await recordAudit({
     actorId,
     gymId: gym?.id ?? null,
@@ -59,6 +67,11 @@ export async function editGym(id: number, input: GymUpdateInput, actorId: number
   if (!current) throw new NotFoundError('Gimnasio no encontrado');
   try {
     const gym = await updateGym(id, input);
+    // Plan basic no incluye portal de socios.
+    if (input.plan === 'basic') {
+      const { execute } = await import('../../infra/db');
+      await execute('UPDATE gyms SET member_portal_enabled = false WHERE id = $1', [id]);
+    }
     if (input.status === 'suspended' && current.status !== 'suspended') {
       await revokeGymUserSessions(id);
       await recordAudit({ actorId, gymId: id, action: 'gym.suspended', entityType: 'gym', entityId: id });

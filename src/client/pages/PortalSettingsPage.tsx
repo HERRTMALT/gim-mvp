@@ -18,7 +18,7 @@ import {
   PageHeader,
 } from '../components/ui';
 
-type PortalSettings = { slug: string; enabled: boolean; hasPassword: boolean };
+type PortalSettings = { slug: string; plan: 'basic' | 'premium'; enabled: boolean; hasPassword: boolean };
 
 export function PortalSettingsPage() {
   const queryClient = useQueryClient();
@@ -86,7 +86,13 @@ export function PortalSettingsPage() {
           <Badge variant={settings.enabled ? 'success' : 'neutral'}>
             {settings.enabled ? 'Habilitado' : 'Deshabilitado'}
           </Badge>
+          <Badge variant={settings.plan === 'premium' ? 'success' : 'warning'}>{settings.plan}</Badge>
         </CardHeader>
+        {settings.plan === 'basic' && (
+          <Alert variant="warning" title="Plan Basic">
+            El portal de socios está disponible en el plan Premium. Pedí la actualización para habilitarlo.
+          </Alert>
+        )}
         <CardDescription className="px-5 pt-2 sm:px-6">
           Los socios crean su cuenta desde la pantalla pública y validan el alta con esta
           contraseña. Cambiala sin afectar a las cuentas ya creadas.

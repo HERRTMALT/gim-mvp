@@ -5,6 +5,7 @@ import type { AuthUser } from '../../../shared/types';
 import { cookieSecure, env } from '../../config/env';
 import { sendPasswordResetEmail } from '../../infra/email';
 import { ConflictError, NotFoundError, RateLimitedError, UnauthorizedError, ValidationError } from '../../shared/errors';
+import { gymAccessBlockedReason, isoDate } from '../../shared/billing';
 import { recordAudit } from '../audit/repository';
 import { hashPassword, verifyPassword } from './password';
 import {
@@ -60,7 +61,16 @@ function waitSeconds(until: string | Date | null): number {
 function assertGymAccess(row: UserRow): void {
   if (row.role === 'super_admin') return;
   if (!row.gym_id) throw new UnauthorizedError('La cuenta no tiene gimnasio asignado');
-  if (row.gym_status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+  const reason = gymAccessBlockedReason(
+    {
+      status: row.gym_status ?? 'suspended',
+      monthly_price_cents: row.gym_monthly_price_cents ?? 0,
+      paid_until: row.gym_paid_until,
+      grace_days: row.gym_grace_days ?? 0,
+    },
+    isoDate(new Date()),
+  );
+  if (reason) throw new UnauthorizedError(reason);
   if (row.role === 'member' && !row.member_portal_enabled) {
     throw new UnauthorizedError('El portal de socios no está habilitado');
   }
@@ -110,7 +120,17 @@ export async function authenticate(token: string): Promise<AuthUser | null> {
   const row = await findSessionUser(hashToken(token));
   if (!row || row.status !== 'active') return null;
   if (row.role === 'super_admin') return toAuthUser(row);
-  if (!row.gym_id || row.gym_status === 'suspended') return null;
+  if (!row.gym_id) return null;
+  const reason = gymAccessBlockedReason(
+    {
+      status: row.gym_status ?? 'suspended',
+      monthly_price_cents: row.gym_monthly_price_cents ?? 0,
+      paid_until: row.gym_paid_until,
+      grace_days: row.gym_grace_days ?? 0,
+    },
+    isoDate(new Date()),
+  );
+  if (reason) return null;
   if (row.role === 'member' && !row.member_portal_enabled) return null;
   return toAuthUser(row);
 }
@@ -122,7 +142,11 @@ export async function logout(token: string): Promise<void> {
 export async function registerMember(input: RegisterInput): Promise<void> {
   const gym = await findGymPortalBySlug(input.gymSlug);
   if (!gym) throw new NotFoundError('Gimnasio no encontrado');
-  if (gym.status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+  const reason = gymAccessBlockedReason(
+    { status: gym.status, monthly_price_cents: gym.monthly_price_cents, paid_until: gym.paid_until, grace_days: gym.grace_days },
+    isoDate(new Date()),
+  );
+  if (reason) throw new UnauthorizedError(reason);
   if (!gym.member_portal_enabled || !gym.member_portal_password_hash) {
     throw new ConflictError('El alta de socios no está habilitada');
   }

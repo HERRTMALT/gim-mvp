@@ -224,9 +224,16 @@ export async function createPayment(
       [gymId, input.periodStart, input.periodEnd, input.amountCents, input.method, input.reference, input.notes, actorId],
     );
     // El pago aprobado extiende paid_until al fin del período pagado.
+    // Si la licencia queda vigente (paid_until + gracia >= hoy), se reactiva.
     await execute(
       `UPDATE gyms
-       SET paid_until = GREATEST(COALESCE(paid_until, $2::date), $2::date)
+       SET paid_until = GREATEST(COALESCE(paid_until, $2::date), $2::date),
+           status = CASE
+             WHEN status = 'suspended'
+              AND (GREATEST(COALESCE(paid_until, $2::date), $2::date) + (grace_days * interval '1 day')) >= current_date
+             THEN 'active'
+             ELSE status
+           END
        WHERE id = $1`,
       [gymId, input.periodEnd],
     );

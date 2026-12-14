@@ -12,35 +12,9 @@ type BillingGymRow = {
   contact_email: string;
 };
 
-function iso(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
+import { addDaysIso, billingState, isoDate } from '../../shared/billing';
+export { billingState } from '../../shared/billing';
 
-function addDays(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return iso(d);
-}
-
-export type BillingState = 'none' | 'ok' | 'due_soon' | 'grace' | 'over_grace';
-
-/** Estado de cobro puro (fechas ISO YYYY-MM-DD). */
-export function billingState(
-  paidUntil: string | null,
-  graceDays: number,
-  monthlyPriceCents: number,
-  today: string,
-): BillingState {
-  if (!paidUntil || monthlyPriceCents <= 0) return 'none';
-  const graceEnd = addDays(paidUntil, graceDays);
-  if (today > graceEnd) return 'over_grace';
-  if (today > paidUntil) return 'grace';
-  const dueIn = Math.round(
-    (new Date(`${paidUntil}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / 86400000,
-  );
-  if (dueIn <= 3) return 'due_soon';
-  return 'ok';
-}
 
 async function alreadyAudited(gymId: number, action: string, refDate: string): Promise<boolean> {
   const rows = await queryAll<{ id: number }>(
@@ -71,7 +45,7 @@ export async function runGymBilling(): Promise<BillingRunResult> {
     `SELECT id, name, status, monthly_price_cents, paid_until, grace_days, contact_email
      FROM gyms WHERE status IN ('trial','active')`,
   );
-  const today = iso(new Date());
+  const today = isoDate(new Date());
   let dueSoon = 0;
   let suspended = 0;
   let emailsSent = 0;
@@ -79,7 +53,7 @@ export async function runGymBilling(): Promise<BillingRunResult> {
 
   for (const gym of gyms) {
     if (!gym.paid_until || gym.monthly_price_cents <= 0) continue;
-    const graceEnd = addDays(gym.paid_until, gym.grace_days);
+    const graceEnd = addDaysIso(gym.paid_until, gym.grace_days);
 
     // Vencido + gracia agotada -> suspender.
     if (today > graceEnd) {
@@ -109,8 +83,9 @@ export async function runGymBilling(): Promise<BillingRunResult> {
     }
 
     // Vence en <= 3 días (y todavía no venció) -> aviso.
+    const state = billingState(gym, today);
     const dueIn = Math.round((new Date(`${gym.paid_until}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) / 86400000);
-    if (dueIn >= 0 && dueIn <= 3) {
+    if (state === 'due_soon') {
       if (await alreadyAudited(gym.id, 'gym.billing_due_soon', gym.paid_until)) continue;
       dueSoon += 1;
       let notified = false;

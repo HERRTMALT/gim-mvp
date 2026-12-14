@@ -4,6 +4,7 @@ import { getDefaultGymId } from '../../infra/db/tenant';
 
 export type GymPortalRow = {
   slug: string;
+  plan: 'basic' | 'premium';
   member_portal_enabled: boolean;
   member_portal_password_hash: string;
 };
@@ -21,7 +22,7 @@ export type GymReminderRow = {
 export async function getPortalSettings(): Promise<GymPortalRow | undefined> {
   const gymId = await getDefaultGymId();
   return queryOne<GymPortalRow>(
-    'SELECT slug, member_portal_enabled, member_portal_password_hash FROM gyms WHERE id = $1',
+    'SELECT slug, plan, member_portal_enabled, member_portal_password_hash FROM gyms WHERE id = $1',
     [gymId],
   );
 }

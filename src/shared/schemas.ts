@@ -57,7 +57,7 @@ export const adminCreateSchema = z.object({
   gymId: z.number().int().positive(),
 });
 
-export const gymCreateSchema = z.object({
+const gymBaseSchema = z.object({
   name: z.string().trim().min(2, 'El nombre es obligatorio').max(120),
   slug: z
     .string()
@@ -75,7 +75,18 @@ export const gymCreateSchema = z.object({
   notes: z.string().trim().max(2000).optional().default(''),
 });
 
-export const gymUpdateSchema = gymCreateSchema.partial().refine(
+export const gymCreateSchema = gymBaseSchema
+  .extend({
+    // Opcional: crea admin inicial junto al gimnasio.
+    adminEmail: z.string().trim().email('Email inválido').optional(),
+    adminPassword: passwordInput.optional(),
+  })
+  .refine((v) => Boolean(v.adminEmail) === Boolean(v.adminPassword), {
+    message: 'Para crear el admin inicial completá email y contraseña',
+    path: ['adminEmail'],
+  });
+
+export const gymUpdateSchema = gymBaseSchema.partial().refine(
   (value) => Object.keys(value).length > 0,
   { message: 'Indicá qué querés cambiar del gimnasio' },
 );
