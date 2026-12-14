@@ -17,8 +17,8 @@ export async function exportEntity(request: Request, response: Response): Promis
   }
 
   const rawFormat = typeof request.query.format === 'string' ? request.query.format : 'csv';
-  if (rawFormat !== 'csv' && rawFormat !== 'json') {
-    throw new ValidationError('Formato no válido: usá csv o json');
+  if (rawFormat !== 'csv' && rawFormat !== 'json' && rawFormat !== 'xlsx') {
+    throw new ValidationError('Formato no válido: usá csv, xlsx o json');
   }
 
   const result = await exportData(entity as ExportEntity, rawFormat as ExportFormat, request.actor!);
@@ -28,11 +28,17 @@ export async function exportEntity(request: Request, response: Response): Promis
     response.type('text/csv; charset=utf-8').send(`\uFEFF${result.body as string}`);
     return;
   }
+  if (result.format === 'xlsx') {
+    response
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .send(result.body as Buffer);
+    return;
+  }
 
   response.json(result.body);
 }
 
 export async function importMembersHandler(request: Request, response: Response): Promise<void> {
   const input = parseBody(memberImportSchema, request.body);
-  response.json(await importMembers(input.content, input.dryRun, request.actor!));
+  response.json(await importMembers(input.content, input.dryRun, request.actor!, input.fileName));
 }

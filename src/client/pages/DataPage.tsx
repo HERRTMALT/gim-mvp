@@ -40,7 +40,7 @@ export function DataPage() {
     mutationFn: () =>
       api<MemberImportReport>('/data/import/members', {
         method: 'POST',
-        body: { content, dryRun: true },
+        body: { content, dryRun: true, fileName: fileName || undefined },
       }),
     onSuccess: (data) => setReport(data),
     onError: (error) => toast.error(getErrorMessage(error)),
@@ -50,7 +50,7 @@ export function DataPage() {
     mutationFn: () =>
       api<MemberImportReport>('/data/import/members', {
         method: 'POST',
-        body: { content, dryRun: false },
+        body: { content, dryRun: false, fileName: fileName || undefined },
       }),
     onSuccess: (data) => {
       setReport(data);
@@ -63,16 +63,25 @@ export function DataPage() {
 
   async function onFile(file: File | undefined) {
     if (!file) return;
-    if (file.size > 1_000_000) {
-      toast.error('El archivo supera el límite de 1 MB');
+    if (file.size > 1_500_000) {
+      toast.error('El archivo supera el límite de 1,5 MB');
       return;
     }
+    const isExcel = /\.(xlsx|xlsm)$/i.test(file.name);
     setFileName(file.name);
-    setContent(await file.text());
+    if (isExcel) {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      setContent(btoa(binary));
+    } else {
+      setContent(await file.text());
+    }
     setReport(null);
   }
 
-  function download(entity: string, format: 'csv' | 'json') {
+  function download(entity: string, format: 'csv' | 'xlsx' | 'json') {
     window.location.href = `/api/data/export/${entity}?format=${format}`;
   }
 
@@ -91,34 +100,39 @@ export function DataPage() {
             </div>
             <div>
               <CardTitle>Importar socios</CardTitle>
-              <CardDescription>CSV o TSV de hasta 1 MB. Primero se muestra una vista previa.</CardDescription>
+              <CardDescription>CSV, TSV o Excel (.xlsx) de hasta 1,5 MB. Primero se muestra una vista previa.</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center transition hover:border-emerald-400 hover:bg-emerald-50/40">
               <FileSpreadsheet className="h-6 w-6 text-slate-400" />
               <span className="text-sm font-medium text-slate-700">
-                {fileName || 'Elegir archivo CSV o TSV'}
+                {fileName || 'Elegir archivo CSV, TSV o Excel'}
               </span>
               <span className="text-xs text-slate-500">También podés pegar el contenido abajo.</span>
               <input
                 type="file"
-                accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
+                accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12"
                 className="sr-only"
                 onChange={(event) => void onFile(event.target.files?.[0])}
               />
             </label>
 
-            <Textarea
-              value={content}
-              onChange={(event) => {
-                setContent(event.target.value);
-                setReport(null);
-              }}
-              placeholder={'nombre,apellido,dni,email\nAna,Pérez,30111222,ana@ejemplo.com'}
-              aria-label="Contenido CSV"
-              className="min-h-32 font-mono text-xs"
-            />
+            {!/\.(xlsx|xlsm)$/i.test(fileName) && (
+              <Textarea
+                value={content}
+                onChange={(event) => {
+                  setContent(event.target.value);
+                  setReport(null);
+                }}
+                placeholder={'nombre,apellido,dni,email\nAna,Pérez,30111222,ana@ejemplo.com'}
+                aria-label="Contenido CSV"
+                className="min-h-32 font-mono text-xs"
+              />
+            )}
+            {/\.(xlsx|xlsm)$/i.test(fileName) && (
+              <p className="text-xs text-slate-500">Archivo Excel cargado. Se leerá la primera hoja.</p>
+            )}
 
             <div className="flex flex-wrap gap-2">
               <Button
@@ -135,7 +149,7 @@ export function DataPage() {
               <p>
                 <strong>nombre</strong> y <strong>apellido</strong>. Opcionales: dni, email,
                 telefono, fecha_nacimiento, direccion, contacto_emergencia,
-                telefono_emergencia, notas, estado, plan, cuota_inicio y cuota_fin.
+                telefono_emergencia, notas, estado, plan, cuota_inicio y cuota_fin. Para Excel, se lee la primera hoja.
               </p>
             </Alert>
           </CardContent>
@@ -164,6 +178,9 @@ export function DataPage() {
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => download(item.entity, 'csv')}>
                     CSV
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => download(item.entity, 'xlsx')}>
+                    Excel
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => download(item.entity, 'json')}>
                     JSON

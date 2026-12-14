@@ -278,8 +278,8 @@ describe('importación y exportación CSV', () => {
     expect(normalizeImportDate('cualquier cosa')).toBeNull();
   });
 
-  it('valida filas y arma el reporte de importación', () => {
-    const parsed = parseMemberImport(
+  it('valida filas y arma el reporte de importación', async () => {
+    const parsed = await parseMemberImport(
       'nombre,apellido,dni,email,plan,cuota_inicio,cuota_fin\n' +
         'Ana,Pérez,30111222,ana@example.com,Plan 3 días,01/12/2026,01/01/2027\n' +
         'Bruno,,123,bruno@example.com,,,\n' +
@@ -298,10 +298,29 @@ describe('importación y exportación CSV', () => {
     expect(parsed.rows[2].errors).toEqual([]);
   });
 
-  it('rechaza archivos sin las columnas obligatorias', () => {
-    const parsed = parseMemberImport('dni,email\n30111222,ana@example.com\n');
+  it('rechaza archivos sin las columnas obligatorias', async () => {
+    const parsed = await parseMemberImport('dni,email\n30111222,ana@example.com\n');
     expect(parsed.rows).toEqual([]);
     expect(parsed.errors).toContain('Faltan las columnas obligatorias: nombre y apellido');
+  });
+
+  it('importa socios desde un Excel (.xlsx)', async () => {
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Socios');
+    ws.addRow(['nombre', 'apellido', 'dni', 'email']);
+    ws.addRow(['Ana', 'Pérez', '30111222', 'ana@example.com']);
+    ws.addRow(['Bruno', 'López', '28999000', 'bruno@example.com']);
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    const content = buf.toString('base64');
+
+    const parsed = await parseMemberImport(content, 'socios.xlsx');
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0].input.firstName).toBe('Ana');
+    expect(parsed.rows[0].input.lastName).toBe('Pérez');
+    expect(parsed.rows[0].errors).toEqual([]);
+    expect(parsed.rows[1].input.firstName).toBe('Bruno');
   });
 });
 

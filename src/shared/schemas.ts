@@ -231,8 +231,9 @@ export const memberImportSchema = z.object({
   content: z
     .string()
     .min(1, 'El archivo está vacío')
-    .max(1_000_000, 'El archivo supera el límite de 1 MB'),
+    .max(2_000_000, 'El archivo supera el límite de 2 MB'),
   dryRun: z.boolean().optional().default(true),
+  fileName: z.string().trim().max(255).optional(),
 });
 
 export const routineInputSchema = z.object({

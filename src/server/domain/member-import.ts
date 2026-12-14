@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import ExcelJS from 'exceljs';
 import { parseCsv } from './csv';
 
 const looseText = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres`);
@@ -143,8 +144,62 @@ function normalizeStatus(value: string): { status: 'active' | 'inactive' } | { e
   return { error: 'Estado inválido: usá activo o inactivo' };
 }
 
-export function parseMemberImport(content: string): ParsedMemberImport {
-  const table = parseCsv(content);
+function cellToString(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === 'object') {
+    const v = value as { text?: string; result?: unknown; richText?: Array<{ text?: string }>; formula?: unknown };
+    if (typeof v.result === 'string' || typeof v.result === 'number') return String(v.result);
+    if (Array.isArray(v.richText)) return v.richText.map((p) => p.text ?? '').join('');
+    if (typeof v.text === 'string') return v.text;
+  }
+  return String(value);
+}
+
+async function parseXlsx(content: string): Promise<string[][]> {
+  // content may be base64 (from client) or raw binary string
+  const buf = Buffer.from(content, 'base64');
+  // basic sanity: xlsx/zip starts with PK
+  if (buf.length < 4 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+    // not a zip/xlsx binary; treat as plain text CSV
+    return parseCsv(content);
+  }
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buf as unknown as ArrayBuffer);
+  const sheet = workbook.worksheets[0];
+  if (!sheet) return [];
+  const rows: string[][] = [];
+  sheet.eachRow({ includeEmpty: false }, (row) => {
+    const values = row.values as unknown[];
+    // exceljs row.values is 1-indexed (index 0 is undefined)
+    const cells: string[] = [];
+    const max = Math.max(values?.length ?? 0, 0);
+    for (let i = 1; i < max; i++) {
+      cells.push(cellToString(values[i]).trim());
+    }
+    // also handle case where values is a normal array
+    if (max === 0 && Array.isArray(values)) {
+      for (let i = 0; i < values.length; i++) cells.push(cellToString(values[i]).trim());
+    }
+    if (cells.some((c) => c !== '')) rows.push(cells);
+  });
+  return rows;
+}
+
+function isXlsxFile(fileName?: string, content?: string): boolean {
+  if (fileName && /\.(xlsx|xlsm)$/i.test(fileName)) return true;
+  // sniff base64 of a zip/xlsx: starts with "UEs" (PK)
+  if (content && content.trimStart().startsWith('UEs')) return true;
+  return false;
+}
+
+export async function parseMemberImport(content: string, fileName?: string): Promise<ParsedMemberImport> {
+  let table: string[][];
+  try {
+    table = isXlsxFile(fileName, content) ? await parseXlsx(content) : parseCsv(content);
+  } catch {
+    return { errors: ['No se pudo leer el archivo. Verificá que sea un CSV o Excel (.xlsx) válido.'], rows: [] };
+  }
   if (table.length === 0) return { errors: ['El archivo está vacío'], rows: [] };
 
   const headers = table[0].map(normalizeHeader);

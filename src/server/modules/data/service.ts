@@ -3,6 +3,7 @@ import type {
   MemberImportReport,
   MemberImportRowReport,
 } from '../../../shared/types';
+import ExcelJS from 'exceljs';
 import { toCsv } from '../../domain/csv';
 import { parseMemberImport } from '../../domain/member-import';
 import { toIso } from '../../shared/dates';
@@ -20,12 +21,12 @@ import {
 
 export const EXPORT_ENTITIES = ['members', 'memberships', 'routines', 'events'] as const;
 export type ExportEntity = (typeof EXPORT_ENTITIES)[number];
-export type ExportFormat = 'csv' | 'json';
+export type ExportFormat = 'csv' | 'json' | 'xlsx';
 
 export type DataExport = {
   filename: string;
   format: ExportFormat;
-  body: string | unknown[];
+  body: string | unknown[] | Buffer;
 };
 
 function dateOnly(value: string | Date | null | undefined): string {
@@ -220,6 +221,24 @@ async function buildExport(entity: ExportEntity): Promise<{ rows: unknown[]; hea
   };
 }
 
+async function toXlsxBuffer(entity: ExportEntity, headers: string[], csvRows: Array<Array<string | number | null>>): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet(entity);
+  sheet.addRow(headers);
+  for (const row of csvRows) sheet.addRow(row);
+  sheet.getRow(1).font = { bold: true };
+  sheet.columns.forEach((col) => {
+    let max = 10;
+    col.eachCell?.({ includeEmpty: true }, (cell) => {
+      const len = String(cell.value ?? '').length;
+      if (len > max) max = Math.min(len, 40);
+    });
+    col.width = max + 2;
+  });
+  const out = await workbook.xlsx.writeBuffer();
+  return Buffer.from(out);
+}
+
 export async function exportData(
   entity: ExportEntity,
   format: ExportFormat,
@@ -235,10 +254,14 @@ export async function exportData(
     metadata: { format, count: rows.length },
   });
 
+  let body: string | unknown[] | Buffer = rows;
+  if (format === 'csv') body = toCsv(headers, csvRows);
+  if (format === 'xlsx') body = await toXlsxBuffer(entity, headers, csvRows);
+
   return {
     filename: `${entity}.${format}`,
     format,
-    body: format === 'csv' ? toCsv(headers, csvRows) : rows,
+    body,
   };
 }
 
@@ -269,8 +292,9 @@ export async function importMembers(
   content: string,
   dryRun: boolean,
   actor: AuthUser,
+  fileName?: string,
 ): Promise<MemberImportReport> {
-  const parsed = parseMemberImport(content);
+  const parsed = await parseMemberImport(content, fileName);
   const plans = await listActivePlans();
   const existing = await listExistingMemberKeys();
   const seenDni = new Set(
