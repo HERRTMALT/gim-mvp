@@ -39,7 +39,7 @@ export async function createMemberRoutine(request: Request, response: Response):
   const memberId = parseId((request.params as { memberId?: string }).memberId, 'socio');
   const { input, plan } = parseBody(routineSaveSchema, request.body);
   try {
-    await assertPremiumGym();
+    if (!plan) await assertPremiumGym();
     const routine = await saveRoutine(memberId, input, plan);
     response.status(201).json({ routine });
   } catch (error) {

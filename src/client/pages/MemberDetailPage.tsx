@@ -469,9 +469,14 @@ export function MemberDetailPage() {
                 <CardTitle>Rutinas</CardTitle>
                 <CardDescription>Planes de entrenamiento guardados del socio.</CardDescription>
               </div>
-              <LinkButton to={`/socios/${member.id}/rutina/nueva`} size="sm">
-                <Plus className="h-4 w-4" /> Nueva rutina
-              </LinkButton>
+              <div className="flex gap-2">
+                <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
+                  <Plus className="h-4 w-4" /> Manual
+                </LinkButton>
+                <LinkButton to={`/socios/${member.id}/rutina/nueva`} size="sm">
+                  <Plus className="h-4 w-4" /> Generar
+                </LinkButton>
+              </div>
             </CardHeader>
             <CardContent>
               {routines.length === 0 ? (
@@ -480,9 +485,14 @@ export function MemberDetailPage() {
                   title="Todavía no hay rutinas"
                   description="Generá una rutina a partir del objetivo, el nivel y las condiciones de salud del socio."
                   action={
-                    <LinkButton to={`/socios/${member.id}/rutina/nueva`} size="sm">
-                      <Plus className="h-4 w-4" /> Generar rutina
-                    </LinkButton>
+                    <div className="flex gap-2">
+                      <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
+                        <Plus className="h-4 w-4" /> Rutina manual
+                      </LinkButton>
+                      <LinkButton to={`/socios/${member.id}/rutina/nueva`} size="sm">
+                        <Plus className="h-4 w-4" /> Generar rutina
+                      </LinkButton>
+                    </div>
                   }
                 />
               ) : (

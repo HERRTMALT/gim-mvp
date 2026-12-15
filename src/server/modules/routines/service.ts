@@ -24,11 +24,24 @@ export async function saveRoutine(
   providedPlan?: RoutinePlan,
 ) {
   await ensureMember(memberId);
+  if (providedPlan) {
+    const id = await createRoutine({
+      memberId,
+      input,
+      plan: providedPlan,
+      warnings: ['Rutina creada manualmente. Revisá la coherencia antes de entregarla.'],
+      source: 'manual',
+      rulesVersion: 'manual-1',
+      seed: 0,
+    });
+    return getRoutine(id);
+  }
+
   const generated = generateRoutine(input, await listExercises(), input.seed);
   const id = await createRoutine({
     memberId,
     input,
-    plan: providedPlan ?? generated.plan,
+    plan: generated.plan,
     warnings: generated.warnings,
     source: 'auto',
     rulesVersion: generated.rulesVersion,
