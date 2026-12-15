@@ -136,12 +136,31 @@ export async function editAdmin(id: number, input: AdminUpdateInput, actorId: nu
   const admin = await findAdmin(id);
   if (!admin) throw new NotFoundError('Admin no encontrado');
 
+  let currentGymId = admin.gym_id;
+
+  if (input.gymId !== undefined && input.gymId !== admin.gym_id) {
+    const gym = await getGymStatus(input.gymId);
+    if (!gym) throw new ValidationError('El gimnasio no existe');
+    if (gym.status === 'suspended') throw new ValidationError('El gimnasio está suspendido');
+    await updateAdmin(id, { gymId: input.gymId });
+    await revokeUserSessions(id);
+    await recordAudit({
+      actorId,
+      gymId: input.gymId,
+      action: 'admin.updated',
+      entityType: 'user',
+      entityId: id,
+      metadata: { field: 'gym_id', from: admin.gym_id, to: input.gymId },
+    });
+    currentGymId = input.gymId;
+  }
+
   if (input.status !== undefined) {
     await updateAdmin(id, { status: input.status });
     if (input.status === 'disabled') await revokeUserSessions(id);
     await recordAudit({
       actorId,
-      gymId: admin.gym_id,
+      gymId: currentGymId,
       action: input.status === 'disabled' ? 'admin.disabled' : 'admin.reactivated',
       entityType: 'user',
       entityId: id,
@@ -153,7 +172,7 @@ export async function editAdmin(id: number, input: AdminUpdateInput, actorId: nu
     if (input.mustChangePassword) await revokeUserSessions(id);
     await recordAudit({
       actorId,
-      gymId: admin.gym_id,
+      gymId: currentGymId,
       action: input.mustChangePassword
         ? 'admin.force_password_change'
         : 'admin.force_password_change_cleared',
@@ -167,7 +186,7 @@ export async function editAdmin(id: number, input: AdminUpdateInput, actorId: nu
     await revokeUserSessions(id);
     await recordAudit({
       actorId,
-      gymId: admin.gym_id,
+      gymId: currentGymId,
       action: 'admin.password_reset',
       entityType: 'user',
       entityId: id,

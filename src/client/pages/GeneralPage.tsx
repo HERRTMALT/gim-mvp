@@ -89,6 +89,7 @@ const emptyGym: GymValues = { name: '', slug: '', plan: 'basic', status: 'trial'
 export function GeneralPage() {
   const queryClient = useQueryClient();
   const [editingGym, setEditingGym] = useState<Gym | null>(null);
+  const [creatingGym, setCreatingGym] = useState(false);
   const [paymentsGym, setPaymentsGym] = useState<Gym | null>(null);
   const [adminAction, setAdminAction] = useState<Admin | null>(null);
 
@@ -103,7 +104,7 @@ export function GeneralPage() {
   const adminForm = useForm<AdminValues>({ defaultValues: { email: '', password: '', gymId: '' } });
   const gymForm = useForm<GymValues>({ defaultValues: emptyGym });
   const paymentForm = useForm<PaymentValues>({ defaultValues: { periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' } });
-  const adminEditForm = useForm<{ status: 'active' | 'disabled'; password: string; mustChangePassword: boolean }>();
+  const adminEditForm = useForm<{ status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }>();
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['general-gyms'] });
@@ -118,22 +119,28 @@ export function GeneralPage() {
   });
 
   const saveGym = useMutation({
-    mutationFn: (values: GymValues) => {
+    mutationFn: ({ values, gymId }: { values: GymValues; gymId: number | null }) => {
       const body: Record<string, unknown> = {
         name: values.name, slug: values.slug, plan: values.plan, status: values.status,
         monthlyPriceCents: Math.round(Number(values.monthlyPriceCents || 0) * 100),
         graceDays: Number(values.graceDays || 0),
         contactName: values.contactName, contactEmail: values.contactEmail, contactPhone: values.contactPhone, notes: values.notes,
       };
-      if (!editingGym?.id) {
+      if (!gymId) {
         if (values.adminEmail.trim()) body.adminEmail = values.adminEmail.trim();
         if (values.adminPassword) body.adminPassword = values.adminPassword;
       }
-      return editingGym?.id
-        ? api(`/general/gyms/${editingGym.id}`, { method: 'PATCH', body })
+      return gymId
+        ? api(`/general/gyms/${gymId}`, { method: 'PATCH', body })
         : api('/general/gyms', { method: 'POST', body });
     },
-    onSuccess: () => { toast.success(editingGym?.id ? 'Gimnasio actualizado' : 'Gimnasio creado'); setEditingGym(null); gymForm.reset(emptyGym); invalidate(); },
+    onSuccess: (_data, variables) => {
+      toast.success(variables.gymId ? 'Gimnasio actualizado' : 'Gimnasio creado');
+      setEditingGym(null);
+      setCreatingGym(false);
+      gymForm.reset(emptyGym);
+      invalidate();
+    },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
@@ -145,9 +152,10 @@ export function GeneralPage() {
   });
 
   const saveAdmin = useMutation({
-    mutationFn: (values: { status: 'active' | 'disabled'; password: string; mustChangePassword: boolean }) => {
+    mutationFn: (values: { status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }) => {
       const body: Record<string, unknown> = { status: values.status, mustChangePassword: values.mustChangePassword };
       if (values.password.trim()) body.password = values.password;
+      if (values.gymId) body.gymId = Number(values.gymId);
       return api(`/general/admins/${adminAction!.id}`, { method: 'PATCH', body });
     },
     onSuccess: () => { toast.success('Admin actualizado'); setAdminAction(null); invalidate(); },
@@ -172,18 +180,25 @@ export function GeneralPage() {
   });
 
   function openGym(gym?: Gym) {
-    setEditingGym(gym ?? ({ id: 0 } as Gym));
-    gymForm.reset(gym ? {
-      name: gym.name, slug: gym.slug, plan: gym.plan, status: gym.status,
-      monthlyPriceCents: String(gym.monthly_price_cents / 100), graceDays: String(gym.grace_days),
-      contactName: gym.contact_name, contactEmail: gym.contact_email, contactPhone: gym.contact_phone, notes: gym.notes,
-      adminEmail: '', adminPassword: '',
-    } : emptyGym);
+    if (gym) {
+      setEditingGym(gym);
+      setCreatingGym(false);
+      gymForm.reset({
+        name: gym.name, slug: gym.slug, plan: gym.plan, status: gym.status,
+        monthlyPriceCents: String(gym.monthly_price_cents / 100), graceDays: String(gym.grace_days),
+        contactName: gym.contact_name, contactEmail: gym.contact_email, contactPhone: gym.contact_phone, notes: gym.notes,
+        adminEmail: '', adminPassword: '',
+      });
+    } else {
+      setEditingGym(null);
+      setCreatingGym(true);
+      gymForm.reset(emptyGym);
+    }
   }
 
   function openAdmin(admin: Admin) {
     setAdminAction(admin);
-    adminEditForm.reset({ status: admin.status, password: '', mustChangePassword: admin.must_change_password });
+    adminEditForm.reset({ status: admin.status, password: '', mustChangePassword: admin.must_change_password, gymId: String(admin.gym_id) });
   }
 
   return (
@@ -197,8 +212,8 @@ export function GeneralPage() {
           </Alert>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
-          <Card>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+          <Card className="min-w-0">
             <CardHeader className="flex-row items-center gap-2"><UserPlus className="h-5 w-5 text-emerald-600" /><CardTitle>Nuevo gim-admin</CardTitle></CardHeader>
             <CardContent className="pt-4">
               <form className="space-y-4" onSubmit={adminForm.handleSubmit((values) => createAdmin.mutate(values))} noValidate>
@@ -219,8 +234,8 @@ export function GeneralPage() {
             </CardContent>
           </Card>
 
-          <div className="space-y-6">
-            <Card>
+          <div className="min-w-0 space-y-6">
+            <Card className="min-w-0">
               <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-emerald-600" /><CardTitle>Gimnasios</CardTitle></div>
                 <Button size="sm" variant="outline" onClick={() => openGym()}><Plus className="h-4 w-4" /> Nuevo</Button>
@@ -231,16 +246,21 @@ export function GeneralPage() {
                     {gyms.map((gym) => {
                       const billing = billingState(gym);
                       return (
-                      <li key={gym.id} className="space-y-2 py-3">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <li key={gym.id} className="space-y-3 py-3">
+                        <div className="flex flex-col gap-2">
                           <div className="min-w-0">
                             <p className="truncate font-medium text-slate-800">{gym.name}</p>
-                            <p className="truncate text-xs text-slate-500">
+                            <p className="break-words text-xs text-slate-500">
                               {gym.slug} · {gym.plan} · socios activos {gym.active_members} · por vencer {gym.expiring_soon}
                             </p>
-                            <p className="truncate text-xs text-slate-500">
-                              Pago hasta: {gym.paid_until ?? '—'} · gracia {gym.grace_days}d · ${ (gym.monthly_price_cents / 100).toFixed(2) }/mes
+                            <p className="break-words text-xs text-slate-500">
+                              Pago hasta: {gym.paid_until ?? '—'} · gracia {gym.grace_days}d · ${(gym.monthly_price_cents / 100).toFixed(2)}/mes
                             </p>
+                            {(gym.contact_name || gym.contact_email || gym.contact_phone) && (
+                              <p className="break-words text-xs text-slate-500">
+                                Contacto: {[gym.contact_name, gym.contact_email, gym.contact_phone].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant={billing.variant}>{billing.label}</Badge>
@@ -264,18 +284,22 @@ export function GeneralPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="min-w-0">
               <CardHeader><CardTitle>Administradores</CardTitle></CardHeader>
               <CardContent className="pt-4">
                 {adminsQuery.isLoading ? <LoadingBlock label="Cargando administradores…" /> : admins.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay gim-admins.</p> : (
                   <ul className="divide-y divide-slate-100">
                     {admins.map((admin) => (
-                      <li key={admin.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <li key={admin.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-800">{admin.email}</p>
-                          <p className="truncate text-xs text-slate-500">{admin.gym_name ?? `Gimnasio ${admin.gym_id}`} · alta {formatDate(admin.created_at)}</p>
+                          <p className="break-all font-medium text-slate-800">{admin.email}</p>
+                          <p className="break-words text-xs text-slate-500">{admin.gym_name ?? `Gimnasio ${admin.gym_id}`} · alta {formatDate(admin.created_at)}</p>
+                          <p className="break-words text-xs text-slate-500">
+                            {admin.last_login_at ? `Último acceso: ${formatDate(admin.last_login_at)}` : 'Sin accesos todavía'}
+                            {admin.must_change_password ? ' · debe cambiar contraseña' : ''}
+                          </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                           <Badge variant={admin.status === 'active' ? 'success' : 'warning'}>{admin.status}</Badge>
                           <Button size="sm" variant="outline" onClick={() => openAdmin(admin)}>Gestionar</Button>
                         </div>
@@ -287,28 +311,40 @@ export function GeneralPage() {
             </Card>
           </div>
         </div>
-      <Modal open={Boolean(editingGym)} onClose={() => setEditingGym(null)} title={editingGym?.id ? 'Editar gimnasio' : 'Nuevo gimnasio'}>
-        <form className="space-y-4" onSubmit={gymForm.handleSubmit((values) => saveGym.mutate(values))} noValidate>
+      <Modal
+        open={creatingGym || Boolean(editingGym)}
+        onClose={() => { setEditingGym(null); setCreatingGym(false); }}
+        title={editingGym ? 'Editar gimnasio' : 'Nuevo gimnasio'}
+        size="lg"
+      >
+        <form
+          className="space-y-4"
+          onSubmit={gymForm.handleSubmit((values) => saveGym.mutate({ values, gymId: editingGym?.id ?? null }))}
+          noValidate
+        >
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Nombre" htmlFor="gym-name" error={gymForm.formState.errors.name?.message} required><Input id="gym-name" {...gymForm.register('name', { required: 'Ingresá el nombre' })} /></Field>
             <Field label="Slug" htmlFor="gym-slug" error={gymForm.formState.errors.slug?.message} hint="Minúsculas, números y guiones." required><Input id="gym-slug" {...gymForm.register('slug', { required: 'Ingresá el slug' })} /></Field>
             <Field label="Plan" htmlFor="gym-plan" hint="Basic: sin rutinas automáticas ni portal. Premium: incluye ambos."><Select id="gym-plan" {...gymForm.register('plan')}><option value="basic">basic</option><option value="premium">premium</option></Select></Field>
             <Field label="Estado" htmlFor="gym-status"><Select id="gym-status" {...gymForm.register('status')}><option value="trial">trial</option><option value="active">active</option><option value="suspended">suspended</option></Select></Field>
-            <Field label="Precio mensual (ARS)" htmlFor="gym-price"><Input id="gym-price" type="number" min={0} {...gymForm.register('monthlyPriceCents')} /></Field>
+            <Field label="Precio mensual (ARS)" htmlFor="gym-price"><Input id="gym-price" type="number" min={0} step="0.01" {...gymForm.register('monthlyPriceCents')} /></Field>
             <Field label="Días de gracia" htmlFor="gym-grace"><Input id="gym-grace" type="number" min={0} max={90} {...gymForm.register('graceDays')} /></Field>
             <Field label="Contacto" htmlFor="gym-contact-name"><Input id="gym-contact-name" {...gymForm.register('contactName')} /></Field>
             <Field label="Email contacto" htmlFor="gym-contact-email"><Input id="gym-contact-email" type="email" {...gymForm.register('contactEmail')} /></Field>
             <Field label="Teléfono contacto" htmlFor="gym-contact-phone"><Input id="gym-contact-phone" {...gymForm.register('contactPhone')} /></Field>
           </div>
           <Field label="Notas" htmlFor="gym-notes"><Input id="gym-notes" {...gymForm.register('notes')} /></Field>
-          {!editingGym?.id && (
+          {!editingGym && (
             <div className="grid gap-4 rounded-xl border border-slate-100 p-3 sm:grid-cols-2">
               <p className="text-xs font-medium text-slate-600 sm:col-span-2">Admin inicial (opcional, se crea junto al gimnasio)</p>
               <Field label="Email admin" htmlFor="gym-admin-email"><Input id="gym-admin-email" type="email" autoComplete="off" {...gymForm.register('adminEmail')} /></Field>
               <Field label="Contraseña admin" htmlFor="gym-admin-pass" hint="Mínimo 8 caracteres."><Input id="gym-admin-pass" type="password" autoComplete="new-password" {...gymForm.register('adminPassword')} /></Field>
             </div>
           )}
-          <div className="flex gap-2"><Button type="submit" disabled={saveGym.isPending}>Guardar</Button><Button type="button" variant="outline" onClick={() => setEditingGym(null)}>Cancelar</Button></div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={saveGym.isPending}>{saveGym.isPending ? 'Guardando…' : 'Guardar'}</Button>
+            <Button type="button" variant="outline" onClick={() => { setEditingGym(null); setCreatingGym(false); }}>Cancelar</Button>
+          </div>
         </form>
       </Modal>
 
@@ -340,10 +376,20 @@ export function GeneralPage() {
 
       <Modal open={Boolean(adminAction)} onClose={() => setAdminAction(null)} title={`Admin · ${adminAction?.email ?? ''}`}>
         <form className="space-y-4" onSubmit={adminEditForm.handleSubmit((values) => saveAdmin.mutate(values))}>
+          <Field label="Gimnasio" htmlFor="admin-edit-gym">
+            <Select id="admin-edit-gym" {...adminEditForm.register('gymId')}>
+              {gyms.filter((g) => g.status !== 'suspended' || g.id === adminAction?.gym_id).map((gym) => (
+                <option key={gym.id} value={gym.id}>{gym.name} ({gym.slug})</option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Estado" htmlFor="admin-status"><Select id="admin-status" {...adminEditForm.register('status')}><option value="active">active</option><option value="disabled">disabled</option></Select></Field>
           <Field label="Nueva contraseña (opcional)" htmlFor="admin-new-password" hint="Si la cargás, se resetea y se cierran sesiones."><Input id="admin-new-password" type="password" autoComplete="new-password" {...adminEditForm.register('password')} /></Field>
           <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" {...adminEditForm.register('mustChangePassword')} /> Forzar cambio de contraseña</label>
-          <div className="flex gap-2"><Button type="submit" disabled={saveAdmin.isPending}>Guardar</Button><Button type="button" variant="outline" onClick={() => setAdminAction(null)}>Cancelar</Button></div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={saveAdmin.isPending}>{saveAdmin.isPending ? 'Guardando…' : 'Guardar'}</Button>
+            <Button type="button" variant="outline" onClick={() => setAdminAction(null)}>Cancelar</Button>
+          </div>
         </form>
       </Modal>
     </div>

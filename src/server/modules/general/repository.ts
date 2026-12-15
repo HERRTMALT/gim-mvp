@@ -185,12 +185,13 @@ export function createAdmin(
 
 export async function updateAdmin(
   id: number,
-  input: { status?: string; mustChangePassword?: boolean; passwordHash?: string },
+  input: { status?: string; mustChangePassword?: boolean; passwordHash?: string; gymId?: number },
 ): Promise<void> {
   const fields: string[] = [];
   const values: Array<string | number | boolean> = [];
   if (input.status !== undefined) { values.push(input.status); fields.push(`status = $${values.length}`); }
   if (input.mustChangePassword !== undefined) { values.push(input.mustChangePassword); fields.push(`must_change_password = $${values.length}`); }
+  if (input.gymId !== undefined) { values.push(input.gymId); fields.push(`gym_id = $${values.length}`); }
   if (input.passwordHash !== undefined) {
     values.push(input.passwordHash);
     fields.push(`password_hash = $${values.length}`);

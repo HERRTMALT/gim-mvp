@@ -98,10 +98,14 @@ export const adminUpdateSchema = z
     status: z.enum(['active', 'disabled']).optional(),
     mustChangePassword: z.boolean().optional(),
     password: passwordInput.optional(),
+    gymId: z.number().int().positive().optional(),
   })
   .refine(
     (value) =>
-      value.status !== undefined || value.mustChangePassword !== undefined || value.password !== undefined,
+      value.status !== undefined ||
+      value.mustChangePassword !== undefined ||
+      value.password !== undefined ||
+      value.gymId !== undefined,
     { message: 'Indicá qué querés cambiar de la cuenta' },
   );
 
