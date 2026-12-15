@@ -1,13 +1,18 @@
 # Contexto del proyecto — gimnasio-mvp
 
-Panel interno para un gimnasio pequeño: **un único usuario** (la dueña), socios, cuotas, rutinas versionadas y PDF. Node >= 22, Express 5, React 19, TypeScript estricto, SQLite/libSQL local (Turso en Vercel).
+Sistema de gestión para gimnasios: panel admin, portal de socios, rutinas versionadas/PDF, cuotas, eventos e importación/exportación. Node >= 22, Express 5, React 19, TypeScript estricto, **PostgreSQL** (`pg`, SQL crudo parametrizado).
 
-## Estado actual vs. plan futuro
+## Estado actual (fuente de verdad)
 
-- Este repo es el **MVP** descrito en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md` (25/11/2026). Esa guía manda.
-- `docs/DOCUMENTACION_TECNICA.md` (20/11/2026) describe la **migración futura**: cuentas de socio, roles, eventos, PostgreSQL, VPS. Es diseño, **no código existente**. No lo implementes salvo pedido explícito.
-- Si un requerimiento parece del producto final, aclaralo antes de escribir código y cargá la skill `migracion-producto-final`.
-- Para decidir qué documento leer, usá la skill `contexto-gimnasio`.
+- **Código actual:** multi-usuario y multi-gimnasio. Roles: `super_admin` (plataforma `/general`), `admin` (gimnasio) y `member` (portal del socio). Auth por email+contraseña con sesión en cookie `gym_session` (token opaco hasheado en DB).
+- **DB:** PostgreSQL vía `DATABASE_URL` (local/Supabase/VPS). No hay SQLite/libSQL/Turso en el código actual.
+- **Migraciones:** SQL en `supabase/migrations/*.sql`; el build embebe en `src/server/infra/db/migrations.generated.ts` (generado, no editar).
+- **Documentos:**
+  - `docs/MIGRACION_FASES.md`: estado real de la migración y deuda (empezar por acá).
+  - `docs/PENDIENTES_LANZAMIENTO_MVP.md`: pendientes de lanzamiento y orden recomendado.
+  - `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`: guía operativa/arquitectura (actualizarla junto con cambios de comportamiento).
+  - `docs/DOCUMENTACION_TECNICA.md`: diseño objetivo histórico; puede contener secciones viejas (SQLite/Drizzle/gimnasio único). No implementarla literal sin contrastar con el código.
+- Si un requerimiento choca con estos docs o con el código, aclaralo antes de escribir código.
 
 ## Reglas que no se negocian
 

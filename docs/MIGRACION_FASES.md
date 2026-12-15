@@ -263,7 +263,7 @@ npm run build
 
 - Rate limit por IP con store compartido: implementado en PostgreSQL el 13/12/2026 (B4).
 - Limpieza periódica de sesiones expiradas y tokens usados.
-- CI con servicio PostgreSQL para correr los tests de API (hoy se saltean sin `TEST_DATABASE_URL`).
+- CI con servicio PostgreSQL para correr los tests de API: workflow creado y **CI en verde confirmado (15/12/2026)**.
 - Revisar CSP/headers y CORS implícito al cambiar de dominio.
 - Exportación de datos del gimnasio (socios, cuotas, rutinas) para portabilidad.
 - Renombrar `getDefaultGymId()` a algo como `getRequestGymId()` cuando se toque ese archivo.

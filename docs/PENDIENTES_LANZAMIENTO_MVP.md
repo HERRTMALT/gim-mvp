@@ -2,7 +2,7 @@
 
 **Propósito:** listar lo que falta implementar antes de ofrecer el panel a gimnasios reales, con criterio de terminado por ítem, para que cualquier sesión nueva sepa qué atacar y cómo verificarlo.
 
-**Última actualización:** 12 de diciembre de 2026.
+**Última actualización:** 15 de diciembre de 2026 (B5 CI verde confirmado; verificación de ítems I).
 
 > Este archivo cubre **implementación faltante de producto**, no el estado de la migración. El estado por fases y la deuda ya asumida están en `docs/MIGRACION_FASES.md`; la operación y el despliegue, en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`. Si un ítem choca con una decisión ya tomada, manda `MIGRACION_FASES.md`.
 
@@ -71,26 +71,27 @@ Todo lo que sigue es necesario; el orden está al final.
   - [x] Test: dos instancias simuladas comparten el contador (`tests/api.test.ts`, «rate limit compartido»). `npm run test:api`: 63/63 OK.
 - **Nota:** `LoginThrottle` quedó sin uso; el bloqueo por cuenta es el de `users.failed_attempts`/`locked_until` y ya persiste en PostgreSQL.
 
-### B5 — CI sin PostgreSQL
+### B5 — CI sin PostgreSQL (HECHO)
 
 - **Problema:** `tests/api.test.ts` se saltea completo sin `TEST_DATABASE_URL` (`describeApi = hasTestDatabase ? describe : describe.skip`). Ya existe `npm run test:api` contra un PostgreSQL local (`scripts` + `.env.test.local`), pero no hay CI: sin `.github/workflows`, los 35 tests de API solo corren si alguien los lanza a mano.
 - **Por qué bloquea:** los endpoints críticos (auth, roles, alta, lockout) no se prueban en cada cambio.
 - **Dónde:** CI (`.github/workflows/ci.yml`), `package.json` (`test:api`), `tests/setup.ts`, `tests/api.test.ts`.
-- **Estado:** workflow creado el 12/12/2026. Falta la primera ejecución verde en GitHub para marcar los checkboxes. El job levanta PostgreSQL 17 como servicio, exporta `TEST_DATABASE_URL`, corre `typecheck`, `npm test` (sin saltear API), verifica que el archivo de migraciones generado no cambie y corre `build`.
+- **Estado:** workflow creado el 12/12/2026 y CI corriendo en verde en GitHub (confirmado por el usuario el 15/12/2026). El job levanta PostgreSQL 17 como servicio, exporta `TEST_DATABASE_URL`, corre `typecheck`, `npm test` (sin saltear API), verifica que el archivo de migraciones generado no cambie y corre `build`.
 - **Terminado cuando:**
-  - [ ] CI levanta PostgreSQL y corre el equivalente a `npm run test:api`.
-  - [ ] 0 tests salteados por falta de base.
-  - [ ] `npm run typecheck` y `npm run build` también corren en CI.
+  - [x] CI levanta PostgreSQL y corre el equivalente a `npm run test:api`.
+  - [x] 0 tests salteados por falta de base.
+  - [x] `npm run typecheck` y `npm run build` también corren en CI.
 
-### B6 — Cobro del SaaS manual
+### B6 — Cobro del SaaS manual (PARCIAL)
 
-- **Problema:** `monthly_price_cents`, `paid_until` y `grace_days` se cargan a mano desde `/general` (`src/server/modules/general/`); no hay conciliación, recordatorio ni suspensión.
-- **Por qué bloquea:** cobrar y cortar servicio a mano no escala más allá de pocos clientes.
-- **Dónde:** `src/server/modules/general/`, `src/server/modules/gym/`, panel general.
-- **Terminado cuando:**
-  - [ ] Estado de pago por gimnasio con historial.
-  - [ ] Recordatorio antes del vencimiento y suspensión automática al pasar la gracia (con aviso).
-  - [ ] Vista en `/general` de vencidos y por vencer.
+- **Problema original:** cobro/suspensión 100% manual.
+- **Estado actual (código):** ya existe registro manual de pagos (`subscription_payments`), historial, extensión de `paid_until`, cálculo de estado de licencia (`billingState`), alerta en `/general` de vencidos/por vencer y job de billing (`runGymBilling`) que recuerda/suspende y audita (ejecutado desde `/api/cron/reminders`).
+- **Falta para cerrar:**
+  - [x] Historial de pagos por gimnasio.
+  - [x] Suspensión automática al pasar la gracia (con auditoría; aviso por email best-effort).
+  - [x] Vista en `/general` de vencidos y por vencer.
+  - [ ] Recordatorio pre-vencimiento robusto/verificado en producción (canal + monitoreo + evidencia operativa).
+  - [ ] Conciliación/gestión más completa (edición/anulación controlada, export, mejor UX operativa).
 
 ### B7 — Onboarding de gimnasios manual
 
@@ -117,6 +118,13 @@ Todo lo que sigue es necesario; el orden está al final.
 ## Importantes
 
 Primeros pedidos de un gimnasio que ya opera.
+
+### Verificación rápida de ítems I (15/12/2026, por código)
+
+- **Implementados:** I9, I10, I11, I12, I13, I14 (código), I19 parcial no: I19 sigue pendiente por foco al cerrar/Tab trap explícito.
+- **Pendientes reales:** I15, I16, I17, I18, I19, I20.
+- **I14 nota:** hay implementación (cron + recordatorios + confirmación de evento) pero falta evidencia operativa en producción.
+
 
 ### I9 — Importar desde planilla/CSV
 
@@ -163,18 +171,19 @@ Primeros pedidos de un gimnasio que ya opera.
   - [x] Acción de reset que invalida sesiones y obliga cambio.
   - [x] Queda en auditoría sin exponer la contraseña.
 
-### I14 — Recordatorios automáticos
+### I14 — Recordatorios automáticos (IMPLEMENTADO / validar en prod)
 
-- **Estado:** implementado. Cron diario `GET /api/cron/reminders` (protegido por `CRON_SECRET`) y confirmación de inscripción por email. La frecuencia se configura en Ajustes (`reminders_enabled`, `reminder_days_before`).
-- **Problema:** no hay aviso de cuota por vencer ni de inscripción a eventos.
-- **Dónde:** job/cron, `src/server/infra/email.ts`, `src/server/modules/events/`.
+- **Estado:** implementado en código. Cron `GET /api/cron/reminders` (protegido por `CRON_SECRET`) ejecuta recordatorios de cuotas y billing de gimnasios; confirmación de inscripción a evento por email. Frecuencia configurable en Ajustes (`reminders_enabled`, `reminder_days_before`).
+- **Dónde:** `src/server/modules/reminders/`, `src/server/modules/billing/`, `src/server/infra/email.ts`, `src/server/modules/events/`.
 - **Terminado cuando:**
   - [x] Recordatorio de cuota por vencer con plantilla y frecuencia configurable.
   - [x] Confirmación de inscripción a evento.
+  - [ ] Validado en producción (cron ejecutando, entrega real y monitoreo).
 
 ### I15 — Pasarela de pago de cuotas
 
 - **Problema:** todo el cobro es registro manual.
+- **Estado:** no implementado (no hay integración MercadoPago/Stripe ni webhooks de pago de cuotas).
 - **Dónde:** `src/server/modules/members/`, integración externa.
 - **Terminado cuando:**
   - [ ] Pago online conciliado con la cuota y con idempotencia.
