@@ -92,6 +92,8 @@ export function GeneralPage() {
   const [creatingGym, setCreatingGym] = useState(false);
   const [paymentsGym, setPaymentsGym] = useState<Gym | null>(null);
   const [adminAction, setAdminAction] = useState<Admin | null>(null);
+  const [adminToDelete, setAdminToDelete] = useState<Admin | null>(null);
+  const [gymToDelete, setGymToDelete] = useState<Gym | null>(null);
 
   const gymsQuery = useQuery({ queryKey: ['general-gyms'], queryFn: () => api<{ gyms: Gym[] }>('/general/gyms') });
   const adminsQuery = useQuery({ queryKey: ['general-admins'], queryFn: () => api<{ admins: Admin[] }>('/general/admins') });
@@ -169,6 +171,18 @@ export function GeneralPage() {
         body: { ...values, amountCents: Math.round(Number(values.amountCents || 0) * 100) },
       }),
     onSuccess: () => { toast.success('Pago registrado'); paymentForm.reset({ periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' }); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const deleteAdmin = useMutation({
+    mutationFn: (id: number) => api(`/general/admins/${id}`, { method: 'DELETE' }),
+    onSuccess: () => { toast.success('Administrador eliminado'); setAdminToDelete(null); setAdminAction(null); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const deleteGym = useMutation({
+    mutationFn: (id: number) => api(`/general/gyms/${id}`, { method: 'DELETE' }),
+    onSuccess: () => { toast.success('Gimnasio eliminado'); setGymToDelete(null); setEditingGym(null); invalidate(); },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
@@ -276,6 +290,7 @@ export function GeneralPage() {
                           ) : (
                             <Button size="sm" variant="ghost" disabled={setGymStatus.isPending} onClick={() => setGymStatus.mutate({ id: gym.id, status: 'suspended' })}>Suspender</Button>
                           )}
+                          <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => setGymToDelete(gym)}>Eliminar</Button>
                         </div>
                       </li>
                     );})}
@@ -299,9 +314,10 @@ export function GeneralPage() {
                             {admin.must_change_password ? ' · debe cambiar contraseña' : ''}
                           </p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
                           <Badge variant={admin.status === 'active' ? 'success' : 'warning'}>{admin.status}</Badge>
                           <Button size="sm" variant="outline" onClick={() => openAdmin(admin)}>Gestionar</Button>
+                          <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => setAdminToDelete(admin)}>Eliminar</Button>
                         </div>
                       </li>
                     ))}
@@ -389,8 +405,49 @@ export function GeneralPage() {
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={saveAdmin.isPending}>{saveAdmin.isPending ? 'Guardando…' : 'Guardar'}</Button>
             <Button type="button" variant="outline" onClick={() => setAdminAction(null)}>Cancelar</Button>
+            {adminAction && (
+              <Button type="button" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => setAdminToDelete(adminAction)}>
+                Eliminar admin
+              </Button>
+            )}
           </div>
         </form>
+      </Modal>
+
+      <Modal open={Boolean(adminToDelete)} onClose={() => setAdminToDelete(null)} title="Eliminar administrador" size="sm">
+        <div className="space-y-4">
+          <Alert variant="danger" title="Acción permanente">
+            Se va a eliminar la cuenta de <strong>{adminToDelete?.email}</strong>. También se cerrarán sus sesiones.
+          </Alert>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setAdminToDelete(null)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              disabled={deleteAdmin.isPending || !adminToDelete}
+              onClick={() => adminToDelete && deleteAdmin.mutate(adminToDelete.id)}
+            >
+              {deleteAdmin.isPending ? 'Eliminando…' : 'Eliminar administrador'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(gymToDelete)} onClose={() => setGymToDelete(null)} title="Eliminar gimnasio" size="md">
+        <div className="space-y-4">
+          <Alert variant="danger" title="Acción permanente">
+            Se va a eliminar <strong>{gymToDelete?.name}</strong> ({gymToDelete?.slug}) y sus datos asociados (admins/socios/planes/rutinas/pagos/etc.). Esta acción no se puede deshacer.
+          </Alert>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setGymToDelete(null)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              disabled={deleteGym.isPending || !gymToDelete}
+              onClick={() => gymToDelete && deleteGym.mutate(gymToDelete.id)}
+            >
+              {deleteGym.isPending ? 'Eliminando…' : 'Eliminar gimnasio'}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

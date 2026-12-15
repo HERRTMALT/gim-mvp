@@ -18,6 +18,8 @@ import {
   getAdmins,
   getGyms,
   getPayments,
+  removeAdmin,
+  removeGym,
 } from './service';
 
 export async function gyms(_request: Request, response: Response): Promise<void> {
@@ -65,4 +67,14 @@ export async function createPayment(request: Request, response: Response): Promi
   const gymId = parseId(request.params.id, 'gimnasio');
   const input = parseBody(subscriptionPaymentSchema, request.body);
   response.status(201).json({ payment: await addPayment(gymId, input, request.actor!.id) });
+}
+
+export async function deleteAdmin(request: Request, response: Response): Promise<void> {
+  const id = parseId(request.params.id, 'admin');
+  response.json(await removeAdmin(id, request.actor!.id));
+}
+
+export async function deleteGym(request: Request, response: Response): Promise<void> {
+  const id = parseId(request.params.id, 'gimnasio');
+  response.json(await removeGym(id, request.actor!.id));
 }

@@ -14,6 +14,8 @@ import {
   createAdmin,
   createGym,
   createPayment,
+  deleteAdmin as deleteAdminRow,
+  deleteGym as deleteGymRow,
   findAdmin,
   getGymById,
   getGymStatus,
@@ -219,4 +221,35 @@ export async function addPayment(
     metadata: { periodStart: input.periodStart, periodEnd: input.periodEnd, amountCents: input.amountCents },
   });
   return payment;
+}
+
+export async function removeAdmin(id: number, actorId: number) {
+  const admin = await findAdmin(id);
+  if (!admin) throw new NotFoundError('Admin no encontrado');
+  await revokeUserSessions(id);
+  await deleteAdminRow(id);
+  await recordAudit({
+    actorId,
+    gymId: admin.gym_id,
+    action: 'admin.deleted',
+    entityType: 'user',
+    entityId: id,
+    metadata: { email: admin.email },
+  });
+  return { id };
+}
+
+export async function removeGym(id: number, actorId: number) {
+  const gym = await getGymById(id);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  await recordAudit({
+    actorId,
+    gymId: null,
+    action: 'gym.deleted',
+    entityType: 'gym',
+    entityId: id,
+    metadata: { name: gym.name, slug: gym.slug },
+  });
+  await deleteGymRow(id);
+  return { id };
 }

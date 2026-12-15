@@ -250,6 +250,41 @@ export async function revokeGymUserSessions(gymId: number): Promise<void> {
   );
 }
 
+export async function deleteAdmin(id: number): Promise<AdminRow | undefined> {
+  return queryOne<AdminRow>(
+    `DELETE FROM users
+     WHERE id = $1 AND role = 'admin'
+     RETURNING id, email, gym_id, status, must_change_password, last_login_at, created_at, null::text AS gym_name`,
+    [id],
+  );
+}
+
+export async function deleteGym(id: number): Promise<GymRow | undefined> {
+  return transaction(async () => {
+    // Orden explícito para respetar FKs restrict y evitar huérfanos.
+    await execute('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE gym_id = $1)', [id]);
+    await execute('DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE gym_id = $1)', [id]);
+    await execute('DELETE FROM event_registrations WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM events WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM workout_logs WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM routines WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM memberships WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM subscription_payments WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM users WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM members WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM plans WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM audit_logs WHERE gym_id = $1', [id]);
+    return queryOne<GymRow>(
+      `DELETE FROM gyms WHERE id = $1
+       RETURNING id, name, slug, status, plan, member_portal_enabled,
+         monthly_price_cents, paid_until, grace_days,
+         contact_name, contact_email, contact_phone, notes, created_at,
+         0::int AS active_members, 0::int AS expiring_soon`,
+      [id],
+    );
+  });
+}
+
 const DEFAULT_PLANS = [
   { name: 'Pase por día', daysPerWeek: 1, priceCents: 5_000 },
   { name: 'Plan 2 días', daysPerWeek: 2, priceCents: 25_000 },
