@@ -37,6 +37,8 @@ describeApi('API con PostgreSQL', () => {
     await runMigrations();
     await seedDatabase();
     await db.execute('DELETE FROM rate_limit_counters');
+    // El gym semilla nace basic (producto). Las suites usan el default como gimnasio premium.
+    await db.execute("UPDATE gyms SET plan = 'premium' WHERE slug = 'default'");
     app = createApp();
     closeDb = db.closeDb;
   });
@@ -284,6 +286,39 @@ describeApi('API con PostgreSQL', () => {
       expect(response.body.error.code).toBe('ROUTINE_SAFETY');
     });
 
+    it('rechaza generar rutinas en plan basic', async () => {
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const slug = `basic-rutina-${stamp}`;
+      const gymRes = await superAgent
+        .post('/api/general/gyms')
+        .send({ name: `Gym Basic Rutina ${stamp}`, slug, plan: 'basic', status: 'active' })
+        .expect(201);
+      const adminEmail = `admin-basic-rutina-${stamp}@example.com`;
+      await superAgent
+        .post('/api/general/admins')
+        .send({ email: adminEmail, password: 'clave-admin-123', gymId: gymRes.body.gym.id })
+        .expect(201);
+
+      const basicAdmin = await loginAgent(adminEmail, 'clave-admin-123');
+      const created = await basicAdmin
+        .post('/api/members')
+        .send({ firstName: 'Plan', lastName: 'Basic' })
+        .expect(201);
+      const response = await basicAdmin
+        .post(`/api/members/${created.body.member.id}/routines/preview`)
+        .send({
+          goal: 'general_health',
+          level: 'beginner',
+          daysPerWeek: 3,
+          sessionMinutes: 60,
+          equipment: ['bodyweight'],
+          conditions: [],
+          medicalClearance: true,
+        })
+        .expect(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    });
+
     it('archiva un socio sin borrar su historial', async () => {
       const agent = await loginAgent();
       const created = await agent
@@ -390,6 +425,27 @@ describeApi('API con PostgreSQL', () => {
         .send({ enabled: true, password: PORTAL_PASSWORD })
         .expect(200);
       expect(response.body).toMatchObject({ slug: 'default', enabled: true, hasPassword: true });
+    });
+
+    it('rechaza habilitar portal en plan basic', async () => {
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const slug = `basic-${stamp}`;
+      const gymRes = await superAgent
+        .post('/api/general/gyms')
+        .send({ name: `Gym Basic ${stamp}`, slug, plan: 'basic', status: 'active' })
+        .expect(201);
+      const adminEmail = `admin-basic-${stamp}@example.com`;
+      await superAgent
+        .post('/api/general/admins')
+        .send({ email: adminEmail, password: 'clave-admin-123', gymId: gymRes.body.gym.id })
+        .expect(201);
+
+      const basicAdmin = await loginAgent(adminEmail, 'clave-admin-123');
+      const response = await basicAdmin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(400);
+      expect(response.body.error.message).toContain('plan Basic');
     });
 
     it('el socio se registra con la contraseña del gimnasio', async () => {
