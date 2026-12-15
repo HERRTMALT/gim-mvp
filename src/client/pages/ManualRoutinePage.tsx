@@ -152,6 +152,9 @@ export function ManualRoutinePage() {
   const addBlock = (dayIdx: number) =>
     setPlan((p) => ({ ...p, days: p.days.map((d, di) => di !== dayIdx ? d : ({ ...d, blocks: [...d.blocks, { type: 'accessory', exercises: [newExercise()] }] })) }));
 
+  const removeBlock = (dayIdx: number, blockIdx: number) =>
+    setPlan((p) => ({ ...p, days: p.days.map((d, di) => di !== dayIdx ? d : ({ ...d, blocks: d.blocks.filter((_, bi) => bi !== blockIdx) })) }));
+
   return (
     <div className="space-y-6">
       <Link to={`/socios/${id}`} className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800">
@@ -186,9 +189,23 @@ export function ManualRoutinePage() {
       {plan.days.map((day, dayIdx) => (
         <Card key={dayIdx}>
           <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex-1"><Field label={`Nombre día ${dayIdx + 1}`} htmlFor={`day-name-${dayIdx}`}><Input id={`day-name-${dayIdx}`} value={day.name} onChange={(e) => updateDay(dayIdx, { name: e.target.value })} /></Field></div>
-              {plan.days.length > 1 && <Button variant="ghost" size="sm" onClick={() => setPlan((p) => ({ ...p, days: p.days.filter((_, i) => i !== dayIdx) }))}><Trash2 className="h-4 w-4" /></Button>}
+            <div className="flex items-end gap-3">
+              <div className="flex-1">
+                <Field label={`Nombre día ${dayIdx + 1}`} htmlFor={`day-name-${dayIdx}`}>
+                  <Input id={`day-name-${dayIdx}`} value={day.name} onChange={(e) => updateDay(dayIdx, { name: e.target.value })} />
+                </Field>
+              </div>
+              {plan.days.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  tabIndex={-1}
+                  aria-label={`Borrar día ${dayIdx + 1}`}
+                  onClick={() => setPlan((p) => ({ ...p, days: p.days.filter((_, i) => i !== dayIdx) }))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -196,21 +213,64 @@ export function ManualRoutinePage() {
               <div key={blockIdx} className="rounded-xl border border-slate-200 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-medium text-slate-700">{BLOCK_LABELS[block.type]}</p>
-                  <Button variant="ghost" size="sm" onClick={() => addExercise(dayIdx, blockIdx)}><Plus className="h-4 w-4" /> Ejercicio</Button>
+                  {day.blocks.length > 1 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      tabIndex={-1}
+                      aria-label="Borrar bloque"
+                      onClick={() => removeBlock(dayIdx, blockIdx)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
+
                 {block.exercises.map((ex, exIdx) => (
-                  <div key={exIdx} className="grid gap-2 sm:grid-cols-6 items-end border-t border-slate-100 pt-3">
-                    <div className="sm:col-span-2"><Field label="Ejercicio" htmlFor={`ex-n-${dayIdx}-${blockIdx}-${exIdx}`}><Input id={`ex-n-${dayIdx}-${blockIdx}-${exIdx}`} value={ex.name} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { name: e.target.value })} placeholder="Nombre" /></Field></div>
-                    <Field label="Series" htmlFor={`ex-s-${dayIdx}-${blockIdx}-${exIdx}`}><Input id={`ex-s-${dayIdx}-${blockIdx}-${exIdx}`} type="number" min={1} max={20} value={ex.sets} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { sets: Number(e.target.value || 1) })} /></Field>
-                    <Field label="Reps" htmlFor={`ex-r-${dayIdx}-${blockIdx}-${exIdx}`}><Input id={`ex-r-${dayIdx}-${blockIdx}-${exIdx}`} value={ex.reps} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { reps: e.target.value })} /></Field>
-                    <Field label="Desc (s)" htmlFor={`ex-d-${dayIdx}-${blockIdx}-${exIdx}`}><Input id={`ex-d-${dayIdx}-${blockIdx}-${exIdx}`} type="number" min={0} value={ex.restSec} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { restSec: Number(e.target.value || 0) })} /></Field>
-                    <Button variant="ghost" size="sm" onClick={() => removeExercise(dayIdx, blockIdx, exIdx)} disabled={block.exercises.length === 1}><Trash2 className="h-4 w-4" /></Button>
+                  <div key={exIdx} className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_5rem_6rem_5rem_auto] items-end border-t border-slate-100 pt-3">
+                    <Field label={exIdx === 0 ? 'Ejercicio' : undefined} htmlFor={`ex-n-${dayIdx}-${blockIdx}-${exIdx}`}>
+                      <Input id={`ex-n-${dayIdx}-${blockIdx}-${exIdx}`} value={ex.name} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { name: e.target.value })} placeholder="Nombre del ejercicio" />
+                    </Field>
+                    <Field label={exIdx === 0 ? 'Series' : undefined} htmlFor={`ex-s-${dayIdx}-${blockIdx}-${exIdx}`}>
+                      <Input id={`ex-s-${dayIdx}-${blockIdx}-${exIdx}`} type="number" min={1} max={20} value={ex.sets} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { sets: Number(e.target.value || 1) })} />
+                    </Field>
+                    <Field label={exIdx === 0 ? 'Reps' : undefined} htmlFor={`ex-r-${dayIdx}-${blockIdx}-${exIdx}`}>
+                      <Input id={`ex-r-${dayIdx}-${blockIdx}-${exIdx}`} value={ex.reps} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { reps: e.target.value })} placeholder="10-12" />
+                    </Field>
+                    <Field label={exIdx === 0 ? 'Desc (s)' : undefined} htmlFor={`ex-d-${dayIdx}-${blockIdx}-${exIdx}`}>
+                      <Input id={`ex-d-${dayIdx}-${blockIdx}-${exIdx}`} type="number" min={0} value={ex.restSec} onChange={(e) => updateExercise(dayIdx, blockIdx, exIdx, { restSec: Number(e.target.value || 0) })} />
+                    </Field>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      tabIndex={-1}
+                      aria-label="Borrar ejercicio"
+                      className="mb-0.5"
+                      onClick={() => removeExercise(dayIdx, blockIdx, exIdx)}
+                      disabled={block.exercises.length === 1}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 ))}
+
+                <div className="pt-1">
+                  <Button variant="outline" size="sm" onClick={() => addExercise(dayIdx, blockIdx)}>
+                    <Plus className="h-4 w-4" /> Nuevo ejercicio
+                  </Button>
+                </div>
               </div>
             ))}
-            <Button variant="outline" size="sm" onClick={() => addBlock(dayIdx)}><Plus className="h-4 w-4" /> Bloque</Button>
-            <Field label="Notas del día" htmlFor={`day-notes-${dayIdx}`}><Textarea id={`day-notes-${dayIdx}`} className="min-h-16" value={day.notes} onChange={(e) => updateDay(dayIdx, { notes: e.target.value })} /></Field>
+
+            <div>
+              <Button variant="outline" size="sm" onClick={() => addBlock(dayIdx)}>
+                <Plus className="h-4 w-4" /> Nuevo bloque
+              </Button>
+            </div>
+
+            <Field label="Notas del día" htmlFor={`day-notes-${dayIdx}`}>
+              <Textarea id={`day-notes-${dayIdx}`} className="min-h-16" value={day.notes} onChange={(e) => updateDay(dayIdx, { notes: e.target.value })} />
+            </Field>
           </CardContent>
         </Card>
       ))}
