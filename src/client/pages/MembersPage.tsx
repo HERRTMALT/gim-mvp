@@ -127,9 +127,14 @@ export function MembersPage() {
         title="Socios"
         description="Registro de socios, estado de cuota y acceso a sus rutinas."
         actions={
-          <LinkButton to="/socios/nuevo">
-            <Plus className="h-4 w-4" /> Nuevo socio
-          </LinkButton>
+          <div className="flex gap-2">
+            <LinkButton to="/socios/pase-dia" variant="outline">
+              <Plus className="h-4 w-4" /> Pase por día
+            </LinkButton>
+            <LinkButton to="/socios/nuevo">
+              <Plus className="h-4 w-4" /> Nuevo socio
+            </LinkButton>
+          </div>
         }
       />
 

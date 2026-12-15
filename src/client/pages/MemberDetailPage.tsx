@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -93,6 +93,11 @@ function MembershipForm({
   const [formError, setFormError] = useState('');
 
   const selectedPlan = plans.find((plan) => plan.id === planId);
+
+  // Pase por día: vigencia de 1 día.
+  useEffect(() => {
+    if (selectedPlan?.daysPerWeek === 1 && startsOn) setEndsOn(startsOn);
+  }, [selectedPlan?.daysPerWeek, startsOn]);
   const totalDays = daysBetween(startsOn, endsOn);
 
   const mutation = useMutation({
@@ -163,7 +168,7 @@ function MembershipForm({
                   onChange={(event) => {
                     const value = event.target.value;
                     setStartsOn(value);
-                    if (value) setEndsOn(addMonthsISO(value, 1));
+                    if (value) setEndsOn(selectedPlan?.daysPerWeek === 1 ? value : addMonthsISO(value, 1));
                   }}
                 />
               </Field>
@@ -186,7 +191,7 @@ function MembershipForm({
               </div>
               <p className="mt-1 text-xs text-slate-500">
                 {selectedPlan
-                  ? `${selectedPlan.daysPerWeek} días por semana · ${totalDays} ${totalDays === 1 ? 'día' : 'días'} de vigencia`
+                  ? `${selectedPlan.daysPerWeek === 1 ? 'Pase por día' : `${selectedPlan.daysPerWeek} días por semana`} · ${totalDays + 1} ${totalDays + 1 === 1 ? 'día' : 'días'} de vigencia`
                   : 'Elegí un plan para ver el precio.'}
               </p>
             </div>

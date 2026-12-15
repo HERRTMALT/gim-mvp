@@ -236,7 +236,7 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
   const [form, setForm] = useState<WizardForm>({
     goal: 'general_health',
     level: 'beginner',
-    daysPerWeek: initialDays && [3, 4, 5].includes(initialDays) ? initialDays : 3,
+    daysPerWeek: initialDays && [2, 3, 4, 5].includes(initialDays) ? initialDays : 3,
     sessionMinutes: 60,
     equipment: ['bodyweight', 'dumbbells', 'machines', 'bench', 'bands'],
     sport: 'none',
@@ -477,12 +477,12 @@ function RoutineWizardContent({ detail }: { detail: MemberDetail }) {
               </div>
               <div>
                 <CardTitle>Frecuencia semanal</CardTitle>
-                <CardDescription>Se arma un split específico para 3, 4 o 5 días.</CardDescription>
+                <CardDescription>Split disponible para 2 a 5 días.</CardDescription>
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-3 gap-2">
-                {[3, 4, 5].map((days) => (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[2, 3, 4, 5].map((days) => (
                   <button
                     key={days}
                     type="button"

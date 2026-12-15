@@ -49,6 +49,18 @@ const CONDITION_CONTRAINDICATIONS: Record<Condition, string[]> = {
 };
 
 const SPLITS: Record<number, DayTemplate[]> = {
+  2: [
+    {
+      name: 'Día 1 · Cuerpo completo',
+      focus: ['Cuerpo completo'],
+      slots: ['squat', 'push_horizontal', 'pull_horizontal', 'core', 'accessory'],
+    },
+    {
+      name: 'Día 2 · Cuerpo completo',
+      focus: ['Cuerpo completo'],
+      slots: ['hinge', 'push_vertical', 'pull_vertical', 'lunge', 'core'],
+    },
+  ],
   3: [
     {
       name: 'Día 1 · Cuerpo completo',
@@ -404,7 +416,7 @@ export function generateRoutine(
   const templates = SPLITS[input.daysPerWeek];
 
   if (!templates) {
-    throw new RoutineSafetyError('La frecuencia semanal debe ser de 3, 4 o 5 días.');
+    throw new RoutineSafetyError('La frecuencia semanal debe ser de 2 a 5 días.');
   }
 
   if (!input.medicalClearance) {
@@ -419,6 +431,11 @@ export function generateRoutine(
   }
   if (input.equipment.length === 1 && input.equipment[0] === 'bodyweight') {
     warnings.push('La rutina usa solo peso corporal porque no se cargó otro equipamiento.');
+  }
+  if (input.daysPerWeek <= 2) {
+    warnings.push(
+      'Plan de 2 días: priorizá ejercicios compuestos y completá los dos días para cubrir el cuerpo entero.',
+    );
   }
   if (input.sessionMinutes <= 45 && input.daysPerWeek === 5) {
     warnings.push(

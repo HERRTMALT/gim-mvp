@@ -11,6 +11,7 @@ import { parseBody, parseId } from '../../shared/validation';
 import {
   addMember,
   addMembership,
+  addQuickDayPass,
   editMember,
   exportMemberHealth,
   findMemberDuplicates,
@@ -58,6 +59,11 @@ export async function createMembership(request: Request, response: Response): Pr
   const id = parseId(request.params.id);
   const input = parseBody(membershipInputSchema, request.body);
   response.status(201).json(await addMembership(id, input));
+}
+
+export async function createQuickDayPass(request: Request, response: Response): Promise<void> {
+  const input = parseBody((await import('../../../shared/schemas')).quickDayPassSchema, request.body);
+  response.status(201).json(await addQuickDayPass(input));
 }
 
 export async function exportHealth(request: Request, response: Response): Promise<void> {

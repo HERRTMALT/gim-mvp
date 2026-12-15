@@ -3,6 +3,7 @@ import {
   archiveMember,
   createMember,
   createMembership,
+  createQuickDayPass,
   deleteHealth,
   exportHealth,
   getMember,
@@ -17,6 +18,7 @@ export const membersRouter = Router();
 
 membersRouter.get('/', listMembers);
 membersRouter.post('/', createMember);
+membersRouter.post('/quick-day-pass', createQuickDayPass);
 membersRouter.get('/:id', getMember);
 membersRouter.patch('/:id', updateMember);
 membersRouter.post('/:id/archive', archiveMember);

@@ -26,6 +26,7 @@ import { MemberRoutinePage } from './pages/MemberRoutinePage';
 import { MemberTrainingPage } from './pages/MemberTrainingPage';
 import { MembersPage } from './pages/MembersPage';
 import { PlansPage } from './pages/PlansPage';
+import { QuickDayPassPage } from './pages/QuickDayPassPage';
 import { PortalSettingsPage } from './pages/PortalSettingsPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { RoutineEditorPage } from './pages/RoutineEditorPage';
@@ -114,6 +115,7 @@ export default function App() {
                     <Route index element={<DashboardPage />} />
                     <Route path="socios" element={<MembersPage />} />
                     <Route path="socios/nuevo" element={<MemberFormPage />} />
+                    <Route path="socios/pase-dia" element={<QuickDayPassPage />} />
                     <Route path="socios/:id" element={<MemberDetailPage />} />
                     <Route path="socios/:id/editar" element={<MemberFormPage />} />
                     <Route path="socios/:id/rutina/nueva" element={<RoutineWizardPage />} />

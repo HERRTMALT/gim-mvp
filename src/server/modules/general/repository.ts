@@ -250,6 +250,8 @@ export async function revokeGymUserSessions(gymId: number): Promise<void> {
 }
 
 const DEFAULT_PLANS = [
+  { name: 'Pase por día', daysPerWeek: 1, priceCents: 5_000 },
+  { name: 'Plan 2 días', daysPerWeek: 2, priceCents: 25_000 },
   { name: 'Plan 3 días', daysPerWeek: 3, priceCents: 30_000 },
   { name: 'Plan 4 días', daysPerWeek: 4, priceCents: 35_000 },
   { name: 'Plan 5 días', daysPerWeek: 5, priceCents: 40_000 },

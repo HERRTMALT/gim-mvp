@@ -1,7 +1,8 @@
 import type { MemberInput, MemberUpdateInput, MembershipInput, MembershipVoidInput } from '../../../shared/schemas';
 import type { AuthUser, MemberListItem } from '../../../shared/types';
+import { today as todayISO } from '../../shared/dates';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors';
-import { getPlanById } from '../plans/repository';
+import { getPlanById, listPlans as listPlansRows } from '../plans/repository';
 import { recordAudit } from '../audit/repository';
 import {
   archiveMember,
@@ -200,11 +201,72 @@ export async function addMembership(id: number, input: MembershipInput) {
   await createMembership(
     id,
     plan.id,
-    plan.price_cents,
+    input.amountCents ?? plan.price_cents,
     input.startsOn,
     input.endsOn,
     input.notes ?? '',
   );
 
   return getMemberWithHistory(id);
+}
+
+export async function addQuickDayPass(input: {
+  firstName: string;
+  lastName?: string;
+  dni?: string;
+  phone?: string;
+  date?: string;
+  amountCents?: number;
+  notes?: string;
+}) {
+  const date = input.date ?? todayISO();
+  const plans = (await listPlansRows()).filter((plan) => plan.active);
+  const dayPlan = plans.find((plan) => plan.daysPerWeek === 1);
+  if (!dayPlan) throw new NotFoundError('No hay un plan de pase por día activo');
+
+  let memberId: number | undefined;
+  const dni = (input.dni ?? '').trim();
+  if (dni) {
+    const existing = await findMembersByKeys({ dni });
+    if (existing.length === 1) memberId = existing[0]!.id;
+    if (existing.length > 1) {
+      throw new ConflictError('Hay más de un socio con ese DNI. Revisá duplicados.');
+    }
+  }
+
+  if (!memberId) {
+    memberId = await createMember({
+      firstName: input.firstName,
+      lastName: input.lastName ?? '',
+      dni,
+      birthDate: null,
+      phone: input.phone ?? '',
+      email: '',
+      address: '',
+      emergencyName: '',
+      emergencyPhone: '',
+      notes: input.notes ?? 'Registro rápido (pase por día)',
+      status: 'active',
+      health: {
+        conditions: [],
+        injuries: '',
+        medications: '',
+        medicalClearance: false,
+        medicalClearanceExpiresOn: null,
+        consentSigned: false,
+        notes: '',
+      },
+    });
+  }
+
+  await createMembership(
+    memberId,
+    dayPlan.id,
+    input.amountCents ?? dayPlan.priceCents,
+    date,
+    date,
+    input.notes ?? 'Pase por día',
+  );
+
+  return getMemberWithHistory(memberId);
 }

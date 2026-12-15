@@ -54,7 +54,7 @@ function PlanCard({ plan }: { plan: Plan }) {
             <CardDescription>
               <span className="inline-flex items-center gap-1.5">
                 <CalendarDays className="h-3.5 w-3.5" />
-                {plan.daysPerWeek} días por semana
+                {plan.daysPerWeek === 1 ? 'Pase por día (1 visita)' : `${plan.daysPerWeek} días por semana`}
               </span>
             </CardDescription>
           </div>
@@ -117,7 +117,7 @@ export function PlansPage() {
     <div className="space-y-6">
       <PageHeader
         title="Planes y precios"
-        description="Los tres planes del gimnasio y su precio mensual. El precio se copia a la cuota al momento de registrarla."
+        description="Planes de cuota y pase por día. El precio se copia al registrar una cuota."
         actions={
           <LinkButton to="/socios" variant="outline">
             <Users className="h-4 w-4" /> Ver socios

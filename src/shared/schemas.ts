@@ -224,11 +224,22 @@ export const membershipInputSchema = z
     startsOn: dateString,
     endsOn: dateString,
     notes: z.string().trim().max(500).optional().default(''),
+    amountCents: z.number().int().min(0).max(100_000_000).optional(),
   })
   .refine((value) => value.endsOn >= value.startsOn, {
     message: 'La fecha de fin no puede ser anterior al inicio',
     path: ['endsOn'],
   });
+
+export const quickDayPassSchema = z.object({
+  firstName: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
+  lastName: z.string().trim().max(80).optional().default(''),
+  dni: z.string().trim().max(30).optional().default(''),
+  phone: z.string().trim().max(40).optional().default(''),
+  date: dateString.optional(),
+  amountCents: z.number().int().min(0).max(100_000_000).optional(),
+  notes: z.string().trim().max(500).optional().default(''),
+});
 
 export const membershipVoidSchema = z.object({
   reason: z.string().trim().min(3, 'Indicá el motivo').max(300),
@@ -250,7 +261,7 @@ export const memberImportSchema = z.object({
 export const routineInputSchema = z.object({
   goal: z.enum(GOALS),
   level: z.enum(LEVELS),
-  daysPerWeek: z.number().int().min(3).max(5),
+  daysPerWeek: z.number().int().min(2).max(5),
   sessionMinutes: z.number().int().min(30).max(120),
   equipment: z.array(z.enum(EQUIPMENT)).min(1, 'Elegí al menos un equipamiento'),
   sport: z.enum(SPORTS).default('none'),
