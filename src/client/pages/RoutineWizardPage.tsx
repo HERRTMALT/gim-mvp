@@ -718,8 +718,12 @@ export function RoutineWizardPage() {
     queryFn: () => api<MemberDetail>(`/members/${id}`),
     enabled: Boolean(id),
   });
+  const gymQuery = useQuery({
+    queryKey: ['gym-portal'],
+    queryFn: () => api<{ plan: 'basic' | 'premium' }>('/gym/portal'),
+  });
 
-  if (memberQuery.isLoading) return <LoadingBlock label="Cargando socio…" />;
+  if (memberQuery.isLoading || gymQuery.isLoading) return <LoadingBlock label="Cargando socio…" />;
 
   if (memberQuery.error || !memberQuery.data) {
     return (
@@ -730,6 +734,18 @@ export function RoutineWizardPage() {
         <Alert variant="danger" title="No pudimos cargar el socio">
           {getErrorMessage(memberQuery.error)}
         </Alert>
+      </div>
+    );
+  }
+
+  if (gymQuery.data?.plan !== 'premium') {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Generación automática" description="Esta función no está incluida en tu plan." actions={<LinkButton to={`/socios/${id}`} variant="outline">Volver</LinkButton>} />
+        <Alert variant="warning" title="Plan Basic">
+          La generación automática de rutinas está disponible solo en plan Premium. Podés crear la rutina manualmente.
+        </Alert>
+        <LinkButton to={`/socios/${id}/rutina/manual`}>Crear rutina manual</LinkButton>
       </div>
     );
   }

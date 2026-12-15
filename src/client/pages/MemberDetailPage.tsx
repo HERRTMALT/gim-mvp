@@ -18,6 +18,7 @@ import {
   Phone,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserRound,
 } from 'lucide-react';
@@ -243,6 +244,7 @@ export function MemberDetailPage() {
   const [voidTarget, setVoidTarget] = useState<Membership | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [mergeTarget, setMergeTarget] = useState<MemberListItem | null>(null);
+  const [autoRoutineBlocked, setAutoRoutineBlocked] = useState(false);
   const today = todayISO();
 
   const memberQuery = useQuery({
@@ -255,6 +257,12 @@ export function MemberDetailPage() {
     queryKey: ['plans'],
     queryFn: () => api<{ plans: Plan[] }>('/plans'),
   });
+
+  const gymQuery = useQuery({
+    queryKey: ['gym-portal'],
+    queryFn: () => api<{ plan: 'basic' | 'premium' }>('/gym/portal'),
+  });
+  const canAutoRoutine = gymQuery.data?.plan === 'premium';
 
   const duplicatesQuery = useQuery({
     queryKey: ['member-duplicates', id],
@@ -473,9 +481,9 @@ export function MemberDetailPage() {
                 <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
                   <Plus className="h-4 w-4" /> Manual
                 </LinkButton>
-                <LinkButton to={`/socios/${member.id}/rutina/nueva`} size="sm">
-                  <Plus className="h-4 w-4" /> Generar
-                </LinkButton>
+                <Button size="sm" onClick={() => (canAutoRoutine ? navigate(`/socios/${member.id}/rutina/nueva`) : setAutoRoutineBlocked(true))}>
+                  <Sparkles className="h-4 w-4" /> Automática
+                </Button>
               </div>
             </CardHeader>
             <CardContent>
@@ -483,16 +491,11 @@ export function MemberDetailPage() {
                 <EmptyState
                   icon={Dumbbell}
                   title="Todavía no hay rutinas"
-                  description="Generá una rutina a partir del objetivo, el nivel y las condiciones de salud del socio."
+                  description="Creá una rutina manual o generá una automática (automática solo plan Premium)."
                   action={
-                    <div className="flex gap-2">
-                      <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
-                        <Plus className="h-4 w-4" /> Rutina manual
-                      </LinkButton>
-                      <LinkButton to={`/socios/${member.id}/rutina/nueva`} size="sm">
-                        <Plus className="h-4 w-4" /> Generar rutina
-                      </LinkButton>
-                    </div>
+                    <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
+                      <Plus className="h-4 w-4" /> Crear rutina manual
+                    </LinkButton>
                   }
                 />
               ) : (
@@ -919,6 +922,21 @@ export function MemberDetailPage() {
           </Card>
         </div>
       </div>
+
+      <Modal
+        open={autoRoutineBlocked}
+        onClose={() => setAutoRoutineBlocked(false)}
+        title="Función Premium"
+        description="La generación automática de rutinas está disponible solo en el plan Premium."
+      >
+        <Alert variant="warning" title="Plan Basic">
+          Tu gimnasio está en plan Basic. Podés crear rutinas manuales sin límite.
+        </Alert>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setAutoRoutineBlocked(false)}>Cerrar</Button>
+          <LinkButton to={`/socios/${member.id}/rutina/manual`}>Crear rutina manual</LinkButton>
+        </div>
+      </Modal>
 
       <Modal
         open={membershipOpen}
