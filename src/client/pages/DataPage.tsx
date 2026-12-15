@@ -20,7 +20,7 @@ import {
 const EXPORTS: Array<{ entity: string; title: string; description: string }> = [
   { entity: 'members', title: 'Socios', description: 'Ficha, contacto y estado. Sin datos de salud.' },
   { entity: 'memberships', title: 'Cuotas', description: 'Historial de cuotas con plan y precio.' },
-  { entity: 'routines', title: 'Rutinas', description: 'Versiones de rutinas por socio.' },
+  { entity: 'routines', title: 'Rutinas', description: 'Una fila por ejercicio de cada día (incluye versión, día, bloque y prescripción).' },
   { entity: 'events', title: 'Eventos', description: 'Eventos e inscriptos confirmados.' },
 ];
 

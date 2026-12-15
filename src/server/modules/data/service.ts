@@ -2,6 +2,7 @@ import type {
   AuthUser,
   MemberImportReport,
   MemberImportRowReport,
+  RoutinePlan,
 } from '../../../shared/types';
 import ExcelJS from 'exceljs';
 import { toCsv } from '../../domain/csv';
@@ -33,6 +34,19 @@ function dateOnly(value: string | Date | null | undefined): string {
   if (!value) return '';
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   return toIso(value).slice(0, 10);
+}
+
+function parsePlan(value: unknown): Partial<RoutinePlan> {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value) as Partial<RoutinePlan>;
+    } catch {
+      return {};
+    }
+  }
+  if (typeof value === 'object') return value as Partial<RoutinePlan>;
+  return {};
 }
 
 async function buildExport(entity: ExportEntity): Promise<{ rows: unknown[]; headers: string[]; csvRows: Array<Array<string | number | null>> }> {
@@ -140,44 +154,197 @@ async function buildExport(entity: ExportEntity): Promise<{ rows: unknown[]; hea
 
   if (entity === 'routines') {
     const rows = await listRoutinesForExport();
-    return {
-      headers: [
-        'id',
-        'socio_id',
-        'nombre',
-        'apellido',
-        'dni',
-        'version',
-        'estado',
-        'origen',
-        'reglas_version',
-        'creada',
-      ],
-      csvRows: rows.map((row) => [
-        row.id,
-        row.member_id,
-        row.first_name,
-        row.last_name,
-        row.dni,
-        row.version,
-        row.status,
-        row.source,
-        row.rules_version,
-        dateOnly(row.created_at),
-      ]),
-      rows: rows.map((row) => ({
-        id: row.id,
-        memberId: row.member_id,
-        firstName: row.first_name,
-        lastName: row.last_name,
+    const headers = [
+      'rutina_id',
+      'socio_id',
+      'nombre',
+      'apellido',
+      'dni',
+      'version',
+      'estado',
+      'origen',
+      'reglas_version',
+      'creada',
+      'objetivo',
+      'nivel',
+      'dias_por_semana',
+      'duracion_min',
+      'dia_numero',
+      'dia_nombre',
+      'dia_foco',
+      'bloque',
+      'ejercicio_numero',
+      'ejercicio',
+      'patron',
+      'series',
+      'repeticiones',
+      'descanso_seg',
+      'rpe',
+      'notas_ejercicio',
+    ];
+    const flattened: Array<Record<string, unknown>> = [];
+    const csvRows: Array<Array<string | number | null>> = [];
+
+    for (const row of rows) {
+      const plan = parsePlan(row.plan);
+      const summary = (plan.summary ?? {}) as Partial<RoutinePlan['summary']>;
+      const days = Array.isArray(plan.days) ? plan.days : [];
+      const base = {
+        rutinaId: row.id,
+        socioId: row.member_id,
+        nombre: row.first_name,
+        apellido: row.last_name,
         dni: row.dni,
         version: row.version,
-        status: row.status,
-        source: row.source,
-        rulesVersion: row.rules_version,
-        createdAt: toIso(row.created_at),
-      })),
-    };
+        estado: row.status,
+        origen: row.source,
+        reglasVersion: row.rules_version,
+        creada: toIso(row.created_at),
+        creadaFecha: dateOnly(row.created_at),
+        objetivo: summary.goalLabel ?? summary.goal ?? '',
+        nivel: summary.levelLabel ?? summary.level ?? '',
+        diasPorSemana: summary.daysPerWeek ?? '',
+        duracionMin: summary.sessionMinutes ?? '',
+      };
+
+      const pushRow = (entry: {
+        diaNumero: number | '';
+        diaNombre: string;
+        diaFoco: string;
+        bloque: string;
+        ejercicioNumero: number | '';
+        ejercicio: string;
+        patron: string;
+        series: number | '';
+        repeticiones: string;
+        descansoSeg: number | '';
+        rpe: number | null | '';
+        notasEjercicio: string;
+      }) => {
+        flattened.push({
+          routineId: base.rutinaId,
+          memberId: base.socioId,
+          firstName: base.nombre,
+          lastName: base.apellido,
+          dni: base.dni,
+          version: base.version,
+          status: base.estado,
+          source: base.origen,
+          rulesVersion: base.reglasVersion,
+          createdAt: base.creada,
+          goal: base.objetivo,
+          level: base.nivel,
+          daysPerWeek: base.diasPorSemana,
+          sessionMinutes: base.duracionMin,
+          dayNumber: entry.diaNumero,
+          dayName: entry.diaNombre,
+          dayFocus: entry.diaFoco,
+          blockType: entry.bloque,
+          exerciseNumber: entry.ejercicioNumero,
+          exerciseName: entry.ejercicio,
+          pattern: entry.patron,
+          sets: entry.series,
+          reps: entry.repeticiones,
+          restSec: entry.descansoSeg,
+          rpe: entry.rpe,
+          exerciseNotes: entry.notasEjercicio,
+        });
+        csvRows.push([
+          base.rutinaId,
+          base.socioId,
+          base.nombre,
+          base.apellido,
+          base.dni,
+          base.version,
+          base.estado,
+          base.origen,
+          base.reglasVersion,
+          base.creadaFecha,
+          String(base.objetivo),
+          String(base.nivel),
+          base.diasPorSemana === '' ? null : Number(base.diasPorSemana),
+          base.duracionMin === '' ? null : Number(base.duracionMin),
+          entry.diaNumero === '' ? null : entry.diaNumero,
+          entry.diaNombre,
+          entry.diaFoco,
+          entry.bloque,
+          entry.ejercicioNumero === '' ? null : entry.ejercicioNumero,
+          entry.ejercicio,
+          entry.patron,
+          entry.series === '' ? null : entry.series,
+          entry.repeticiones,
+          entry.descansoSeg === '' ? null : entry.descansoSeg,
+          entry.rpe === '' ? null : entry.rpe,
+          entry.notasEjercicio,
+        ]);
+      };
+
+      if (days.length === 0) {
+        pushRow({
+          diaNumero: '',
+          diaNombre: '',
+          diaFoco: '',
+          bloque: '',
+          ejercicioNumero: '',
+          ejercicio: '',
+          patron: '',
+          series: '',
+          repeticiones: '',
+          descansoSeg: '',
+          rpe: '',
+          notasEjercicio: '',
+        });
+        continue;
+      }
+
+      days.forEach((day, dayIndex) => {
+        const blocks = Array.isArray(day?.blocks) ? day.blocks : [];
+        const dayFocus = Array.isArray(day?.focus) ? day.focus.join(' | ') : '';
+        let exerciseNumber = 0;
+        let dayHasExercises = false;
+
+        for (const block of blocks) {
+          const exercises = Array.isArray(block?.exercises) ? block.exercises : [];
+          for (const exercise of exercises) {
+            dayHasExercises = true;
+            exerciseNumber += 1;
+            pushRow({
+              diaNumero: dayIndex + 1,
+              diaNombre: day?.name ?? '',
+              diaFoco: dayFocus,
+              bloque: block?.type ?? '',
+              ejercicioNumero: exerciseNumber,
+              ejercicio: exercise?.name ?? '',
+              patron: exercise?.pattern ?? '',
+              series: typeof exercise?.sets === 'number' ? exercise.sets : '',
+              repeticiones: exercise?.reps ?? '',
+              descansoSeg: typeof exercise?.restSec === 'number' ? exercise.restSec : '',
+              rpe: typeof exercise?.rpe === 'number' ? exercise.rpe : null,
+              notasEjercicio: exercise?.notes ?? '',
+            });
+          }
+        }
+
+        if (!dayHasExercises) {
+          pushRow({
+            diaNumero: dayIndex + 1,
+            diaNombre: day?.name ?? '',
+            diaFoco: dayFocus,
+            bloque: '',
+            ejercicioNumero: '',
+            ejercicio: '',
+            patron: '',
+            series: '',
+            repeticiones: '',
+            descansoSeg: '',
+            rpe: '',
+            notasEjercicio: '',
+          });
+        }
+      });
+    }
+
+    return { headers, csvRows, rows: flattened };
   }
 
   const rows = await listEventsForExport();

@@ -119,12 +119,13 @@ importados, inválidos y duplicados. No se registran datos de salud.
 
 ## Exportación
 
-`GET /api/data/export/:entity?format=csv|json` con `entity` en
-`members`, `memberships`, `routines`, `events` y `format` en `csv` (por defecto)
-o `json`.
+`GET /api/data/export/:entity?format=csv|json|xlsx` con `entity` en
+`members`, `memberships`, `routines`, `events` y `format` en `csv` (por defecto),
+`xlsx` o `json`.
 
 - Siempre filtrada por el gimnasio de la sesión.
 - CSV en UTF-8 con BOM para que Excel respete los acentos.
+- XLSX se entrega como libro Excel (`.xlsx`) con una hoja.
 - Cada exportación queda auditada como `data.exported` con entidad, formato y
   cantidad de filas.
 - **Nunca** incluye datos de salud ni la tabla `member_health`. Para salud existe
@@ -138,13 +139,18 @@ Columnas exportadas:
 - **memberships**: `id`, `socio_id`, `nombre`, `apellido`, `dni`, `plan`,
   `dias_por_semana`, `precio_centavos`, `inicio`, `fin`, `estado`, `notas`,
   `creada`.
-- **routines**: `id`, `socio_id`, `nombre`, `apellido`, `dni`, `version`,
-  `estado`, `origen`, `reglas_version`, `creada`.
+- **routines**: exporta **una fila por ejercicio** de cada día/bloque de la rutina (se repite la rutina/socio en cada fila). Columnas:
+  `rutina_id`, `socio_id`, `nombre`, `apellido`, `dni`, `version`, `estado`,
+  `origen`, `reglas_version`, `creada`, `objetivo`, `nivel`, `dias_por_semana`,
+  `duracion_min`, `dia_numero`, `dia_nombre`, `dia_foco`, `bloque`,
+  `ejercicio_numero`, `ejercicio`, `patron`, `series`, `repeticiones`,
+  `descanso_seg`, `rpe`, `notas_ejercicio`.
+  Si una rutina/día no tiene ejercicios cargados, se exporta una fila con los datos de rutina/día y columnas de ejercicio vacías.
 - **events**: `id`, `titulo`, `descripcion`, `fecha_evento`,
   `cierre_inscripcion`, `limite_cancelacion`, `estado`, `max_asistentes`,
   `inscriptos`, `creado`.
 
-En JSON la exportación de socios tampoco incluye `health`.
+En JSON la exportación de socios tampoco incluye `health`; la de rutinas devuelve el mismo formato aplanado (una fila por ejercicio).
 
 ## Ejemplo
 

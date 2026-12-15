@@ -44,6 +44,7 @@ export type ExportRoutineRow = {
   source: string;
   rules_version: string;
   created_at: string | Date;
+  plan: unknown;
 };
 
 export type ExportEventRow = {
@@ -97,7 +98,7 @@ export async function listRoutinesForExport(): Promise<ExportRoutineRow[]> {
   const gymId = await getDefaultGymId();
   return queryAll<ExportRoutineRow>(
     `SELECT r.id, r.member_id, m.first_name, m.last_name, m.dni,
-            r.version, r.status, r.source, r.rules_version, r.created_at
+            r.version, r.status, r.source, r.rules_version, r.created_at, r.plan
      FROM routines r
      JOIN members m ON m.id = r.member_id AND m.gym_id = r.gym_id
      WHERE r.gym_id = $1
