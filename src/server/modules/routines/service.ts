@@ -1,7 +1,10 @@
 import type { RoutineInput, RoutinePlan } from '../../../shared/types';
 import { generateRoutine, RoutineSafetyError } from '../../domain/routines/engine';
+import { env } from '../../config/env';
 import { AppError, NotFoundError } from '../../shared/errors';
+import { getDefaultGymId } from '../../infra/db/tenant';
 import { getMemberDetails, getMemberRow } from '../members/repository';
+import { getGymNameById } from '../gym/repository';
 import {
   createRoutine,
   getRoutine,
@@ -104,7 +107,8 @@ export async function getRoutinePdfData(id: number) {
   const routine = await getRoutineOrThrow(id);
   const member = await getMemberDetails(routine.memberId);
   if (!member) throw new NotFoundError('Socio no encontrado');
-  return { routine, member };
+  const gymName = (await getGymNameById(await getDefaultGymId())) ?? env.GYM_NAME;
+  return { routine, member, gymName };
 }
 
 export function listExerciseCatalog() {

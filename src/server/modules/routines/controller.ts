@@ -75,8 +75,8 @@ export async function getRoutinePdf(
 ): Promise<void> {
   try {
     const id = parseId(request.params.id);
-    const { routine, member } = await getRoutinePdfData(id);
-    const buffer = await renderRoutinePdf(routine, member);
+    const { routine, member, gymName } = await getRoutinePdfData(id);
+    const buffer = await renderRoutinePdf(routine, member, gymName);
     const safeName = `${member.lastName}-${member.firstName}`
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')

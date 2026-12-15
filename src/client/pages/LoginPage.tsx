@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Dumbbell, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Timer } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Timer } from 'lucide-react';
 import { toast } from 'sonner';
 import { homePathForRole, useAuth } from '../lib/auth';
 import { ApiError, getErrorMessage } from '../lib/api';
@@ -69,11 +69,11 @@ export function LoginPage() {
 
       <div className="relative w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-3 text-white">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30">
-            <Dumbbell className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30 font-black tracking-tight" aria-hidden="true">
+            HF
           </div>
           <div>
-            <p className="text-xl font-bold leading-tight">{gymName}</p>
+            <p className="text-xl font-bold leading-tight">Herrt <span className="text-emerald-400">Fit</span></p>
             <p className="text-sm text-slate-400">Panel de gestión</p>
           </div>
         </div>

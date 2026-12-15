@@ -4,7 +4,6 @@ import {
   CalendarDays,
   CreditCard,
   Database,
-  Dumbbell,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -42,11 +41,12 @@ function LogoIcon({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm',
-        compact ? 'h-9 w-9' : 'h-10 w-10',
+        'flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm font-black tracking-tight',
+        compact ? 'h-9 w-9 text-[11px]' : 'h-10 w-10 text-xs',
       )}
+      aria-hidden="true"
     >
-      <Dumbbell className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
+      HF
     </div>
   );
 }
@@ -56,8 +56,10 @@ function Brand({ gymName }: { gymName: string }) {
     <Link to="/" className="flex min-w-0 items-center gap-3">
       <LogoIcon />
       <div className="min-w-0">
-        <p className="truncate text-lg font-bold leading-tight text-slate-900">{gymName}</p>
-        <p className="text-sm font-medium text-slate-500">Panel de gestión</p>
+        <p className="truncate text-lg font-bold leading-tight text-slate-900">
+          Herrt <span className="text-emerald-600">Fit</span>
+        </p>
+        <p className="truncate text-sm font-medium text-slate-500">{gymName}</p>
       </div>
     </Link>
   );

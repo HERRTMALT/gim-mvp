@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { CalendarCheck, CalendarDays, Dumbbell, LayoutDashboard, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Settings } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 
@@ -13,12 +13,12 @@ export function MemberLayout() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/portal" className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-              <Dumbbell className="h-5 w-5" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm font-black text-xs tracking-tight" aria-hidden="true">
+              HF
             </div>
             <div className="min-w-0">
-              <p className="truncate font-bold leading-tight text-slate-900">{gymName}</p>
-              <p className="text-xs text-slate-500">Portal del socio</p>
+              <p className="truncate font-bold leading-tight text-slate-900">Herrt <span className="text-emerald-600">Fit</span></p>
+              <p className="truncate text-xs text-slate-500">{gymName}</p>
             </div>
           </Link>
 

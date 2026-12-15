@@ -109,7 +109,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function RoutineDocument({ routine, member }: { routine: Routine; member: Member }) {
+export function RoutineDocument({ routine, member, gymName }: { routine: Routine; member: Member; gymName: string }) {
   const { plan } = routine;
   const memberName = `${member.lastName}, ${member.firstName}`;
   const age = member.birthDate
@@ -125,13 +125,13 @@ export function RoutineDocument({ routine, member }: { routine: Routine; member:
   return (
     <Document
       title={`Rutina ${memberName} v${routine.version}`}
-      author={env.GYM_NAME}
+      author={gymName}
       subject="Plan de entrenamiento"
     >
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.gymName}>{env.GYM_NAME}</Text>
+            <Text style={styles.gymName}>{gymName}</Text>
             <Text style={styles.gymMeta}>
               {[env.GYM_ADDRESS, env.GYM_PHONE].filter(Boolean).join(' · ') || 'Entrenamiento y salud'}
             </Text>
@@ -240,7 +240,7 @@ export function RoutineDocument({ routine, member }: { routine: Routine; member:
 
         <View style={styles.footer} fixed>
           <Text>
-            {env.GYM_NAME} · {memberName}
+            {gymName} · {memberName}
           </Text>
           <Text
             render={({ pageNumber, totalPages }) =>
