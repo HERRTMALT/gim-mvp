@@ -24,10 +24,10 @@ type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700',
-  secondary: 'bg-slate-900 text-white shadow-sm hover:bg-slate-800',
-  outline: 'border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50',
-  ghost: 'text-slate-600 hover:bg-slate-100',
+  primary: 'bg-slate-900 text-white shadow-sm hover:bg-slate-800 ring-1 ring-inset ring-slate-900',
+  secondary: 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700',
+  outline: 'border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 hover:border-slate-400',
+  ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
   danger: 'bg-rose-600 text-white shadow-sm hover:bg-rose-700',
 };
 
@@ -52,7 +52,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-xl font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-semibold tracking-[0.01em] transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -79,7 +79,7 @@ export function LinkButton({
     <Link
       to={to}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-xl font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2',
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-semibold tracking-[0.01em] transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2',
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -91,7 +91,7 @@ export function LinkButton({
 }
 
 export const inputClass =
-  'h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-500';
+  'h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 disabled:bg-slate-100 disabled:text-slate-500';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(inputClass, className)} {...props} />;
@@ -165,7 +165,7 @@ export function Field({
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm', className)}
+      className={cn('min-w-0 rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.03)]', className)}
       {...props}
     />
   );
@@ -177,7 +177,7 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h2 className={cn('text-base font-semibold text-slate-900', className)} {...props} />
+    <h2 className={cn('text-base font-semibold tracking-tight text-slate-900', className)} {...props} />
   );
 }
 
@@ -212,7 +212,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] ring-1 ring-inset',
         badgeVariants[variant],
         className,
       )}
@@ -265,7 +265,7 @@ export function Alert({
   return (
     <div
       role="alert"
-      className={cn('flex items-start gap-3 rounded-xl border p-3.5 text-sm', config.box, className)}
+      className={cn('flex items-start gap-3 rounded-lg border p-3.5 text-sm', config.box, className)}
     >
       <div className="mt-0.5 shrink-0">{config.icon}</div>
       <div className="min-w-0 space-y-1">
@@ -291,12 +291,16 @@ export function LoadingBlock({ label = 'Cargando…' }: { label?: string }) {
 
 export function SplashScreen() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <div className="flex flex-col items-center gap-3 text-slate-500">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg">
-          <Loader2 className="h-6 w-6 animate-spin" />
+    <div className="gym-brand-bg relative flex min-h-screen items-center justify-center overflow-hidden">
+      <div className="gym-brand-grid pointer-events-none absolute inset-0" />
+      <div className="relative flex flex-col items-center gap-4 text-slate-300">
+        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15 backdrop-blur-sm">
+          <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
         </div>
-        <p className="text-sm font-medium">Cargando panel…</p>
+        <div className="text-center">
+          <p className="text-sm font-semibold uppercase tracking-[0.22em] text-white">Herrt Fit</p>
+          <p className="mt-1 text-xs text-slate-400">Cargando panel…</p>
+        </div>
       </div>
     </div>
   );
@@ -472,7 +476,7 @@ export function Avatar({
   return (
     <div
       className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700',
+        'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sm font-semibold tracking-wide text-emerald-300 ring-1 ring-inset ring-slate-800',
         className,
       )}
     >
@@ -491,10 +495,11 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-1.5">
-        <h1 className="truncate text-3xl font-bold tracking-tight text-slate-900 sm:text-[2rem]">{title}</h1>
-        {description && <div className="text-sm text-slate-500 sm:text-base">{description}</div>}
+        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">Herrt Fit</p>
+        <h1 className="truncate text-2xl font-bold tracking-tight text-slate-950 sm:text-[2rem]">{title}</h1>
+        {description && <div className="text-sm leading-relaxed text-slate-500 sm:text-[15px]">{description}</div>}
       </div>
       {actions && <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">{actions}</div>}
     </div>

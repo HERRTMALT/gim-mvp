@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
+import { BrandMark } from './Brand';
 import { LogoutConfirm } from './LogoutConfirm';
 import { MemberSearch, NoticesBell, useAdminNotices } from './HeaderTools';
 
@@ -37,61 +38,20 @@ const SWIPE_THRESHOLD = 70;
 const pageWidth = 'mx-auto w-full max-w-[1400px] xl:max-w-[1560px] 2xl:max-w-[1760px]';
 const pagePadding = 'px-4 sm:px-6 2xl:px-10';
 
-function LogoIcon({ compact = false }: { compact?: boolean }) {
+function SidebarBrand({ gymName }: { gymName: string }) {
   return (
-    <div
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm font-black tracking-tight',
-        compact ? 'h-9 w-9 text-[11px]' : 'h-10 w-10 text-xs',
-      )}
-      aria-hidden="true"
-    >
-      HF
-    </div>
-  );
-}
-
-function Brand({ gymName }: { gymName: string }) {
-  return (
-    <Link to="/" className="flex min-w-0 items-center gap-3">
-      <LogoIcon />
+    <Link to="/" className="group flex min-w-0 items-center gap-3">
+      <BrandMark size="md" tone="light" className="transition group-hover:ring-emerald-500/40" />
       <div className="min-w-0">
-        <p className="truncate text-lg font-bold leading-tight text-slate-900">
+        <p className="truncate text-base font-extrabold uppercase tracking-[0.14em] leading-tight text-slate-900">
           Herrt <span className="text-emerald-600">Fit</span>
         </p>
-        <p className="truncate text-sm font-medium text-slate-500">{gymName}</p>
+        <p className="truncate text-xs font-medium tracking-wide text-slate-500 mt-0.5">{gymName}</p>
       </div>
     </Link>
   );
 }
 
-function Navigation() {
-  return (
-    <nav className="space-y-1">
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] font-medium transition',
-                isActive
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-              )
-            }
-          >
-            <Icon className="h-5 w-5 shrink-0" />
-            {item.label}
-          </NavLink>
-        );
-      })}
-    </nav>
-  );
-}
 
 function MobileNavigation() {
   const { pathname } = useLocation();
@@ -112,7 +72,7 @@ function MobileNavigation() {
     <nav
       ref={navRef}
       className={cn(
-        'no-scrollbar flex items-center gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'no-scrollbar flex items-center gap-1 overflow-x-auto py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         pagePadding,
       )}
     >
@@ -125,9 +85,9 @@ function MobileNavigation() {
             end={item.end}
             className={({ isActive }) =>
               cn(
-                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition',
+                'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition',
                 isActive
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 ring-inset'
+                  ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
               )
             }
@@ -201,30 +161,60 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-slate-200 bg-white lg:flex xl:w-[19rem]">
-        <div className="px-6 py-6">
-          <Brand gymName={gymName} />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-slate-800 bg-slate-950 lg:flex xl:w-[19rem]">
+        <div className="border-b border-white/10 px-6 py-6">
+          <SidebarBrand gymName={gymName} />
         </div>
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
-          <Navigation />
-          <div className="mt-6 rounded-2xl bg-slate-50 p-4">
-            <p className="text-sm font-semibold text-slate-800">¿Alta de un socio?</p>
-            <p className="mt-1 text-sm leading-relaxed text-slate-500">
-              Registrá sus datos, su cuota y generá la rutina desde el mismo perfil.
+        <div className="flex-1 overflow-y-auto px-4 py-5">
+          <nav className="space-y-1">
+            <p className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+              Gestión
+            </p>
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14px] font-medium transition',
+                      isActive
+                        ? 'bg-white/10 text-white ring-1 ring-inset ring-white/10'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-white',
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon className={cn('h-[18px] w-[18px] shrink-0', isActive ? 'text-emerald-400' : 'text-slate-500 group-hover:text-slate-300')} />
+                      <span className="truncate">{item.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </nav>
+          <div className="mt-8 rounded-xl border border-white/10 bg-white/[0.04] p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">Acción rápida</p>
+            <p className="mt-2 text-sm font-semibold text-white">Alta de un socio</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              Registrá datos, cuota y rutina desde el mismo perfil.
             </p>
             <Link
               to="/socios/nuevo"
-              className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+              className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
             >
               <Plus className="h-4 w-4" /> Nuevo socio
             </Link>
           </div>
         </div>
-        <div className="border-t border-slate-200 p-4">
+        <div className="border-t border-white/10 p-4">
           <button
             type="button"
             onClick={() => setLogoutOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-700"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-rose-300"
           >
             <LogOut className="h-5 w-5" />
             Cerrar sesión
@@ -233,22 +223,30 @@ export function AppLayout() {
       </aside>
 
       <div className="lg:pl-72 xl:pl-[19rem]">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className={cn(pageWidth, pagePadding, 'flex h-14 items-center justify-between gap-3')}>
+        <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+          <div className={cn(pageWidth, pagePadding, 'flex h-16 items-center justify-between gap-3')}>
             <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-2.5 lg:hidden">
-              <LogoIcon compact />
+              <BrandMark size="sm" tone="light" />
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold leading-tight text-slate-900">{gymName}</p>
-                <p className="truncate text-[11px] font-medium text-slate-500">Panel de gestión</p>
+                <p className="truncate text-sm font-extrabold uppercase tracking-[0.12em] leading-tight text-slate-900">
+                  Herrt <span className="text-emerald-600">Fit</span>
+                </p>
+                <p className="truncate text-[11px] font-medium text-slate-500">{gymName}</p>
               </div>
             </Link>
-            <div className="hidden lg:block" />
+            <div className="hidden min-w-0 items-center gap-3 lg:flex">
+              <span className="h-5 w-px bg-slate-200" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Panel de gestión</p>
+                <p className="truncate text-sm font-medium text-slate-700">{gymName}</p>
+              </div>
+            </div>
             <div className="flex items-center gap-1">
               <MemberSearch />
               <NoticesBell notices={notices} />
             </div>
           </div>
-          <div className="lg:hidden">
+          <div className="border-t border-slate-100 lg:hidden">
             <MobileNavigation />
           </div>
         </header>

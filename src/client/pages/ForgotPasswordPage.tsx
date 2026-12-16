@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { Mail } from 'lucide-react';
+import { ArrowLeft, Mail } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { Alert, Button, Card, Field, Input } from '../components/ui';
+import { BrandMark } from '../components/Brand';
 
 type Values = { email: string };
 
@@ -23,12 +24,23 @@ export function ForgotPasswordPage() {
   });
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <Card className="w-full max-w-md p-6 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Recuperar contraseña</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Ingresá tu email y te enviamos un enlace para crear una contraseña nueva.
-        </p>
+    <div className="gym-brand-bg relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+      <div className="gym-brand-grid pointer-events-none absolute inset-0" />
+      <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-emerald-500/15 blur-3xl" />
+      <div className="relative w-full max-w-md">
+        <div className="mb-8 flex items-center justify-center gap-3">
+          <BrandMark size="lg" tone="dark" />
+          <div>
+            <p className="text-xl font-extrabold uppercase tracking-[0.16em] text-white">Herrt <span className="text-emerald-400">Fit</span></p>
+            <p className="text-xs font-medium tracking-wide text-slate-400">Recuperación de acceso</p>
+          </div>
+        </div>
+        <Card className="p-6 sm:p-8">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">Seguridad</p>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">Recuperar contraseña</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            Ingresá tu email y te enviamos un enlace para crear una contraseña nueva.
+          </p>
 
         {sent ? (
           <div className="mt-6 space-y-4">
@@ -37,7 +49,7 @@ export function ForgotPasswordPage() {
             </Alert>
             <Link
               to="/login"
-              className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+              className="block text-center text-sm font-semibold text-slate-900 underline-offset-4 hover:underline"
             >
               Volver al ingreso
             </Link>
@@ -72,13 +84,19 @@ export function ForgotPasswordPage() {
 
             <Link
               to="/login"
-              className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+              className="block text-center text-sm font-semibold text-slate-900 underline-offset-4 hover:underline"
             >
               Volver al ingreso
             </Link>
           </form>
         )}
-      </Card>
+        </Card>
+        <p className="mt-6 text-center">
+          <Link to="/login" className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 transition hover:text-white">
+            <ArrowLeft className="h-4 w-4" /> Volver al ingreso
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

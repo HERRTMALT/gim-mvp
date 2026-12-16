@@ -18,8 +18,9 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="gym-brand-bg relative flex min-h-screen items-center justify-center overflow-hidden p-6">
+          <div className="gym-brand-grid pointer-events-none absolute inset-0" />
+          <div className="relative w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
             <Alert variant="danger" title="Ocurrió un error al cargar la pantalla">
               Intentá recargar la página. Si el problema sigue, volvé al inicio.
             </Alert>

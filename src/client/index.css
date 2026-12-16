@@ -1,10 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --gym-page: #f8fafc;
+  --gym-page: #f6f8f7;
   --gym-surface: #ffffff;
-  --gym-ink: #0f172a;
-  --gym-scrollbar: #cbd5e1;
+  --gym-ink: #101827;
+  --gym-ink-strong: #0b1220;
+  --gym-muted: #5f6f82;
+  --gym-line: #dbe3df;
+  --gym-line-strong: #c7d5cf;
+  --gym-brand: #0f172a;
+  --gym-brand-accent: #10b981;
+  --gym-scrollbar: #c7d5cf;
   --accent: 16 185 129;
 }
 
@@ -36,8 +42,30 @@ html[data-font="large"] {
 body {
   background-color: var(--gym-page);
   color: var(--gym-ink);
+  font-family: "Avenir Next", "Montserrat", "Segoe UI", "Trebuchet MS", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Marca: fondo sutil con textura técnica, serio pero limpio */
+.gym-brand-bg {
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(16, 185, 129, 0.18), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 85% 100%, rgba(16, 185, 129, 0.10), transparent 60%),
+    linear-gradient(180deg, #0b1220 0%, #111b2e 100%);
+}
+.gym-brand-grid {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.gym-surface-panel {
+  background: var(--gym-surface);
+  border: 1px solid var(--gym-line);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
 }
 
 * {
@@ -237,4 +265,9 @@ html[data-motion="reduced"] *::after {
   .no-print {
     display: none !important;
   }
+}
+
+/* Auth layout helpers */
+.auth-kicker {
+  letter-spacing: 0.22em;
 }

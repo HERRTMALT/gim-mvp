@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Button, Card, Field, Input } from '../components/ui';
+import { BrandMark } from '../components/Brand';
 
 type Values = { currentPassword: string; newPassword: string; confirmPassword: string };
 
@@ -36,12 +37,23 @@ export function ChangePasswordPage() {
   });
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <Card className="w-full max-w-md p-6 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Cambiar contraseña</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {user?.email}. Por seguridad, al guardar se cierran todas tus sesiones.
-        </p>
+    <div className="gym-brand-bg relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+      <div className="gym-brand-grid pointer-events-none absolute inset-0" />
+      <div className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-emerald-500/15 blur-3xl" />
+      <div className="relative w-full max-w-md">
+        <div className="mb-8 flex items-center justify-center gap-3">
+          <BrandMark size="lg" tone="dark" />
+          <div>
+            <p className="text-xl font-extrabold uppercase tracking-[0.16em] text-white">Herrt <span className="text-emerald-400">Fit</span></p>
+            <p className="text-xs font-medium tracking-wide text-slate-400">Seguridad de la cuenta</p>
+          </div>
+        </div>
+        <Card className="p-6 sm:p-8">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">Acceso</p>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">Cambiar contraseña</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            {user?.email}. Por seguridad, al guardar se cierran todas tus sesiones.
+          </p>
 
         {user?.mustChangePassword && (
           <Alert variant="warning" className="mt-4" title="Cambio obligatorio">
@@ -113,7 +125,8 @@ export function ChangePasswordPage() {
             Cerrar sesión
           </Button>
         </form>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }
