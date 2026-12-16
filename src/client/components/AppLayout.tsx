@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { BrandMark } from './Brand';
+import logoUrl from '../assets/brand/logo.svg';
 import { LogoutConfirm } from './LogoutConfirm';
 import { MemberSearch, NoticesBell, useAdminNotices } from './HeaderTools';
 
@@ -40,14 +41,14 @@ const pagePadding = 'px-4 sm:px-6 2xl:px-10';
 
 function SidebarBrand({ gymName }: { gymName: string }) {
   return (
-    <Link to="/" className="group flex min-w-0 items-center gap-3">
-      <BrandMark size="md" tone="light" className="transition group-hover:ring-emerald-500/40" />
-      <div className="min-w-0">
-        <p className="truncate text-base font-extrabold uppercase tracking-[0.14em] leading-tight text-slate-900">
-          Herrt <span className="text-emerald-600">Fit</span>
-        </p>
-        <p className="truncate text-xs font-medium tracking-wide text-slate-500 mt-0.5">{gymName}</p>
-      </div>
+    <Link to="/" className="group flex min-w-0 flex-col items-start gap-2">
+      <img
+        src={logoUrl}
+        alt="Herrt Fit"
+        className="h-9 w-auto max-w-full object-contain brightness-0 invert transition opacity-95 group-hover:opacity-100"
+        draggable={false}
+      />
+      <p className="truncate text-[11px] font-medium tracking-wide text-slate-400">{gymName}</p>
     </Link>
   );
 }
@@ -225,22 +226,19 @@ export function AppLayout() {
       <div className="lg:pl-72 xl:pl-[19rem]">
         <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
           <div className={cn(pageWidth, pagePadding, 'flex h-16 items-center justify-between gap-3')}>
-            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-2.5 lg:hidden">
-              <BrandMark size="sm" tone="light" />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-extrabold uppercase tracking-[0.12em] leading-tight text-slate-900">
-                  Herrt <span className="text-emerald-600">Fit</span>
-                </p>
-                <p className="truncate text-[11px] font-medium text-slate-500">{gymName}</p>
-              </div>
-            </Link>
-            <div className="hidden min-w-0 items-center gap-3 lg:flex">
-              <span className="h-5 w-px bg-slate-200" aria-hidden="true" />
-              <div className="min-w-0">
+            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-3">
+              <img
+                src={logoUrl}
+                alt="Herrt Fit"
+                className="h-8 w-auto max-w-[190px] object-contain sm:h-9"
+                draggable={false}
+              />
+              <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
+              <div className="hidden min-w-0 sm:block">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Panel de gestión</p>
                 <p className="truncate text-sm font-medium text-slate-700">{gymName}</p>
               </div>
-            </div>
+            </Link>
             <div className="flex items-center gap-1">
               <MemberSearch />
               <NoticesBell notices={notices} />

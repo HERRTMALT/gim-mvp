@@ -4,6 +4,7 @@ import { CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Settings } from '
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { BrandMark } from './Brand';
+import logoUrl from '../assets/brand/logo.svg';
 
 export function MemberLayout() {
   const { gymName, user, logout } = useAuth();
@@ -14,11 +15,9 @@ export function MemberLayout() {
       <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/portal" className="flex min-w-0 items-center gap-3">
-            <BrandMark size="md" tone="light" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold uppercase tracking-[0.14em] leading-tight text-slate-900">Herrt <span className="text-emerald-600">Fit</span></p>
-              <p className="truncate text-[11px] font-medium tracking-wide text-slate-500 mt-0.5">{gymName}</p>
-            </div>
+            <img src={logoUrl} alt="Herrt Fit" className="h-8 w-auto max-w-[180px] object-contain sm:h-9" draggable={false} />
+            <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
+            <p className="hidden truncate text-xs font-medium tracking-wide text-slate-500 sm:block">{gymName}</p>
           </Link>
 
           <div className="flex items-center gap-1">

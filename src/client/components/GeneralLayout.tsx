@@ -4,7 +4,7 @@ import { Bell, LogOut, Settings, ShieldCheck } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { BrandMark } from './Brand';
+import logoUrl from '../assets/brand/logo.svg';
 
 type Gym = { id: number; status: string };
 
@@ -24,15 +24,13 @@ export function GeneralLayout() {
       <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/general" className="flex min-w-0 items-center gap-3">
-            <BrandMark size="md" tone="light" />
+            <img src={logoUrl} alt="Herrt Fit" className="h-8 w-auto max-w-[180px] object-contain sm:h-9" draggable={false} />
+            <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-extrabold uppercase tracking-[0.14em] leading-tight text-slate-900">Herrt <span className="text-emerald-600">Fit</span></p>
-                <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600 ring-1 ring-inset ring-slate-200 sm:inline-flex">
-                  <ShieldCheck className="mr-1 h-3 w-3" /> General
-                </span>
-              </div>
-              <p className="truncate text-[11px] font-medium tracking-wide text-slate-500 mt-0.5">{user?.email}</p>
+              <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600 ring-1 ring-inset ring-slate-200 sm:inline-flex">
+                <ShieldCheck className="mr-1 h-3 w-3" /> General
+              </span>
+              <p className="truncate text-[11px] font-medium tracking-wide text-slate-500 sm:mt-1">{user?.email}</p>
             </div>
           </Link>
           <div className="flex items-center gap-1">

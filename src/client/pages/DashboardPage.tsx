@@ -62,6 +62,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow={gymName}
         title={`Hola, ${gymAdminName || gymName}`}
         description={
           <span className="capitalize">{formatLongDate(data.today)}</span>

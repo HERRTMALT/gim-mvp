@@ -1,11 +1,12 @@
 import { cn } from '../lib/utils';
 import iconUrl from '../assets/brand/icon.svg';
+import iconPngUrl from '../assets/brand/icon.png';
 import logoUrl from '../assets/brand/logo.svg';
 
 type BrandProps = {
   className?: string;
   size?: 'sm' | 'md' | 'lg';
-  /** 'mark' = icon only, 'full' = icon + wordmark image, 'lockup' = icon + text */
+  /** 'mark' = icon only, 'full' = full logo svg, 'lockup' = icon + text */
   variant?: 'mark' | 'full' | 'lockup';
   tone?: 'dark' | 'light';
   subtitle?: string;
@@ -28,8 +29,8 @@ export function BrandMark({
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-xl p-1.5 shadow-sm ring-1 ring-inset',
         tone === 'dark'
-          ? 'bg-white/10 text-emerald-400 ring-white/10'
-          : 'bg-slate-950 text-emerald-400 ring-slate-800',
+          ? 'bg-white/10 ring-white/10'
+          : 'bg-slate-950 ring-slate-800',
         s.mark,
         className,
       )}
@@ -38,7 +39,7 @@ export function BrandMark({
       <img
         src={iconUrl}
         alt=""
-        className={cn('h-full w-full object-contain', tone === 'dark' ? 'invert' : 'invert')}
+        className="h-full w-full object-contain invert"
         draggable={false}
       />
     </span>
@@ -61,7 +62,7 @@ export function Brand({
 
   if (variant === 'full') {
     return (
-      <div className={cn('flex min-w-0 items-center gap-3', className)}>
+      <span className={cn('inline-flex min-w-0 items-center', className)}>
         <img
           src={logoUrl}
           alt="Herrt Fit"
@@ -72,10 +73,8 @@ export function Brand({
           )}
           draggable={false}
         />
-        {subtitle && (
-          <span className={cn('sr-only')}>{subtitle}</span>
-        )}
-      </div>
+        {subtitle ? <span className="sr-only">{subtitle}</span> : null}
+      </span>
     );
   }
 
@@ -101,3 +100,5 @@ export function Brand({
     </div>
   );
 }
+
+export { iconPngUrl, iconUrl, logoUrl };

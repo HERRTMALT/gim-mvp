@@ -486,10 +486,12 @@ export function Avatar({
 }
 
 export function PageHeader({
+  eyebrow,
   title,
   description,
   actions,
 }: {
+  eyebrow?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -497,7 +499,9 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-1.5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">Herrt Fit</p>
+        {eyebrow ? (
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">{eyebrow}</p>
+        ) : null}
         <h1 className="truncate text-2xl font-bold tracking-tight text-slate-950 sm:text-[2rem]">{title}</h1>
         {description && <div className="text-sm leading-relaxed text-slate-500 sm:text-[15px]">{description}</div>}
       </div>
