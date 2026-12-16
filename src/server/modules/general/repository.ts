@@ -125,7 +125,7 @@ export async function updateGym(
 ): Promise<GymRow | undefined> {
   const fields: string[] = [];
   const values: Array<string | number> = [];
-  const map: Record<string, unknown> = {
+  const map = {
     name: input.name,
     slug: input.slug,
     plan: input.plan,
@@ -136,10 +136,23 @@ export async function updateGym(
     contact_email: input.contactEmail,
     contact_phone: input.contactPhone,
     notes: input.notes,
-  };
-  for (const [column, value] of Object.entries(map)) {
+  } as const;
+  const columns = [
+    'name',
+    'slug',
+    'plan',
+    'status',
+    'monthly_price_cents',
+    'grace_days',
+    'contact_name',
+    'contact_email',
+    'contact_phone',
+    'notes',
+  ] as const;
+  for (const column of columns) {
+    const value = map[column];
     if (value === undefined) continue;
-    values.push(value as string | number);
+    values.push(value);
     fields.push(`${column} = $${values.length}`);
   }
   if (fields.length === 0) return getGymById(id);
@@ -189,15 +202,24 @@ export async function updateAdmin(
 ): Promise<void> {
   const fields: string[] = [];
   const values: Array<string | number | boolean> = [];
-  if (input.email !== undefined) { values.push(input.email); fields.push(`email = $${values.length}`); }
-  if (input.status !== undefined) { values.push(input.status); fields.push(`status = $${values.length}`); }
-  if (input.mustChangePassword !== undefined) { values.push(input.mustChangePassword); fields.push(`must_change_password = $${values.length}`); }
-  if (input.gymId !== undefined) { values.push(input.gymId); fields.push(`gym_id = $${values.length}`); }
+  const map = {
+    email: input.email,
+    status: input.status,
+    must_change_password: input.mustChangePassword,
+    gym_id: input.gymId,
+  } as const;
+  const columns = ['email', 'status', 'must_change_password', 'gym_id'] as const;
+  for (const column of columns) {
+    const value = map[column];
+    if (value === undefined) continue;
+    values.push(value);
+    fields.push(`${column} = $${values.length}`);
+  }
   if (input.passwordHash !== undefined) {
     values.push(input.passwordHash);
     fields.push(`password_hash = $${values.length}`);
-    fields.push(`failed_attempts = 0`);
-    fields.push(`locked_until = null`);
+    fields.push('failed_attempts = 0');
+    fields.push('locked_until = null');
   }
   if (fields.length === 0) return;
   values.push(id);

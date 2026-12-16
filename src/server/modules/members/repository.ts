@@ -320,8 +320,10 @@ export async function updateMember(id: number, input: MemberUpdateInput): Promis
       ['notes', 'notes'],
       ['status', 'status'],
     ];
+    const allowed = new Set(map.map(([, column]) => column));
 
     for (const [key, column] of map) {
+      if (!allowed.has(column)) continue;
       const value = input[key] as string | number | null | undefined;
       if (value === undefined) continue;
       sets.push(`${column} = $${position}`);
