@@ -91,9 +91,13 @@ html[data-accent="slate"] { --accent: 71 85 105; }
   --gym-routine-accessory: 8 145 178;
   --gym-routine-conditioning: 217 119 6;
 }
+html[data-accent="teal"], html[data-accent="cyan"], html[data-accent="blue"], html[data-accent="indigo"], html[data-accent="violet"], html[data-accent="rose"], html[data-accent="orange"], html[data-accent="amber"], html[data-accent="slate"] {
+  --gym-routine-main: rgb(var(--accent));
+}
 html[data-accent="cyan"] { --gym-routine-accessory: 37 99 235; }
 html[data-accent="blue"] { --gym-routine-accessory: 13 148 136; }
-html[data-accent="violet"], html[data-accent="indigo"] { --gym-routine-accessory: 124 58 237; }
+html[data-accent="indigo"] { --gym-routine-accessory: 79 70 229; }
+html[data-accent="violet"] { --gym-routine-accessory: 124 58 237; }
 html[data-accent="rose"] { --gym-routine-accessory: 225 29 72; }
 html[data-accent="orange"] { --gym-routine-accessory: 234 88 12; --gym-routine-conditioning: 217 119 6; }
 html[data-accent="amber"] { --gym-routine-accessory: 234 88 12; --gym-routine-conditioning: 13 148 136; }
@@ -300,3 +304,9 @@ html[data-motion="reduced"] *::after {
 html[data-mode="dark"] .gym-theme-muted { color: #94a3b8; }
 .gym-theme-ink { color: var(--gym-ink); }
 html[data-mode="dark"] .gym-theme-ink { color: #f5f8fc; }
+
+
+/* --- Texto/iconos con el acento activo ----------------------------------- */
+.gym-accent-text { color: rgb(var(--accent)); }
+.gym-accent-soft { background-color: color-mix(in oklab, rgb(var(--accent)) 12%, white); color: rgb(var(--accent)); }
+html[data-mode="dark"] .gym-accent-soft { background-color: color-mix(in oklab, rgb(var(--accent)) 20%, #0f172a); }

@@ -40,8 +40,8 @@ const pagePadding = 'px-4 sm:px-6 2xl:px-10';
 
 function SidebarBrand({ gymName }: { gymName: string }) {
   return (
-    <Link to="/" className="group flex min-w-0 flex-col items-start gap-2 text-slate-100">
-      <BrandLogo className="h-9 w-36 max-w-full transition opacity-95 group-hover:opacity-100" />
+    <Link to="/" className="group flex min-w-0 flex-col items-start gap-2 text-white">
+      <BrandLogo className="h-9 w-36 max-w-full text-white transition opacity-95 group-hover:opacity-100" />
       <p className="truncate text-[11px] font-medium tracking-wide text-slate-400">{gymName}</p>
     </Link>
   );

@@ -52,7 +52,7 @@ export function MemberPortalPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader className="flex-row items-center gap-2">
-            <CreditCard className="h-5 w-5 text-emerald-600" />
+            <CreditCard className="h-5 w-5 gym-accent-text" />
             <CardTitle>Tu cuota</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 pt-4">
@@ -74,7 +74,7 @@ export function MemberPortalPage() {
 
         <Card>
           <CardHeader className="flex-row items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-emerald-600" />
+            <CalendarDays className="h-5 w-5 gym-accent-text" />
             <CardTitle>Tu rutina actual</CardTitle>
           </CardHeader>
           <CardContent className="pt-4">
@@ -86,13 +86,13 @@ export function MemberPortalPage() {
                 </p>
                 <Link
                   to={`/portal/rutinas/${routines[0].id}`}
-                  className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                  className="mt-3 inline-flex items-center gap-1 text-sm font-semibold gym-accent-text hover:opacity-80"
                 >
                   Ver rutina <ChevronRight className="h-4 w-4" />
                 </Link>
                 <Link
                   to="/portal/entrenamiento"
-                  className="mt-2 flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                  className="mt-2 flex items-center gap-1 text-sm font-semibold gym-accent-text hover:opacity-80"
                 >
                   Registrar entrenamiento <ChevronRight className="h-4 w-4" />
                 </Link>
@@ -109,7 +109,7 @@ export function MemberPortalPage() {
       <Card>
         <CardContent className="flex flex-col gap-2 pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-emerald-600" />
+            <CalendarDays className="h-5 w-5 gym-accent-text" />
             <div>
               <p className="font-semibold text-slate-800">Eventos del gimnasio</p>
               <p className="text-sm text-slate-500">Inscribite a las próximas actividades.</p>
@@ -117,7 +117,7 @@ export function MemberPortalPage() {
           </div>
           <Link
             to="/portal/eventos"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+            className="inline-flex items-center gap-1 text-sm font-semibold gym-accent-text hover:opacity-80"
           >
             Ver eventos <ChevronRight className="h-4 w-4" />
           </Link>
@@ -126,7 +126,7 @@ export function MemberPortalPage() {
 
       <Card>
         <CardHeader className="flex-row items-center gap-2">
-          <Dumbbell className="h-5 w-5 text-emerald-600" />
+          <Dumbbell className="h-5 w-5 gym-accent-text" />
           <CardTitle>Historial de rutinas</CardTitle>
         </CardHeader>
         <CardContent className="pt-4">
@@ -142,7 +142,7 @@ export function MemberPortalPage() {
                 <li key={routine.id}>
                   <Link
                     to={`/portal/rutinas/${routine.id}`}
-                    className="flex items-center justify-between gap-3 py-3 transition hover:text-emerald-700"
+                    className="flex items-center justify-between gap-3 py-3 transition hover:gym-accent-text"
                   >
                     <div className="min-w-0">
                       <p className="font-medium text-slate-800">

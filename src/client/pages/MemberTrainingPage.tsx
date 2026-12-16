@@ -186,7 +186,7 @@ export function MemberTrainingPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Card>
               <CardHeader className="flex-row items-center gap-2">
-                <CalendarCheck className="h-5 w-5 text-emerald-600" />
+                <CalendarCheck className="h-5 w-5 gym-accent-text" />
                 <CardTitle>Esta semana</CardTitle>
               </CardHeader>
               <CardContent className="pt-4">
@@ -207,7 +207,7 @@ export function MemberTrainingPage() {
 
             <Card>
               <CardHeader className="flex-row items-center gap-2">
-                <Dumbbell className="h-5 w-5 text-emerald-600" />
+                <Dumbbell className="h-5 w-5 gym-accent-text" />
                 <CardTitle>Este mes</CardTitle>
               </CardHeader>
               <CardContent className="pt-4">
@@ -229,7 +229,7 @@ export function MemberTrainingPage() {
 
           <Card>
             <CardHeader className="flex-row items-center gap-2">
-              <CalendarCheck className="h-5 w-5 text-emerald-600" />
+              <CalendarCheck className="h-5 w-5 gym-accent-text" />
               <CardTitle>Semana del {selectedDate}</CardTitle>
             </CardHeader>
             <CardContent className="pt-4">
@@ -257,7 +257,7 @@ export function MemberTrainingPage() {
                           <p className="text-xs text-slate-400">—</p>
                         ) : (
                           dayLogs.map((log) => (
-                            <p key={log.id} className="truncate text-xs text-emerald-700">
+                            <p key={log.id} className="truncate text-xs gym-accent-text">
                               {routine.plan.days[log.dayIndex]?.name ?? `Día ${log.dayIndex + 1}`}
                             </p>
                           ))
@@ -272,7 +272,7 @@ export function MemberTrainingPage() {
 
           <Card>
             <CardHeader className="flex-row items-center gap-2">
-              <Dumbbell className="h-5 w-5 text-emerald-600" />
+              <Dumbbell className="h-5 w-5 gym-accent-text" />
               <CardTitle>Días de tu rutina</CardTitle>
             </CardHeader>
             <CardContent className="pt-4">
