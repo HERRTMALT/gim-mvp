@@ -373,7 +373,7 @@ function RoutineEditorContent({ routine }: { routine: Routine }) {
               <div key={blockIndex} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   <div className="flex items-center gap-2">
-                    <Dumbbell className="h-4 w-4 text-emerald-600" />
+                    <Dumbbell className="h-4 w-4 gym-accent-text" />
                     <h4 className="text-sm font-semibold text-slate-800">
                       {BLOCK_LABELS[block.type]}
                     </h4>

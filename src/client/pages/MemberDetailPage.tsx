@@ -505,7 +505,7 @@ export function MemberDetailPage() {
                       key={routine.id}
                       className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3"
                     >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700">
+                      <div className="gym-routine-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
                         <Dumbbell className="h-5 w-5" />
                       </div>
                       <div className="min-w-0 flex-1">

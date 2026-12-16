@@ -270,7 +270,7 @@ export function DashboardPage() {
               <ul className="divide-y divide-slate-100">
                 {data.recentRoutines.map((routine) => (
                   <li key={routine.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700">
+                    <div className="gym-routine-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
                       <Dumbbell className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">

@@ -310,3 +310,14 @@ html[data-mode="dark"] .gym-theme-ink { color: #f5f8fc; }
 .gym-accent-text { color: rgb(var(--accent)); }
 .gym-accent-soft { background-color: color-mix(in oklab, rgb(var(--accent)) 12%, white); color: rgb(var(--accent)); }
 html[data-mode="dark"] .gym-accent-soft { background-color: color-mix(in oklab, rgb(var(--accent)) 20%, #0f172a); }
+
+/* Contenedor redondo del ícono de rutina: sigue el acento en claro y oscuro.
+   Reemplaza al antiguo bg-teal-50 text-teal-700 que quedaba fijo. */
+.gym-routine-badge {
+  background-color: color-mix(in oklab, rgb(var(--accent)) 12%, white);
+  color: rgb(var(--accent));
+}
+html[data-mode="dark"] .gym-routine-badge {
+  background-color: color-mix(in oklab, rgb(var(--accent)) 20%, #0f172a);
+  color: color-mix(in oklab, rgb(var(--accent)) 70%, white);
+}
