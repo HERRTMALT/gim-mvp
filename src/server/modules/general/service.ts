@@ -88,7 +88,8 @@ export async function editGym(id: number, input: GymUpdateInput, actorId: number
       entityId: id,
       metadata: { fields: Object.keys(input) },
     });
-    return gym;
+    // Releer para reflejar cambios derivados (ej. member_portal_enabled forzado por plan basic).
+    return input.plan === 'basic' ? await getGymById(id) : gym;
   } catch (error) {
     return conflict(error, 'Ya existe un gimnasio con ese slug');
   }
@@ -155,6 +156,24 @@ export async function editAdmin(id: number, input: AdminUpdateInput, actorId: nu
       metadata: { field: 'gym_id', from: admin.gym_id, to: input.gymId },
     });
     currentGymId = input.gymId;
+  }
+
+  if (input.email !== undefined && input.email !== admin.email) {
+    const existing = await findUserByEmail(input.email);
+    if (existing && existing.id !== id) throw new ConflictError('Ese email ya está registrado');
+    try {
+      await updateAdmin(id, { email: input.email });
+    } catch (error) {
+      return conflict(error, 'Ese email ya está registrado');
+    }
+    await recordAudit({
+      actorId,
+      gymId: currentGymId,
+      action: 'admin.updated',
+      entityType: 'user',
+      entityId: id,
+      metadata: { field: 'email' },
+    });
   }
 
   if (input.status !== undefined) {

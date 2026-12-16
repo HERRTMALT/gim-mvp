@@ -185,10 +185,11 @@ export function createAdmin(
 
 export async function updateAdmin(
   id: number,
-  input: { status?: string; mustChangePassword?: boolean; passwordHash?: string; gymId?: number },
+  input: { email?: string; status?: string; mustChangePassword?: boolean; passwordHash?: string; gymId?: number },
 ): Promise<void> {
   const fields: string[] = [];
   const values: Array<string | number | boolean> = [];
+  if (input.email !== undefined) { values.push(input.email); fields.push(`email = $${values.length}`); }
   if (input.status !== undefined) { values.push(input.status); fields.push(`status = $${values.length}`); }
   if (input.mustChangePassword !== undefined) { values.push(input.mustChangePassword); fields.push(`must_change_password = $${values.length}`); }
   if (input.gymId !== undefined) { values.push(input.gymId); fields.push(`gym_id = $${values.length}`); }
@@ -262,18 +263,31 @@ export async function deleteAdmin(id: number): Promise<AdminRow | undefined> {
 export async function deleteGym(id: number): Promise<GymRow | undefined> {
   return transaction(async () => {
     // Orden explícito para respetar FKs restrict y evitar huérfanos.
-    await execute('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE gym_id = $1)', [id]);
-    await execute('DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE gym_id = $1)', [id]);
-    await execute('DELETE FROM event_registrations WHERE gym_id = $1', [id]);
+    await execute(
+      `DELETE FROM sessions
+       WHERE user_id IN (SELECT id FROM users WHERE gym_id = $1)
+          OR user_id IN (SELECT id FROM users WHERE member_id IN (SELECT id FROM members WHERE gym_id = $1))`,
+      [id],
+    );
+    await execute(
+      `DELETE FROM password_reset_tokens
+       WHERE user_id IN (SELECT id FROM users WHERE gym_id = $1)
+          OR user_id IN (SELECT id FROM users WHERE member_id IN (SELECT id FROM members WHERE gym_id = $1))`,
+      [id],
+    );
+    await execute('DELETE FROM event_inscriptions WHERE gym_id = $1', [id]);
     await execute('DELETE FROM events WHERE gym_id = $1', [id]);
     await execute('DELETE FROM workout_logs WHERE gym_id = $1', [id]);
     await execute('DELETE FROM routines WHERE gym_id = $1', [id]);
     await execute('DELETE FROM memberships WHERE gym_id = $1', [id]);
     await execute('DELETE FROM subscription_payments WHERE gym_id = $1', [id]);
+    // Primero usuarios-socio (FK member_id al par gym_id/member_id), luego el resto.
+    await execute("DELETE FROM users WHERE gym_id = $1 AND role = 'member'", [id]);
     await execute('DELETE FROM users WHERE gym_id = $1', [id]);
+    await execute('DELETE FROM member_health WHERE member_id IN (SELECT id FROM members WHERE gym_id = $1)', [id]);
     await execute('DELETE FROM members WHERE gym_id = $1', [id]);
     await execute('DELETE FROM plans WHERE gym_id = $1', [id]);
-    await execute('DELETE FROM audit_logs WHERE gym_id = $1', [id]);
+    // audit_logs.gym_id es ON DELETE SET NULL: se conserva historial global.
     return queryOne<GymRow>(
       `DELETE FROM gyms WHERE id = $1
        RETURNING id, name, slug, status, plan, member_portal_enabled,

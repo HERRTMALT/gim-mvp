@@ -106,7 +106,7 @@ export function GeneralPage() {
   const adminForm = useForm<AdminValues>({ defaultValues: { email: '', password: '', gymId: '' } });
   const gymForm = useForm<GymValues>({ defaultValues: emptyGym });
   const paymentForm = useForm<PaymentValues>({ defaultValues: { periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' } });
-  const adminEditForm = useForm<{ status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }>();
+  const adminEditForm = useForm<{ email: string; status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }>();
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['general-gyms'] });
@@ -154,8 +154,10 @@ export function GeneralPage() {
   });
 
   const saveAdmin = useMutation({
-    mutationFn: (values: { status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }) => {
+    mutationFn: (values: { email: string; status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }) => {
       const body: Record<string, unknown> = { status: values.status, mustChangePassword: values.mustChangePassword };
+      const email = values.email.trim().toLowerCase();
+      if (email && email !== adminAction?.email) body.email = email;
       if (values.password.trim()) body.password = values.password;
       if (values.gymId) body.gymId = Number(values.gymId);
       return api(`/general/admins/${adminAction!.id}`, { method: 'PATCH', body });
@@ -212,7 +214,7 @@ export function GeneralPage() {
 
   function openAdmin(admin: Admin) {
     setAdminAction(admin);
-    adminEditForm.reset({ status: admin.status, password: '', mustChangePassword: admin.must_change_password, gymId: String(admin.gym_id) });
+    adminEditForm.reset({ email: admin.email, status: admin.status, password: '', mustChangePassword: admin.must_change_password, gymId: String(admin.gym_id) });
   }
 
   return (
@@ -392,6 +394,9 @@ export function GeneralPage() {
 
       <Modal open={Boolean(adminAction)} onClose={() => setAdminAction(null)} title={`Admin · ${adminAction?.email ?? ''}`}>
         <form className="space-y-4" onSubmit={adminEditForm.handleSubmit((values) => saveAdmin.mutate(values))}>
+          <Field label="Email" htmlFor="admin-edit-email">
+            <Input id="admin-edit-email" type="email" autoComplete="off" {...adminEditForm.register('email', { required: 'Ingresá el email' })} />
+          </Field>
           <Field label="Gimnasio" htmlFor="admin-edit-gym">
             <Select id="admin-edit-gym" {...adminEditForm.register('gymId')}>
               {gyms.filter((g) => g.status !== 'suspended' || g.id === adminAction?.gym_id).map((gym) => (

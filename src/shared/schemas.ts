@@ -86,7 +86,25 @@ export const gymCreateSchema = gymBaseSchema
     path: ['adminEmail'],
   });
 
-export const gymUpdateSchema = gymBaseSchema.partial().refine(
+const gymUpdateBaseSchema = z.object({
+  name: z.string().trim().min(2, 'El nombre es obligatorio').max(120),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Usá solo minúsculas, números y guiones'),
+  plan: gymPlanSchema,
+  status: gymStatusSchema,
+  monthlyPriceCents: z.number().int().min(0).max(100_000_000),
+  graceDays: z.number().int().min(0).max(90),
+  contactName: z.string().trim().max(120),
+  contactEmail: z.string().trim().max(200),
+  contactPhone: z.string().trim().max(40),
+  notes: z.string().trim().max(2000),
+});
+
+export const gymUpdateSchema = gymUpdateBaseSchema.partial().refine(
   (value) => Object.keys(value).length > 0,
   { message: 'Indicá qué querés cambiar del gimnasio' },
 );
@@ -95,6 +113,7 @@ export const gymStatusSchemaInput = z.object({ status: gymStatusSchema });
 
 export const adminUpdateSchema = z
   .object({
+    email: emailInput.optional(),
     status: z.enum(['active', 'disabled']).optional(),
     mustChangePassword: z.boolean().optional(),
     password: passwordInput.optional(),
@@ -102,6 +121,7 @@ export const adminUpdateSchema = z
   })
   .refine(
     (value) =>
+      value.email !== undefined ||
       value.status !== undefined ||
       value.mustChangePassword !== undefined ||
       value.password !== undefined ||
