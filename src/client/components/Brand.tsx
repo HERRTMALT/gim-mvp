@@ -14,9 +14,9 @@ type BrandProps = {
 };
 
 const sizes = {
-  sm: { mark: 'h-8 w-8', logo: 'h-7', text: 'text-base', sub: 'text-[11px]' },
-  md: { mark: 'h-10 w-10', logo: 'h-9', text: 'text-lg', sub: 'text-xs' },
-  lg: { mark: 'h-12 w-12', logo: 'h-11', text: 'text-2xl', sub: 'text-sm' },
+  sm: { mark: 'h-8 w-8', logo: 'h-9', text: 'text-base', sub: 'text-[11px]' },
+  md: { mark: 'h-10 w-10', logo: 'h-11', text: 'text-lg', sub: 'text-xs' },
+  lg: { mark: 'h-12 w-12', logo: 'h-14', text: 'text-2xl', sub: 'text-sm' },
 };
 
 /**
@@ -93,7 +93,7 @@ export function Brand({
   if (variant === 'full') {
     return (
       <span className={cn('inline-flex min-w-0 items-center', className)}>
-        <BrandLogo className={cn(s.logo, 'w-28 max-w-full sm:w-36')} />
+        <BrandLogo className={cn(s.logo, 'w-36 max-w-full sm:w-48')} />
         {subtitle ? <span className="sr-only">{subtitle}</span> : null}
       </span>
     );

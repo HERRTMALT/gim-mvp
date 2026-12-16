@@ -41,7 +41,7 @@ const pagePadding = 'px-4 sm:px-6 2xl:px-10';
 function SidebarBrand({ gymName }: { gymName: string }) {
   return (
     <Link to="/" className="group flex min-w-0 flex-col items-start gap-2 text-white">
-      <BrandLogo className="h-9 w-36 max-w-full text-white transition opacity-95 group-hover:opacity-100" />
+      <BrandLogo className="h-12 w-48 max-w-full text-white transition opacity-95 group-hover:opacity-100" />
       <p className="truncate text-[11px] font-medium tracking-wide text-slate-400">{gymName}</p>
     </Link>
   );
@@ -221,7 +221,7 @@ export function AppLayout() {
         <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
           <div className={cn(pageWidth, pagePadding, 'flex h-16 items-center justify-between gap-3')}>
             <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-3 lg:hidden">
-              <BrandLogo className="h-8 w-28 max-w-[190px] text-slate-900" />
+              <BrandLogo className="h-10 w-40 max-w-[210px] text-slate-900" />
             </Link>
             <div className="hidden min-w-0 items-center gap-3 lg:flex">
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Panel de gestión</p>
