@@ -94,6 +94,12 @@ export function GeneralPage() {
   const [adminAction, setAdminAction] = useState<Admin | null>(null);
   const [adminToDelete, setAdminToDelete] = useState<Admin | null>(null);
   const [gymToDelete, setGymToDelete] = useState<Gym | null>(null);
+  const [gymSearch, setGymSearch] = useState('');
+  const [gymStatusFilter, setGymStatusFilter] = useState<'all' | Gym['status']>('all');
+  const [gymPlanFilter, setGymPlanFilter] = useState<'all' | Gym['plan']>('all');
+  const [adminSearch, setAdminSearch] = useState('');
+  const [adminStatusFilter, setAdminStatusFilter] = useState<'all' | Admin['status']>('all');
+  const [adminGymFilter, setAdminGymFilter] = useState('all');
 
   const gymsQuery = useQuery({ queryKey: ['general-gyms'], queryFn: () => api<{ gyms: Gym[] }>('/general/gyms') });
   const adminsQuery = useQuery({ queryKey: ['general-admins'], queryFn: () => api<{ admins: Admin[] }>('/general/admins') });
@@ -195,6 +201,24 @@ export function GeneralPage() {
     return b.variant === 'warning' || b.variant === 'danger';
   });
 
+  const gymNeedle = gymSearch.trim().toLowerCase();
+  const filteredGyms = gyms.filter((gym) => {
+    if (gymStatusFilter !== 'all' && gym.status !== gymStatusFilter) return false;
+    if (gymPlanFilter !== 'all' && gym.plan !== gymPlanFilter) return false;
+    if (!gymNeedle) return true;
+    const hay = [gym.name, gym.slug, gym.contact_name, gym.contact_email, gym.contact_phone, gym.notes].join(' ').toLowerCase();
+    return hay.includes(gymNeedle);
+  });
+
+  const adminNeedle = adminSearch.trim().toLowerCase();
+  const filteredAdmins = admins.filter((admin) => {
+    if (adminStatusFilter !== 'all' && admin.status !== adminStatusFilter) return false;
+    if (adminGymFilter !== 'all' && String(admin.gym_id) !== adminGymFilter) return false;
+    if (!adminNeedle) return true;
+    const hay = [admin.email, admin.gym_name ?? '', String(admin.gym_id)].join(' ').toLowerCase();
+    return hay.includes(adminNeedle);
+  });
+
   function openGym(gym?: Gym) {
     if (gym) {
       setEditingGym(gym);
@@ -256,10 +280,24 @@ export function GeneralPage() {
                 <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-emerald-600" /><CardTitle>Gimnasios</CardTitle></div>
                 <Button size="sm" variant="outline" onClick={() => openGym()}><Plus className="h-4 w-4" /> Nuevo</Button>
               </CardHeader>
-              <CardContent className="pt-4">
-                {gymsQuery.isLoading ? <LoadingBlock label="Cargando gimnasios…" /> : gyms.length === 0 ? <p className="text-sm text-slate-500">No hay gimnasios cargados.</p> : (
-                  <ul className="divide-y divide-slate-100">
-                    {gyms.map((gym) => {
+              <CardContent className="pt-4 space-y-3">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Input placeholder="Buscar por nombre, slug o contacto" value={gymSearch} onChange={(e) => setGymSearch(e.target.value)} />
+                  <Select value={gymStatusFilter} onChange={(e) => setGymStatusFilter(e.target.value as 'all' | Gym['status'])}>
+                    <option value="all">Todos los estados</option>
+                    <option value="trial">trial</option>
+                    <option value="active">active</option>
+                    <option value="suspended">suspended</option>
+                  </Select>
+                  <Select value={gymPlanFilter} onChange={(e) => setGymPlanFilter(e.target.value as 'all' | Gym['plan'])}>
+                    <option value="all">Todos los planes</option>
+                    <option value="basic">basic</option>
+                    <option value="premium">premium</option>
+                  </Select>
+                </div>
+                {gymsQuery.isLoading ? <LoadingBlock label="Cargando gimnasios…" /> : gyms.length === 0 ? <p className="text-sm text-slate-500">No hay gimnasios cargados.</p> : filteredGyms.length === 0 ? <p className="text-sm text-slate-500">No hay gimnasios para ese filtro.</p> : (
+                  <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto pr-1">
+                    {filteredGyms.map((gym) => {
                       const billing = billingState(gym);
                       return (
                       <li key={gym.id} className="space-y-3 py-3">
@@ -303,10 +341,22 @@ export function GeneralPage() {
 
             <Card className="min-w-0">
               <CardHeader><CardTitle>Administradores</CardTitle></CardHeader>
-              <CardContent className="pt-4">
-                {adminsQuery.isLoading ? <LoadingBlock label="Cargando administradores…" /> : admins.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay gim-admins.</p> : (
-                  <ul className="divide-y divide-slate-100">
-                    {admins.map((admin) => (
+              <CardContent className="pt-4 space-y-3">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Input placeholder="Buscar por email o gimnasio" value={adminSearch} onChange={(e) => setAdminSearch(e.target.value)} />
+                  <Select value={adminStatusFilter} onChange={(e) => setAdminStatusFilter(e.target.value as 'all' | Admin['status'])}>
+                    <option value="all">Todos los estados</option>
+                    <option value="active">active</option>
+                    <option value="disabled">disabled</option>
+                  </Select>
+                  <Select value={adminGymFilter} onChange={(e) => setAdminGymFilter(e.target.value)}>
+                    <option value="all">Todos los gimnasios</option>
+                    {gyms.map((gym) => <option key={gym.id} value={String(gym.id)}>{gym.name}</option>)}
+                  </Select>
+                </div>
+                {adminsQuery.isLoading ? <LoadingBlock label="Cargando administradores…" /> : admins.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay gim-admins.</p> : filteredAdmins.length === 0 ? <p className="text-sm text-slate-500">No hay administradores para ese filtro.</p> : (
+                  <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto pr-1">
+                    {filteredAdmins.map((admin) => (
                       <li key={admin.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
                           <p className="break-all font-medium text-slate-800">{admin.email}</p>
