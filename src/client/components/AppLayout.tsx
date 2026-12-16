@@ -14,8 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
-import { BrandMark } from './Brand';
-import logoUrl from '../assets/brand/logo.svg';
+import { BrandLogo } from './Brand';
 import { LogoutConfirm } from './LogoutConfirm';
 import { MemberSearch, NoticesBell, useAdminNotices } from './HeaderTools';
 
@@ -41,13 +40,8 @@ const pagePadding = 'px-4 sm:px-6 2xl:px-10';
 
 function SidebarBrand({ gymName }: { gymName: string }) {
   return (
-    <Link to="/" className="group flex min-w-0 flex-col items-start gap-2">
-      <img
-        src={logoUrl}
-        alt="Herrt Fit"
-        className="h-9 w-auto max-w-full object-contain brightness-0 invert transition opacity-95 group-hover:opacity-100"
-        draggable={false}
-      />
+    <Link to="/" className="group flex min-w-0 flex-col items-start gap-2 text-slate-100">
+      <BrandLogo className="h-9 w-36 max-w-full transition opacity-95 group-hover:opacity-100" />
       <p className="truncate text-[11px] font-medium tracking-wide text-slate-400">{gymName}</p>
     </Link>
   );
@@ -162,7 +156,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-slate-800 bg-slate-950 lg:flex xl:w-[19rem]">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[288px] flex-col border-r border-slate-800 bg-slate-950 lg:flex xl:w-[304px]">
         <div className="border-b border-white/10 px-6 py-6">
           <SidebarBrand gymName={gymName} />
         </div>
@@ -223,22 +217,17 @@ export function AppLayout() {
         </div>
       </aside>
 
-      <div className="lg:pl-72 xl:pl-[19rem]">
+      <div className="lg:pl-[288px] xl:pl-[304px]">
         <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
           <div className={cn(pageWidth, pagePadding, 'flex h-16 items-center justify-between gap-3')}>
-            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-3">
-              <img
-                src={logoUrl}
-                alt="Herrt Fit"
-                className="h-8 w-auto max-w-[190px] object-contain sm:h-9"
-                draggable={false}
-              />
-              <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
-              <div className="hidden min-w-0 sm:block">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Panel de gestión</p>
-                <p className="truncate text-sm font-medium text-slate-700">{gymName}</p>
-              </div>
+            <Link to="/" aria-label="Ir al panel" className="flex min-w-0 items-center gap-3 lg:hidden">
+              <BrandLogo className="h-8 w-28 max-w-[190px] text-slate-900" />
             </Link>
+            <div className="hidden min-w-0 items-center gap-3 lg:flex">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Panel de gestión</p>
+              <span className="h-5 w-px bg-slate-200" aria-hidden="true" />
+              <p className="truncate text-sm font-medium text-slate-700">{gymName}</p>
+            </div>
             <div className="flex items-center gap-1">
               <MemberSearch />
               <NoticesBell notices={notices} />

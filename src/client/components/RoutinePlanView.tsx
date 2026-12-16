@@ -15,9 +15,9 @@ const BLOCK_LABELS: Record<RoutineDay['blocks'][number]['type'], string> = {
 };
 
 const BLOCK_STYLES: Record<RoutineDay['blocks'][number]['type'], { dot: string }> = {
-  main: { dot: 'bg-emerald-500' },
-  accessory: { dot: 'bg-sky-500' },
-  conditioning: { dot: 'bg-amber-500' },
+  main: { dot: 'gym-dot-main' },
+  accessory: { dot: 'gym-dot-accessory' },
+  conditioning: { dot: 'gym-dot-conditioning' },
 };
 
 export function RoutineSummary({ plan }: { plan: RoutinePlan }) {
@@ -39,10 +39,10 @@ export function RoutineSummary({ plan }: { plan: RoutinePlan }) {
       <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {items.map((item) => (
           <div key={item.label}>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            <p className="text-xs font-semibold uppercase tracking-wide gym-theme-muted">
               {item.label}
             </p>
-            <p className="mt-0.5 text-sm font-medium text-slate-800">{item.value}</p>
+            <p className="mt-0.5 text-sm font-medium gym-theme-ink">{item.value}</p>
           </div>
         ))}
       </CardContent>
@@ -60,10 +60,10 @@ function ExerciseTable({ day }: { day: RoutineDay }) {
           <div key={`${day.name}-${block.type}`}>
             <div className="mb-2 flex items-center gap-2">
               <span className={`h-2 w-2 rounded-full ${style.dot}`} />
-              <h4 className="text-sm font-semibold text-slate-800">
+              <h4 className="text-sm font-semibold gym-theme-ink">
                 {BLOCK_LABELS[block.type]}
               </h4>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs gym-theme-muted">
                 {block.exercises.length}{' '}
                 {block.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}
               </span>
@@ -84,13 +84,13 @@ function ExerciseTable({ day }: { day: RoutineDay }) {
                 <tbody className="divide-y divide-slate-100">
                   {block.exercises.map((exercise, index) => (
                     <tr key={`${exercise.name}-${index}`} className="align-top">
-                      <td className="px-3 py-2.5 font-medium text-slate-800">{exercise.name}</td>
-                      <td className="px-2 py-2.5 text-center text-slate-700">{exercise.sets}</td>
-                      <td className="px-2 py-2.5 text-center text-slate-700">{exercise.reps}</td>
-                      <td className="px-2 py-2.5 text-center text-slate-700">
+                      <td className="px-3 py-2.5 font-medium gym-theme-ink">{exercise.name}</td>
+                      <td className="px-2 py-2.5 text-center gym-theme-ink">{exercise.sets}</td>
+                      <td className="px-2 py-2.5 text-center gym-theme-ink">{exercise.reps}</td>
+                      <td className="px-2 py-2.5 text-center gym-theme-ink">
                         {exercise.restSec ? `${exercise.restSec}s` : '—'}
                       </td>
-                      <td className="px-2 py-2.5 text-center text-slate-700">
+                      <td className="px-2 py-2.5 text-center gym-theme-ink">
                         {exercise.rpe ?? '—'}
                       </td>
                       <td className="px-3 py-2.5 text-xs leading-relaxed text-slate-500">
@@ -108,7 +108,7 @@ function ExerciseTable({ day }: { day: RoutineDay }) {
                   key={`${exercise.name}-${index}`}
                   className="rounded-xl border border-slate-200 p-3"
                 >
-                  <p className="font-medium text-slate-800">{exercise.name}</p>
+                  <p className="font-medium gym-theme-ink">{exercise.name}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Badge variant="neutral">{exercise.sets} series</Badge>
                     <Badge variant="neutral">{exercise.reps}</Badge>
@@ -211,7 +211,7 @@ export function RoutinePlanView({
       </Card>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-500">
-        <p className="mb-1 font-semibold uppercase tracking-wide text-slate-400">
+        <p className="mb-1 font-semibold uppercase tracking-wide gym-theme-muted">
           Aviso importante
         </p>
         {plan.disclaimer}

@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { cn } from '../lib/utils';
 import iconUrl from '../assets/brand/icon.svg';
 import iconPngUrl from '../assets/brand/icon.png';
@@ -18,6 +19,40 @@ const sizes = {
   lg: { mark: 'h-12 w-12', logo: 'h-11', text: 'text-2xl', sub: 'text-sm' },
 };
 
+/**
+ * El glifo se pinta con `currentColor` mediante mask-image, para que siga el
+ * acento activo y el modo claro/oscuro. El SVG original queda como fallback.
+ */
+export function BrandGlyph({
+  className,
+}: {
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn('inline-block shrink-0 bg-current', className)}
+      style={{ maskImage: `url("${iconUrl}")`, WebkitMaskImage: `url("${iconUrl}")`, maskRepeat: 'no-repeat', maskPosition: 'center', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center', WebkitMaskSize: 'contain' } as CSSProperties}
+      aria-hidden="true"
+    />
+  );
+}
+
+/** Logo completo en SVG: se colorea con `currentColor` según el tema. */
+export function BrandLogo({
+  className,
+}: {
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn('inline-block shrink-0 bg-current', className)}
+      style={{ maskImage: `url("${logoUrl}")`, WebkitMaskImage: `url("${logoUrl}")`, maskRepeat: 'no-repeat', maskPosition: 'left center', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'left center', WebkitMaskSize: 'contain' } as CSSProperties}
+      role="img"
+      aria-label="Herrt Fit"
+    />
+  );
+}
+
 export function BrandMark({
   className,
   size = 'md',
@@ -29,19 +64,14 @@ export function BrandMark({
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-xl p-1.5 shadow-sm ring-1 ring-inset',
         tone === 'dark'
-          ? 'bg-white/10 ring-white/10'
-          : 'bg-slate-950 ring-slate-800',
+          ? 'bg-white/10 ring-white/10 text-emerald-400'
+          : 'bg-slate-950 ring-slate-800 text-emerald-400',
         s.mark,
         className,
       )}
       aria-hidden="true"
     >
-      <img
-        src={iconUrl}
-        alt=""
-        className="h-full w-full object-contain invert"
-        draggable={false}
-      />
+      <BrandGlyph className="h-full w-full" />
     </span>
   );
 }
@@ -63,16 +93,7 @@ export function Brand({
   if (variant === 'full') {
     return (
       <span className={cn('inline-flex min-w-0 items-center', className)}>
-        <img
-          src={logoUrl}
-          alt="Herrt Fit"
-          className={cn(
-            s.logo,
-            'w-auto max-w-full object-contain',
-            light ? '' : 'brightness-0 invert',
-          )}
-          draggable={false}
-        />
+        <BrandLogo className={cn(s.logo, 'w-28 max-w-full sm:w-36')} />
         {subtitle ? <span className="sr-only">{subtitle}</span> : null}
       </span>
     );

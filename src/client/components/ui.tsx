@@ -502,7 +502,7 @@ export function PageHeader({
         {eyebrow ? (
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">{eyebrow}</p>
         ) : null}
-        <h1 className="truncate text-2xl font-bold tracking-tight text-slate-950 sm:text-[2rem]">{title}</h1>
+        <h1 className="truncate text-2xl font-bold tracking-tight text-slate-900 sm:text-[2rem]">{title}</h1>
         {description && <div className="text-sm leading-relaxed text-slate-500 sm:text-[15px]">{description}</div>}
       </div>
       {actions && <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">{actions}</div>}

@@ -85,6 +85,27 @@ html[data-accent="orange"] { --accent: 234 88 12; }
 html[data-accent="amber"] { --accent: 217 119 6; }
 html[data-accent="slate"] { --accent: 71 85 105; }
 
+/* --- Colores semánticos de rutinas (siguen el acento/tema) --------------- */
+:root {
+  --gym-routine-main: rgb(var(--accent));
+  --gym-routine-accessory: 8 145 178;
+  --gym-routine-conditioning: 217 119 6;
+}
+html[data-accent="cyan"] { --gym-routine-accessory: 37 99 235; }
+html[data-accent="blue"] { --gym-routine-accessory: 13 148 136; }
+html[data-accent="violet"], html[data-accent="indigo"] { --gym-routine-accessory: 124 58 237; }
+html[data-accent="rose"] { --gym-routine-accessory: 225 29 72; }
+html[data-accent="orange"] { --gym-routine-accessory: 234 88 12; --gym-routine-conditioning: 217 119 6; }
+html[data-accent="amber"] { --gym-routine-accessory: 234 88 12; --gym-routine-conditioning: 13 148 136; }
+
+.gym-dot-main { background-color: rgb(var(--gym-routine-main)); }
+.gym-dot-accessory { background-color: rgb(var(--gym-routine-accessory)); }
+.gym-dot-conditioning { background-color: rgb(var(--gym-routine-conditioning)); }
+html[data-mode="dark"] .gym-dot-main,
+html[data-mode="dark"] .gym-dot-accessory,
+html[data-mode="dark"] .gym-dot-conditioning { filter: brightness(1.25); }
+
+
 /* Tailwind usa --color-emerald-* en todas las utilidades emerald. Pisando la
    escala cambiamos el acento de toda la interfaz sin tocar cada pantalla. */
 html[data-accent="teal"],
@@ -116,6 +137,7 @@ html[data-mode="dark"] {
   --gym-page: #070d18;
   --gym-surface: #0f172a;
   --gym-ink: #f5f8fc;
+  --gym-muted: #94a3b8;
   --gym-scrollbar: #334155;
 
   /* Se invierte la escala neutra: slate-50 pasa a ser fondo y slate-900 texto. */
@@ -271,3 +293,10 @@ html[data-motion="reduced"] *::after {
 .auth-kicker {
   letter-spacing: 0.22em;
 }
+
+
+/* --- Textos que deben seguir el tema ------------------------------------- */
+.gym-theme-muted { color: var(--gym-muted); }
+html[data-mode="dark"] .gym-theme-muted { color: #94a3b8; }
+.gym-theme-ink { color: var(--gym-ink); }
+html[data-mode="dark"] .gym-theme-ink { color: #f5f8fc; }

@@ -3,8 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Settings } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
-import { BrandMark } from './Brand';
-import logoUrl from '../assets/brand/logo.svg';
+import { BrandLogo } from './Brand';
 
 export function MemberLayout() {
   const { gymName, user, logout } = useAuth();
@@ -14,8 +13,8 @@ export function MemberLayout() {
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link to="/portal" className="flex min-w-0 items-center gap-3">
-            <img src={logoUrl} alt="Herrt Fit" className="h-8 w-auto max-w-[180px] object-contain sm:h-9" draggable={false} />
+          <Link to="/portal" className="flex min-w-0 items-center gap-3 text-slate-900">
+            <BrandLogo className="h-8 w-28 max-w-[180px] sm:h-9" />
             <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
             <p className="hidden truncate text-xs font-medium tracking-wide text-slate-500 sm:block">{gymName}</p>
           </Link>

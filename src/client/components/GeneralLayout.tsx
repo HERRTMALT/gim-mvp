@@ -4,7 +4,7 @@ import { Bell, LogOut, Settings, ShieldCheck } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import logoUrl from '../assets/brand/logo.svg';
+import { BrandLogo } from './Brand';
 
 type Gym = { id: number; status: string };
 
@@ -23,8 +23,8 @@ export function GeneralLayout() {
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link to="/general" className="flex min-w-0 items-center gap-3">
-            <img src={logoUrl} alt="Herrt Fit" className="h-8 w-auto max-w-[180px] object-contain sm:h-9" draggable={false} />
+          <Link to="/general" className="flex min-w-0 items-center gap-3 text-slate-900">
+            <BrandLogo className="h-8 w-28 max-w-[180px] sm:h-9" />
             <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
             <div className="min-w-0">
               <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600 ring-1 ring-inset ring-slate-200 sm:inline-flex">
