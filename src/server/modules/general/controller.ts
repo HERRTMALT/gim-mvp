@@ -6,6 +6,8 @@ import {
   gymStatusSchemaInput,
   gymUpdateSchema,
   subscriptionPaymentSchema,
+  subscriptionPaymentUpdateSchema,
+  subscriptionPaymentVoidSchema,
 } from '../../../shared/schemas';
 import { parseBody, parseId } from '../../shared/validation';
 import {
@@ -19,7 +21,10 @@ import {
   getGyms,
   getPayments,
   removeAdmin,
+  runBillingNow,
   removeGym,
+  editPayment,
+  voidGymPayment,
 } from './service';
 
 export async function gyms(_request: Request, response: Response): Promise<void> {
@@ -41,6 +46,10 @@ export async function setGymStatus(request: Request, response: Response): Promis
   const id = parseId(request.params.id, 'gimnasio');
   const input = parseBody(gymStatusSchemaInput, request.body);
   response.json({ gym: await changeGymStatus(id, input, request.actor!.id) });
+}
+
+export async function runBilling(request: Request, response: Response): Promise<void> {
+  response.json(await runBillingNow(request.actor!.id));
 }
 
 export async function admins(_request: Request, response: Response): Promise<void> {
@@ -67,6 +76,20 @@ export async function createPayment(request: Request, response: Response): Promi
   const gymId = parseId(request.params.id, 'gimnasio');
   const input = parseBody(subscriptionPaymentSchema, request.body);
   response.status(201).json({ payment: await addPayment(gymId, input, request.actor!.id) });
+}
+
+export async function updatePayment(request: Request, response: Response): Promise<void> {
+  const gymId = parseId(request.params.id, 'gimnasio');
+  const paymentId = parseId(request.params.paymentId, 'pago');
+  const input = parseBody(subscriptionPaymentUpdateSchema, request.body);
+  response.json({ payment: await editPayment(gymId, paymentId, input, request.actor!.id) });
+}
+
+export async function voidPayment(request: Request, response: Response): Promise<void> {
+  const gymId = parseId(request.params.id, 'gimnasio');
+  const paymentId = parseId(request.params.paymentId, 'pago');
+  const input = parseBody(subscriptionPaymentVoidSchema, request.body);
+  response.json({ payment: await voidGymPayment(gymId, paymentId, input, request.actor!.id) });
 }
 
 export async function deleteAdmin(request: Request, response: Response): Promise<void> {

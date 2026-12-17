@@ -41,6 +41,9 @@ export type SubscriptionPaymentRow = {
   notes: string;
   approved_at: string | Date;
   created_at: string | Date;
+  voided_at: string | Date | null;
+  voided_by: number | null;
+  void_reason: string;
 };
 
 const GYM_SELECT = `
@@ -228,8 +231,9 @@ export async function updateAdmin(
 
 export function listPayments(gymId: number): Promise<SubscriptionPaymentRow[]> {
   return queryAll<SubscriptionPaymentRow>(
-    `SELECT id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at
-     FROM subscription_payments WHERE gym_id = $1 ORDER BY approved_at DESC`,
+    `SELECT id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at,
+            voided_at, voided_by, void_reason
+     FROM subscription_payments WHERE gym_id = $1 ORDER BY approved_at DESC, id DESC`,
     [gymId],
   );
 }
@@ -244,7 +248,8 @@ export async function createPayment(
       `INSERT INTO subscription_payments (
          gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_by
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at`,
+       RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at,
+                 voided_at, voided_by, void_reason`,
       [gymId, input.periodStart, input.periodEnd, input.amountCents, input.method, input.reference, input.notes, actorId],
     );
     // El pago aprobado extiende paid_until al fin del período pagado.
@@ -260,6 +265,73 @@ export async function createPayment(
            END
        WHERE id = $1`,
       [gymId, input.periodEnd],
+    );
+    return payment;
+  });
+}
+
+export async function voidPayment(
+  gymId: number,
+  paymentId: number,
+  actorId: number,
+  reason: string,
+): Promise<SubscriptionPaymentRow | undefined> {
+  return transaction(async () => {
+    const payment = await queryOne<SubscriptionPaymentRow>(
+      `UPDATE subscription_payments
+       SET voided_at = now(), voided_by = $3, void_reason = $4
+       WHERE id = $1 AND gym_id = $2 AND voided_at IS NULL
+       RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at,
+                 voided_at, voided_by, void_reason`,
+      [paymentId, gymId, actorId, reason],
+    );
+    if (!payment) return undefined;
+    // Recalcula paid_until en base a pagos vigentes (no anulados).
+    await execute(
+      `UPDATE gyms
+       SET paid_until = (
+         SELECT MAX(period_end) FROM subscription_payments
+         WHERE gym_id = $1 AND voided_at IS NULL
+       )
+       WHERE id = $1`,
+      [gymId],
+    );
+    return payment;
+  });
+}
+
+export function findPayment(gymId: number, paymentId: number): Promise<SubscriptionPaymentRow | undefined> {
+  return queryOne<SubscriptionPaymentRow>(
+    `SELECT id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at,
+            voided_at, voided_by, void_reason
+     FROM subscription_payments WHERE gym_id = $1 AND id = $2`,
+    [gymId, paymentId],
+  );
+}
+
+export async function updatePaymentFields(
+  gymId: number,
+  paymentId: number,
+  input: { periodStart: string; periodEnd: string; amountCents: number; method: string; reference: string; notes: string },
+): Promise<SubscriptionPaymentRow | undefined> {
+  return transaction(async () => {
+    const payment = await queryOne<SubscriptionPaymentRow>(
+      `UPDATE subscription_payments
+       SET period_start = $3, period_end = $4, amount_cents = $5, method = $6, reference = $7, notes = $8
+       WHERE id = $1 AND gym_id = $2 AND voided_at IS NULL
+       RETURNING id, gym_id, period_start, period_end, amount_cents, method, reference, notes, approved_at, created_at,
+                 voided_at, voided_by, void_reason`,
+      [paymentId, gymId, input.periodStart, input.periodEnd, input.amountCents, input.method, input.reference, input.notes],
+    );
+    if (!payment) return undefined;
+    await execute(
+      `UPDATE gyms
+       SET paid_until = (
+         SELECT MAX(period_end) FROM subscription_payments
+         WHERE gym_id = $1 AND voided_at IS NULL
+       )
+       WHERE id = $1`,
+      [gymId],
     );
     return payment;
   });

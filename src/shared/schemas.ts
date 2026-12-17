@@ -143,6 +143,12 @@ export const subscriptionPaymentSchema = z
     path: ['periodEnd'],
   });
 
+export const subscriptionPaymentUpdateSchema = subscriptionPaymentSchema;
+
+export const subscriptionPaymentVoidSchema = z.object({
+  reason: z.string().trim().min(3, 'Ingresá el motivo').max(300),
+});
+
 export const portalSettingsSchema = z.object({
   enabled: z.boolean(),
   password: passwordInput.optional(),
@@ -412,6 +418,8 @@ export type GymUpdateInput = z.infer<typeof gymUpdateSchema>;
 export type GymStatusInput = z.infer<typeof gymStatusSchemaInput>;
 export type AdminUpdateInput = z.infer<typeof adminUpdateSchema>;
 export type SubscriptionPaymentInput = z.infer<typeof subscriptionPaymentSchema>;
+export type SubscriptionPaymentUpdateInput = z.infer<typeof subscriptionPaymentUpdateSchema>;
+export type SubscriptionPaymentVoidInput = z.infer<typeof subscriptionPaymentVoidSchema>;
 export type PortalSettingsInput = z.infer<typeof portalSettingsSchema>;
 export type GymAppearanceInput = z.infer<typeof gymAppearanceSchema>;
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

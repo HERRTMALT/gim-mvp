@@ -601,6 +601,7 @@ describeApi('API con PostgreSQL', () => {
       await reactivated.get('/api/members').expect(200);
 
       // Pagos de suscripción (solo estado, sin datos de socios).
+      const db = await import('../src/server/infra/db/index');
       const payment = await superAgent
         .post(`/api/general/gyms/${gymId}/payments`)
         .send({ periodStart: '2026-12-01', periodEnd: '2027-01-01', amountCents: 50000, method: 'transfer' })
@@ -608,6 +609,36 @@ describeApi('API con PostgreSQL', () => {
       expect(payment.body.payment.amount_cents ?? payment.body.payment.amountCents).toBe(50000);
       const payments = await superAgent.get(`/api/general/gyms/${gymId}/payments`).expect(200);
       expect(payments.body.payments.length).toBeGreaterThanOrEqual(1);
+
+      // Revisión de cobros manual con auditoría.
+      const run = await superAgent.post('/api/general/billing/run').expect(200);
+      expect(run.body.evaluated).toBeGreaterThanOrEqual(1);
+      const runAudit = await db.queryOne<{ action: string }>(
+        `SELECT action FROM audit_logs WHERE action = 'gym.billing_run' ORDER BY id DESC LIMIT 1`,
+      );
+      expect(runAudit?.action).toBe('gym.billing_run');
+
+      // Conciliación B6: editar y anular un pago recalcula paid_until.
+      const paymentId = payment.body.payment.id as number;
+      await superAgent
+        .patch(`/api/general/gyms/${gymId}/payments/${paymentId}`)
+        .send({ periodStart: '2026-12-01', periodEnd: '2027-02-01', amountCents: 60000, method: 'transfer' })
+        .expect(200);
+      const edited = await superAgent.get(`/api/general/gyms/${gymId}/payments`).expect(200);
+      const editedPayment = edited.body.payments.find((p: { id: number }) => p.id === paymentId);
+      expect(editedPayment.period_end).toBe('2027-02-01');
+      await superAgent
+        .post(`/api/general/gyms/${gymId}/payments/${paymentId}/void`)
+        .send({ reason: 'Pago duplicado' })
+        .expect(200);
+      const afterVoid = await superAgent.get(`/api/general/gyms/${gymId}/payments`).expect(200);
+      const voidedPayment = afterVoid.body.payments.find((p: { id: number }) => p.id === paymentId);
+      expect(voidedPayment.voided_at).toBeTruthy();
+      expect(voidedPayment.void_reason).toBe('Pago duplicado');
+      await superAgent
+        .post(`/api/general/gyms/${gymId}/payments/${paymentId}/void`)
+        .send({ reason: 'Otra vez' })
+        .expect(409);
 
       // Suspender gimnasio: corta sesiones y bloquea login de sus admins.
       await superAgent.patch(`/api/general/gyms/${gymId}/status`).send({ status: 'suspended' }).expect(200);

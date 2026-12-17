@@ -5,9 +5,12 @@ import type {
   GymStatusInput,
   GymUpdateInput,
   SubscriptionPaymentInput,
+  SubscriptionPaymentUpdateInput,
+  SubscriptionPaymentVoidInput,
 } from '../../../shared/schemas';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors';
 import { recordAudit } from '../audit/repository';
+import { runGymBilling } from '../billing/service';
 import { findUserByEmail, revokeUserSessions } from '../auth/repository';
 import { hashPassword } from '../auth/password';
 import {
@@ -17,6 +20,7 @@ import {
   deleteAdmin as deleteAdminRow,
   deleteGym as deleteGymRow,
   findAdmin,
+  findPayment,
   getGymById,
   getGymStatus,
   listAdmins,
@@ -26,6 +30,8 @@ import {
   seedGymDefaults,
   updateAdmin,
   updateGym,
+  updatePaymentFields,
+  voidPayment,
 } from './repository';
 
 export function getGyms() {
@@ -223,6 +229,26 @@ export async function getPayments(gymId: number) {
   return listPayments(gymId);
 }
 
+export async function runBillingNow(actorId: number) {
+  const result = await runGymBilling();
+  await recordAudit({
+    actorId,
+    gymId: null,
+    action: 'gym.billing_run',
+    entityType: 'gym',
+    entityId: null,
+    metadata: {
+      evaluated: result.evaluated,
+      dueSoon: result.dueSoon,
+      suspended: result.suspended,
+      emailsSent: result.emailsSent,
+      emailsFailed: result.emailsFailed,
+      emailsNotConfigured: result.emailsNotConfigured,
+    },
+  });
+  return result;
+}
+
 export async function addPayment(
   gymId: number,
   input: SubscriptionPaymentInput,
@@ -238,6 +264,54 @@ export async function addPayment(
     entityType: 'subscription_payment',
     entityId: payment?.id ?? null,
     metadata: { periodStart: input.periodStart, periodEnd: input.periodEnd, amountCents: input.amountCents },
+  });
+  return payment;
+}
+
+export async function editPayment(
+  gymId: number,
+  paymentId: number,
+  input: SubscriptionPaymentUpdateInput,
+  actorId: number,
+) {
+  const gym = await getGymStatus(gymId);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  const existing = await findPayment(gymId, paymentId);
+  if (!existing) throw new NotFoundError('Pago no encontrado');
+  if (existing.voided_at) throw new ConflictError('El pago está anulado; no se puede editar');
+  const payment = await updatePaymentFields(gymId, paymentId, input);
+  if (!payment) throw new ConflictError('No se pudo editar el pago');
+  await recordAudit({
+    actorId,
+    gymId,
+    action: 'subscription_payment.updated',
+    entityType: 'subscription_payment',
+    entityId: paymentId,
+    metadata: { periodEnd: input.periodEnd, amountCents: input.amountCents },
+  });
+  return payment;
+}
+
+export async function voidGymPayment(
+  gymId: number,
+  paymentId: number,
+  input: SubscriptionPaymentVoidInput,
+  actorId: number,
+) {
+  const gym = await getGymStatus(gymId);
+  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
+  const existing = await findPayment(gymId, paymentId);
+  if (!existing) throw new NotFoundError('Pago no encontrado');
+  if (existing.voided_at) throw new ConflictError('El pago ya está anulado');
+  const payment = await voidPayment(gymId, paymentId, actorId, input.reason);
+  if (!payment) throw new ConflictError('No se pudo anular el pago');
+  await recordAudit({
+    actorId,
+    gymId,
+    action: 'subscription_payment.voided',
+    entityType: 'subscription_payment',
+    entityId: paymentId,
+    metadata: { reason: input.reason, periodEnd: existing.period_end, amountCents: existing.amount_cents },
   });
   return payment;
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Building2, Pencil, Plus, UserPlus, Wallet } from 'lucide-react';
+import { Building2, Pencil, Plus, RefreshCw, UserPlus, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import { formatDate } from '../lib/utils';
@@ -74,6 +74,9 @@ type Payment = {
   reference: string;
   notes: string;
   approved_at: string;
+  voided_at: string | null;
+  voided_by: number | null;
+  void_reason: string;
 };
 
 type AdminValues = { email: string; password: string; gymId: string };
@@ -83,6 +86,7 @@ type GymValues = {
   adminEmail: string; adminPassword: string;
 };
 type PaymentValues = { periodStart: string; periodEnd: string; amountCents: string; method: string; reference: string; notes: string };
+const emptyPayment: PaymentValues = { periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' };
 
 const emptyGym: GymValues = { name: '', slug: '', plan: 'basic', status: 'trial', monthlyPriceCents: '0', graceDays: '5', contactName: '', contactEmail: '', contactPhone: '', notes: '', adminEmail: '', adminPassword: '' };
 
@@ -91,6 +95,9 @@ export function GeneralPage() {
   const [editingGym, setEditingGym] = useState<Gym | null>(null);
   const [creatingGym, setCreatingGym] = useState(false);
   const [paymentsGym, setPaymentsGym] = useState<Gym | null>(null);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [voidingPayment, setVoidingPayment] = useState<Payment | null>(null);
+  const [voidReason, setVoidReason] = useState('');
   const [adminAction, setAdminAction] = useState<Admin | null>(null);
   const [adminToDelete, setAdminToDelete] = useState<Admin | null>(null);
   const [gymToDelete, setGymToDelete] = useState<Gym | null>(null);
@@ -103,6 +110,8 @@ export function GeneralPage() {
 
   const gymsQuery = useQuery({ queryKey: ['general-gyms'], queryFn: () => api<{ gyms: Gym[] }>('/general/gyms') });
   const adminsQuery = useQuery({ queryKey: ['general-admins'], queryFn: () => api<{ admins: Admin[] }>('/general/admins') });
+  type BillingRun = { evaluated: number; dueSoon: number; suspended: number; emailsSent: number; emailsFailed: number; emailsNotConfigured: number };
+  const [billingRun, setBillingRun] = useState<BillingRun | null>(null);
   const paymentsQuery = useQuery({
     queryKey: ['general-payments', paymentsGym?.id],
     queryFn: () => api<{ payments: Payment[] }>(`/general/gyms/${paymentsGym!.id}/payments`),
@@ -111,7 +120,7 @@ export function GeneralPage() {
 
   const adminForm = useForm<AdminValues>({ defaultValues: { email: '', password: '', gymId: '' } });
   const gymForm = useForm<GymValues>({ defaultValues: emptyGym });
-  const paymentForm = useForm<PaymentValues>({ defaultValues: { periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' } });
+  const paymentForm = useForm<PaymentValues>({ defaultValues: emptyPayment });
   const adminEditForm = useForm<{ email: string; status: 'active' | 'disabled'; password: string; mustChangePassword: boolean; gymId: string }>();
 
   function invalidate() {
@@ -152,6 +161,16 @@ export function GeneralPage() {
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
+  const runBilling = useMutation({
+    mutationFn: () => api<BillingRun>('/general/billing/run', { method: 'POST' }),
+    onSuccess: (result) => {
+      setBillingRun(result);
+      toast.success(`Cobros revisados: ${result.dueSoon} por vencer, ${result.suspended} suspendidos`);
+      invalidate();
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
   const setGymStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: Gym['status'] }) =>
       api(`/general/gyms/${id}/status`, { method: 'PATCH', body: { status } }),
@@ -178,7 +197,24 @@ export function GeneralPage() {
         method: 'POST',
         body: { ...values, amountCents: Math.round(Number(values.amountCents || 0) * 100) },
       }),
-    onSuccess: () => { toast.success('Pago registrado'); paymentForm.reset({ periodStart: '', periodEnd: '', amountCents: '', method: 'transfer', reference: '', notes: '' }); invalidate(); },
+    onSuccess: () => { toast.success('Pago registrado'); paymentForm.reset(emptyPayment); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const savePayment = useMutation({
+    mutationFn: (values: PaymentValues) =>
+      api(`/general/gyms/${paymentsGym!.id}/payments/${editingPayment!.id}`, {
+        method: 'PATCH',
+        body: { ...values, amountCents: Math.round(Number(values.amountCents || 0) * 100) },
+      }),
+    onSuccess: () => { toast.success('Pago actualizado'); setEditingPayment(null); invalidate(); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const cancelPayment = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      api(`/general/gyms/${paymentsGym!.id}/payments/${id}/void`, { method: 'POST', body: { reason } }),
+    onSuccess: () => { toast.success('Pago anulado'); setVoidingPayment(null); setVoidReason(''); invalidate(); },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
@@ -246,6 +282,22 @@ export function GeneralPage() {
         <PageHeader title="Gimnasios y administradores" description="Gestión de la plataforma. Sin acceso a datos de socios." />
 
         {gymsQuery.error && <Alert variant="danger" title="No pudimos cargar los gimnasios">{getErrorMessage(gymsQuery.error)}</Alert>}
+        <Card className="min-w-0">
+          <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Revisión de cobros</CardTitle>
+              <p className="text-sm text-slate-500">Ejecuta el mismo job del cron para verificar recordatorios y suspensiones.</p>
+            </div>
+            <Button size="sm" variant="outline" disabled={runBilling.isPending} onClick={() => runBilling.mutate()}>
+              <RefreshCw className="h-4 w-4" />{runBilling.isPending ? 'Revisando…' : 'Ejecutar ahora'}
+            </Button>
+          </CardHeader>
+          {billingRun && (
+            <CardContent className="pt-0 text-xs text-slate-600">
+              Evaluados {billingRun.evaluated} · por vencer {billingRun.dueSoon} · suspendidos {billingRun.suspended} · emails {billingRun.emailsSent} enviados / {billingRun.emailsFailed} fallidos / {billingRun.emailsNotConfigured} sin proveedor
+            </CardContent>
+          )}
+        </Card>
         {dueOrOverdue.length > 0 && (
           <Alert variant="warning" title={`Cobro: ${dueOrOverdue.length} gimnasio(s) por vencer o vencidos`}>
             <p>{dueOrOverdue.map((g) => `${g.name} (${g.paid_until ?? 'sin fecha'})`).join(' · ')}</p>
@@ -324,7 +376,7 @@ export function GeneralPage() {
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <Button size="sm" variant="outline" onClick={() => openGym(gym)}><Pencil className="h-4 w-4" /> Editar</Button>
-                          <Button size="sm" variant="outline" onClick={() => setPaymentsGym(gym)}><Wallet className="h-4 w-4" /> Pagos</Button>
+                          <Button size="sm" variant="outline" onClick={() => { setPaymentsGym(gym); setEditingPayment(null); setVoidingPayment(null); }}><Wallet className="h-4 w-4" /> Pagos</Button>
                           {gym.status === 'suspended' ? (
                             <Button size="sm" variant="outline" disabled={setGymStatus.isPending} onClick={() => setGymStatus.mutate({ id: gym.id, status: 'active' })}>Reactivar</Button>
                           ) : (
@@ -433,12 +485,60 @@ export function GeneralPage() {
             <ul className="divide-y divide-slate-100">
               {(paymentsQuery.data?.payments ?? []).map((p) => (
                 <li key={p.id} className="py-2 text-sm">
-                  <p className="font-medium text-slate-800">{p.period_start} a {p.period_end} · ${ (p.amount_cents / 100).toFixed(2) }</p>
-                  <p className="text-slate-500">{p.method} {p.reference ? `· ${p.reference}` : ''}</p>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800">{p.period_start} a {p.period_end} · ${ (p.amount_cents / 100).toFixed(2) }</p>
+                      <p className="text-slate-500">{p.method}{p.reference ? ` · ${p.reference}` : ''}{p.notes ? ` · ${p.notes}` : ''}</p>
+                      {p.voided_at && <p className="text-rose-700">Anulado · {p.void_reason}</p>}
+                    </div>
+                    {!p.voided_at && (
+                      <div className="flex shrink-0 gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => {
+                          setEditingPayment(p);
+                          paymentForm.reset({
+                            periodStart: p.period_start, periodEnd: p.period_end,
+                            amountCents: String(p.amount_cents / 100), method: p.method,
+                            reference: p.reference, notes: p.notes,
+                          });
+                        }}>Editar</Button>
+                        <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => { setVoidingPayment(p); setVoidReason(''); }}>Anular</Button>
+                      </div>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
           )}
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(editingPayment)} onClose={() => setEditingPayment(null)} title={`Editar pago · ${editingPayment?.period_start ?? ''}`} size="lg">
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={paymentForm.handleSubmit((values) => savePayment.mutate(values))}>
+          <Field label="Período desde" htmlFor="edit-pay-start" required><Input id="edit-pay-start" type="date" {...paymentForm.register('periodStart', { required: true })} /></Field>
+          <Field label="Período hasta" htmlFor="edit-pay-end" required><Input id="edit-pay-end" type="date" {...paymentForm.register('periodEnd', { required: true })} /></Field>
+          <Field label="Monto (ARS)" htmlFor="edit-pay-amount" required><Input id="edit-pay-amount" type="number" min={0} step="0.01" {...paymentForm.register('amountCents', { required: true })} /></Field>
+          <Field label="Método" htmlFor="edit-pay-method"><Select id="edit-pay-method" {...paymentForm.register('method')}><option value="transfer">transfer</option><option value="cash">cash</option><option value="card">card</option><option value="other">other</option></Select></Field>
+          <Field label="Referencia" htmlFor="edit-pay-ref"><Input id="edit-pay-ref" {...paymentForm.register('reference')} /></Field>
+          <Field label="Notas" htmlFor="edit-pay-notes"><Input id="edit-pay-notes" {...paymentForm.register('notes')} /></Field>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" disabled={savePayment.isPending}>{savePayment.isPending ? 'Guardando…' : 'Guardar'}</Button>
+            <Button type="button" variant="outline" onClick={() => setEditingPayment(null)}>Cancelar</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(voidingPayment)} onClose={() => setVoidingPayment(null)} title="Anular pago" size="sm">
+        <div className="space-y-4">
+          <Alert variant="danger" title="Acción controlada">
+            El pago de <strong>{voidingPayment?.period_start} a {voidingPayment?.period_end}</strong> quedará anulado y se recalculará `paid_until` con los pagos vigentes. La anulación queda en la auditoría.
+          </Alert>
+          <Field label="Motivo" htmlFor="void-reason" required><Input id="void-reason" value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="Ej. Pago duplicado" /></Field>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setVoidingPayment(null)}>Cancelar</Button>
+            <Button variant="danger" disabled={cancelPayment.isPending || voidReason.trim().length < 3} onClick={() => voidingPayment && cancelPayment.mutate({ id: voidingPayment.id, reason: voidReason.trim() })}>
+              {cancelPayment.isPending ? 'Anulando…' : 'Anular pago'}
+            </Button>
+          </div>
         </div>
       </Modal>
 

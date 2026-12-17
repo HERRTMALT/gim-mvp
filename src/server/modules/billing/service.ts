@@ -33,6 +33,8 @@ export type BillingRunResult = {
   suspended: number;
   emailsSent: number;
   emailsFailed: number;
+  emailsNotConfigured: number;
+  evaluated: number;
 };
 
 /**
@@ -50,8 +52,11 @@ export async function runGymBilling(): Promise<BillingRunResult> {
   let suspended = 0;
   let emailsSent = 0;
   let emailsFailed = 0;
+  let emailsNotConfigured = 0;
+  let evaluated = 0;
 
   for (const gym of gyms) {
+    evaluated += 1;
     if (!gym.paid_until || gym.monthly_price_cents <= 0) continue;
     const graceEnd = addDaysIso(gym.paid_until, gym.grace_days);
 
@@ -65,19 +70,32 @@ export async function runGymBilling(): Promise<BillingRunResult> {
            WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE gym_id = $1)`,
           [gym.id],
         );
+        let notified = false;
+        let notificationReason: string | null = null;
+        if (gym.contact_email) {
+          const r = await sendGymBillingEmail(gym.contact_email, gym.name, 'suspended', gym.paid_until, gym.grace_days);
+          if (r.ok) { emailsSent += 1; notified = true; }
+          else if (r.reason === 'not_configured') emailsNotConfigured += 1;
+          else emailsFailed += 1;
+          notificationReason = r.ok ? 'sent' : r.reason;
+        } else {
+          notificationReason = 'no_contact_email';
+        }
         await recordAudit({
           actorId: null,
           gymId: gym.id,
           action: 'gym.billing_suspended',
           entityType: 'gym',
           entityId: gym.id,
-          metadata: { paidUntil: gym.paid_until, graceDays: gym.grace_days, refDate: gym.paid_until },
+          metadata: {
+            paidUntil: gym.paid_until,
+            graceDays: gym.grace_days,
+            refDate: gym.paid_until,
+            notified,
+            notificationReason,
+          },
         });
         suspended += 1;
-        if (gym.contact_email) {
-          const r = await sendGymBillingEmail(gym.contact_email, gym.name, 'suspended', gym.paid_until, gym.grace_days);
-          if (r.ok) emailsSent += 1; else emailsFailed += 1;
-        }
       }
       continue;
     }
@@ -89,9 +107,15 @@ export async function runGymBilling(): Promise<BillingRunResult> {
       if (await alreadyAudited(gym.id, 'gym.billing_due_soon', gym.paid_until)) continue;
       dueSoon += 1;
       let notified = false;
+      let notificationReason: string | null = null;
       if (gym.contact_email) {
         const r = await sendGymBillingEmail(gym.contact_email, gym.name, 'due_soon', gym.paid_until, gym.grace_days);
-        if (r.ok) { emailsSent += 1; notified = true; } else emailsFailed += 1;
+        if (r.ok) { emailsSent += 1; notified = true; }
+        else if (r.reason === 'not_configured') emailsNotConfigured += 1;
+        else emailsFailed += 1;
+        notificationReason = r.ok ? 'sent' : r.reason;
+      } else {
+        notificationReason = 'no_contact_email';
       }
       await recordAudit({
         actorId: null,
@@ -99,10 +123,16 @@ export async function runGymBilling(): Promise<BillingRunResult> {
         action: 'gym.billing_due_soon',
         entityType: 'gym',
         entityId: gym.id,
-        metadata: { paidUntil: gym.paid_until, dueInDays: dueIn, notified, refDate: gym.paid_until },
+        metadata: {
+          paidUntil: gym.paid_until,
+          dueInDays: dueIn,
+          notified,
+          notificationReason,
+          refDate: gym.paid_until,
+        },
       });
     }
   }
 
-  return { dueSoon, suspended, emailsSent, emailsFailed };
+  return { dueSoon, suspended, emailsSent, emailsFailed, emailsNotConfigured, evaluated };
 }

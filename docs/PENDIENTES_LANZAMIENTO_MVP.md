@@ -85,13 +85,14 @@ Todo lo que sigue es necesario; el orden está al final.
 ### B6 — Cobro del SaaS manual (PARCIAL)
 
 - **Problema original:** cobro/suspensión 100% manual.
-- **Estado actual (código):** ya existe registro manual de pagos (`subscription_payments`), historial, extensión de `paid_until`, cálculo de estado de licencia (`billingState`), alerta en `/general` de vencidos/por vencer y job de billing (`runGymBilling`) que recuerda/suspende y audita (ejecutado desde `/api/cron/reminders`).
-- **Falta para cerrar:**
+- **Estado actual (código):** registro manual de pagos (`subscription_payments`), historial con edición/anulación controlada, extensión/recalculo de `paid_until`, cálculo de estado de licencia (`billingState`), alerta en `/general` de vencidos/por vencer y job de billing (`runGymBilling`) que recuerda/suspende y audita (cron y ejecución manual desde `/general`).
+- **Terminado cuando:**
   - [x] Historial de pagos por gimnasio.
   - [x] Suspensión automática al pasar la gracia (con auditoría; aviso por email best-effort).
   - [x] Vista en `/general` de vencidos y por vencer.
-  - [ ] Recordatorio pre-vencimiento robusto/verificado en producción (canal + monitoreo + evidencia operativa).
-  - [ ] Conciliación/gestión más completa (edición/anulación controlada, export, mejor UX operativa).
+  - [x] Recordatorio pre-vencimiento con canal y monitoreo: `runGymBilling` registra `notified`/`notificationReason` en la auditoría (`gym.billing_due_soon`, `gym.billing_suspended`), distingue fallos de envío de proveedor no configurado y expone contadores en el cron y en `POST /api/general/billing/run` (auditoría `gym.billing_run`). Botón «Ejecutar ahora» en `/general` para evidencia operativa.
+  - [x] Conciliación/gestión: edición (`PATCH /api/general/gyms/:id/payments/:paymentId`) y anulación (`POST .../void`, con motivo y sin borrar historial) recalculan `paid_until`; historial muestra estado, notas y motivo; auditoría `subscription_payment.updated` / `.voided`.
+  - [ ] Export de pagos aún no implementado (el pendiente quedó reducido a esa mejora).
 
 ### B7 — Onboarding de gimnasios manual
 
