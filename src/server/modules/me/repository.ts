@@ -140,3 +140,10 @@ export async function switchMemberGym(input: {
     return { conflict: null, memberId: member.id };
   });
 }
+
+export async function getGymPaymentInfoForMember(gymId: number): Promise<{ payment_alias: string; payment_cbu: string; payment_holder: string; payment_notes: string } | undefined> {
+  return queryOne(
+    'SELECT payment_alias, payment_cbu, payment_holder, payment_notes FROM gyms WHERE id = $1',
+    [gymId],
+  );
+}

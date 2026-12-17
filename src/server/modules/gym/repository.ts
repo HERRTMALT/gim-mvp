@@ -19,6 +19,13 @@ export type GymReminderRow = {
   reminder_days_before: number;
 };
 
+export type GymPaymentInfoRow = {
+  payment_alias: string;
+  payment_cbu: string;
+  payment_holder: string;
+  payment_notes: string;
+};
+
 export async function getPortalSettings(): Promise<GymPortalRow | undefined> {
   const gymId = await getDefaultGymId();
   return queryOne<GymPortalRow>(
@@ -88,6 +95,28 @@ export async function updateReminderSettings(
      WHERE id = $3
      RETURNING reminders_enabled, reminder_days_before`,
     [enabled, daysBefore, gymId],
+  );
+  return row!;
+}
+
+export async function getGymPaymentInfo(): Promise<GymPaymentInfoRow | undefined> {
+  const gymId = await getDefaultGymId();
+  return queryOne<GymPaymentInfoRow>(
+    'SELECT payment_alias, payment_cbu, payment_holder, payment_notes FROM gyms WHERE id = $1',
+    [gymId],
+  );
+}
+
+export async function updateGymPaymentInfo(input: {
+  alias: string; cbu: string; holder: string; notes: string;
+}): Promise<GymPaymentInfoRow> {
+  const gymId = await getDefaultGymId();
+  const row = await queryOne<GymPaymentInfoRow>(
+    `UPDATE gyms
+     SET payment_alias = $1, payment_cbu = $2, payment_holder = $3, payment_notes = $4
+     WHERE id = $5
+     RETURNING payment_alias, payment_cbu, payment_holder, payment_notes`,
+    [input.alias, input.cbu, input.holder, input.notes, gymId],
   );
   return row!;
 }

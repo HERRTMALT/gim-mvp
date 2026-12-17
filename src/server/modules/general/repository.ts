@@ -309,6 +309,30 @@ export function findPayment(gymId: number, paymentId: number): Promise<Subscript
   );
 }
 
+export type PlatformPaymentInfoRow = {
+  payment_alias: string;
+  payment_cbu: string;
+  payment_holder: string;
+  payment_notes: string;
+};
+
+export async function getPlatformPaymentInfo(): Promise<PlatformPaymentInfoRow | undefined> {
+  return queryOne<PlatformPaymentInfoRow>(
+    'SELECT payment_alias, payment_cbu, payment_holder, payment_notes FROM platform_settings WHERE id = 1',
+  );
+}
+
+export async function updatePlatformPaymentInfo(input: { alias: string; cbu: string; holder: string; notes: string }): Promise<PlatformPaymentInfoRow> {
+  const row = await queryOne<PlatformPaymentInfoRow>(
+    `UPDATE platform_settings
+     SET payment_alias = $1, payment_cbu = $2, payment_holder = $3, payment_notes = $4, updated_at = now()
+     WHERE id = 1
+     RETURNING payment_alias, payment_cbu, payment_holder, payment_notes`,
+    [input.alias, input.cbu, input.holder, input.notes],
+  );
+  return row!;
+}
+
 export async function updatePaymentFields(
   gymId: number,
   paymentId: number,

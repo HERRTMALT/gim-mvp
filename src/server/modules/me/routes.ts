@@ -3,6 +3,7 @@ import {
   createTraining,
   deleteTraining,
   patchProfile,
+  paymentInfo,
   postJoinGym,
   profile,
   routine,
@@ -13,6 +14,7 @@ import {
 export const meRouter = Router();
 
 meRouter.get('/profile', profile);
+meRouter.get('/payment-info', paymentInfo);
 meRouter.patch('/profile', patchProfile);
 meRouter.post('/join-gym', postJoinGym);
 meRouter.get('/routines', routines);

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronRight, CreditCard, Dumbbell } from 'lucide-react';
-import type { Member, RoutineListItem } from '../../shared/types';
+import { CalendarDays, ChevronRight, Copy, CreditCard, Dumbbell, Landmark } from 'lucide-react';
+import type { Member, PaymentInfo, RoutineListItem } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
+import { toast } from 'sonner';
 import { formatDate } from '../lib/utils';
 import {
   Alert,
@@ -25,6 +26,10 @@ export function MemberPortalPage() {
     queryKey: ['me-routines'],
     queryFn: () => api<{ routines: RoutineListItem[] }>('/me/routines'),
   });
+  const paymentInfoQuery = useQuery({
+    queryKey: ['me-payment-info'],
+    queryFn: () => api<PaymentInfo>('/me/payment-info'),
+  });
 
   if (profileQuery.isLoading || routinesQuery.isLoading) {
     return <LoadingBlock label="Cargando tu portal…" />;
@@ -41,6 +46,12 @@ export function MemberPortalPage() {
   const profile = profileQuery.data.profile;
   const routines = routinesQuery.data?.routines ?? [];
   const membership = profile.currentMembership;
+  const paymentInfo = paymentInfoQuery.data;
+  const hasPaymentInfo = Boolean(paymentInfo && (paymentInfo.alias || paymentInfo.cbu || paymentInfo.holder || paymentInfo.notes));
+
+  async function copy(value: string, label: string) {
+    try { await navigator.clipboard.writeText(value); toast.success(`${label} copiado`); } catch { toast.error('No pudimos copiar'); }
+  }
 
   return (
     <div className="space-y-6">
@@ -68,6 +79,26 @@ export function MemberPortalPage() {
               </>
             ) : (
               <p className="text-sm text-slate-500">Todavía no tenés una cuota registrada.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <Landmark className="h-5 w-5 gym-accent-text" />
+            <CardTitle>Cómo pagar tu cuota</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 pt-4 text-sm">
+            {hasPaymentInfo && paymentInfo ? (
+              <>
+                <p className="text-xs text-slate-500">Transferí a estos datos y avisá al gimnasio con el comprobante.</p>
+                {paymentInfo.alias && <div className="flex items-center justify-between gap-2"><span className="text-slate-500">Alias</span><span className="flex items-center gap-2 font-medium text-slate-800">{paymentInfo.alias}<button type="button" onClick={() => void copy(paymentInfo.alias, 'Alias')} aria-label="Copiar alias"><Copy className="h-4 w-4 text-slate-400" /></button></span></div>}
+                {paymentInfo.cbu && <div className="flex items-center justify-between gap-2"><span className="text-slate-500">CBU/CVU</span><span className="flex items-center gap-2 break-all font-medium text-slate-800">{paymentInfo.cbu}<button type="button" onClick={() => void copy(paymentInfo.cbu, 'CBU/CVU')} aria-label="Copiar CBU"><Copy className="h-4 w-4 text-slate-400" /></button></span></div>}
+                {paymentInfo.holder && <div><span className="text-slate-500">Titular</span><p className="font-medium text-slate-800">{paymentInfo.holder}</p></div>}
+                {paymentInfo.notes && <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{paymentInfo.notes}</p>}
+              </>
+            ) : (
+              <p className="text-slate-500">El gimnasio todavía no cargó datos para transferir. Preguntale en el mostrador.</p>
             )}
           </CardContent>
         </Card>

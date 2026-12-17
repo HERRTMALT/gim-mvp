@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, BellRing, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Zap, Building2 } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { Check, BellRing, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Wallet, Zap, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { GymAppearance, GymReminderSettings, Member, ThemeAccent } from '../../shared/types';
+import type { GymAppearance, GymReminderSettings, Member, PaymentInfo, ThemeAccent } from '../../shared/types';
 import { THEME_ACCENT_LABELS } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -125,6 +126,24 @@ export function SettingsPage() {
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
+  const gymPaymentInfoQuery = useQuery({
+    queryKey: ['gym-payment-info'],
+    queryFn: () => api<PaymentInfo>('/gym/payment-info'),
+    enabled: isAdmin,
+  });
+  const platformPaymentInfoQuery = useQuery({
+    queryKey: ['platform-payment-info-admin-view'],
+    queryFn: () => api<PaymentInfo>('/gym/platform-payment-info'),
+    enabled: isAdmin,
+  });
+  const gymPaymentForm = useForm<PaymentInfo>({ defaultValues: { alias: '', cbu: '', holder: '', notes: '' } });
+  useEffect(() => { if (gymPaymentInfoQuery.data) gymPaymentForm.reset(gymPaymentInfoQuery.data); }, [gymPaymentInfoQuery.data]);
+  const saveGymPaymentInfo = useMutation({
+    mutationFn: (values: PaymentInfo) => api('/gym/payment-info', { method: 'PUT', body: values }),
+    onSuccess: () => { toast.success('Datos de transferencia guardados'); void queryClient.invalidateQueries({ queryKey: ['gym-payment-info'] }); },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -185,6 +204,42 @@ export function SettingsPage() {
             <Button onClick={() => appearanceMutation.mutate({ adminDisplayName: adminName })} disabled={appearanceMutation.isPending || adminName.trim() === gymAdminName.trim()}>
               <Save className="h-4 w-4" />{appearanceMutation.isPending ? 'Guardando…' : 'Guardar nombre'}
             </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isAdmin && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <Wallet className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Pagos por transferencia</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Datos para que tus socios te paguen la cuota por transferencia. Se muestran en el portal del socio. No hay cobro automático.
+          </CardDescription>
+          <CardContent className="space-y-6 pt-4">
+            <form className="grid gap-3 sm:grid-cols-2" onSubmit={gymPaymentForm.handleSubmit((v) => saveGymPaymentInfo.mutate(v))}>
+              <Field label="Alias" htmlFor="gym-alias"><Input id="gym-alias" {...gymPaymentForm.register('alias')} /></Field>
+              <Field label="CBU / CVU" htmlFor="gym-cbu"><Input id="gym-cbu" {...gymPaymentForm.register('cbu')} /></Field>
+              <Field label="Titular" htmlFor="gym-holder"><Input id="gym-holder" {...gymPaymentForm.register('holder')} /></Field>
+              <Field label="Notas" htmlFor="gym-notes"><Input id="gym-notes" {...gymPaymentForm.register('notes')} placeholder="Ej. Banco, horario, enviar comprobante" /></Field>
+              <div className="sm:col-span-2"><Button type="submit" disabled={saveGymPaymentInfo.isPending}><Save className="h-4 w-4" />{saveGymPaymentInfo.isPending ? 'Guardando…' : 'Guardar datos para socios'}</Button></div>
+            </form>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-medium text-slate-800">Datos para pagar tu mensualidad del sistema</p>
+              <p className="mt-1 text-xs text-slate-500">Los define la plataforma. Transferí a estos datos y avisale al administrador.</p>
+              {platformPaymentInfoQuery.data && (platformPaymentInfoQuery.data.alias || platformPaymentInfoQuery.data.cbu || platformPaymentInfoQuery.data.holder || platformPaymentInfoQuery.data.notes) ? (
+                <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                  {platformPaymentInfoQuery.data.alias && <div><dt className="text-xs text-slate-500">Alias</dt><dd className="font-medium text-slate-800">{platformPaymentInfoQuery.data.alias}</dd></div>}
+                  {platformPaymentInfoQuery.data.cbu && <div><dt className="text-xs text-slate-500">CBU/CVU</dt><dd className="font-medium break-all text-slate-800">{platformPaymentInfoQuery.data.cbu}</dd></div>}
+                  {platformPaymentInfoQuery.data.holder && <div><dt className="text-xs text-slate-500">Titular</dt><dd className="font-medium text-slate-800">{platformPaymentInfoQuery.data.holder}</dd></div>}
+                  {platformPaymentInfoQuery.data.notes && <div><dt className="text-xs text-slate-500">Notas</dt><dd className="text-slate-700">{platformPaymentInfoQuery.data.notes}</dd></div>}
+                </dl>
+              ) : (
+                <p className="mt-2 text-sm text-slate-500">La plataforma todavía no cargó datos de transferencia.</p>
+              )}
+            </div>
           </CardContent>
         </Card>
       )}

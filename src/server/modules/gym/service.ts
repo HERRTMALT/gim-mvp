@@ -2,12 +2,14 @@ import type {
   GymAppearanceInput,
   GymReminderSettingsInput,
   GymUserPasswordResetInput,
+  PaymentInfoInput,
   PortalSettingsInput,
   GymUserUpdateInput,
 } from '../../../shared/schemas';
-import type { GymAppearance, GymReminderSettings, GymUserAccount } from '../../../shared/types';
+import type { GymAppearance, GymReminderSettings, GymUserAccount, PaymentInfo } from '../../../shared/types';
 import { NotFoundError, ValidationError } from '../../shared/errors';
 import { recordAudit } from '../audit/repository';
+import { getPlatformPaymentInfo } from '../general/repository';
 import {
   findGymMemberUser,
   listGymMemberUsers,
@@ -20,9 +22,11 @@ import {
 import { hashPassword } from '../auth/password';
 import {
   getAppearanceSettings,
+  getGymPaymentInfo,
   getPortalSettings,
   getReminderSettingsRow,
   updateAppearanceSettings,
+  updateGymPaymentInfo,
   updatePortalSettings,
   updateReminderSettings,
 } from './repository';
@@ -175,4 +179,29 @@ export async function setReminderSettings(
     metadata: { enabled: input.enabled, daysBefore: input.daysBefore },
   });
   return { enabled: row.reminders_enabled, daysBefore: row.reminder_days_before };
+}
+
+function mapPaymentInfo(row: { payment_alias: string; payment_cbu: string; payment_holder: string; payment_notes: string }): PaymentInfo {
+  return { alias: row.payment_alias, cbu: row.payment_cbu, holder: row.payment_holder, notes: row.payment_notes };
+}
+
+export async function getPlatformPaymentInfoForAdmin(): Promise<PaymentInfo> {
+  const row = await getPlatformPaymentInfo();
+  return row ? { alias: row.payment_alias, cbu: row.payment_cbu, holder: row.payment_holder, notes: row.payment_notes } : { alias: '', cbu: '', holder: '', notes: '' };
+}
+
+export async function getPaymentInfo(): Promise<PaymentInfo> {
+  const row = await getGymPaymentInfo();
+  return row ? mapPaymentInfo(row) : { alias: '', cbu: '', holder: '', notes: '' };
+}
+
+export async function setPaymentInfo(input: PaymentInfoInput, actor: { id: number; gymId: number | null }): Promise<PaymentInfo> {
+  const row = await updateGymPaymentInfo(input);
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'gym.payment_info_updated',
+    entityType: 'gym',
+  });
+  return mapPaymentInfo(row);
 }

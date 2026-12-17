@@ -5,6 +5,7 @@ import {
   gymCreateSchema,
   gymStatusSchemaInput,
   gymUpdateSchema,
+  paymentInfoSchema,
   subscriptionPaymentSchema,
   subscriptionPaymentUpdateSchema,
   subscriptionPaymentVoidSchema,
@@ -19,10 +20,12 @@ import {
   editGym,
   getAdmins,
   getGyms,
+  getPaymentInfo,
   getPayments,
   removeAdmin,
   runBillingNow,
   removeGym,
+  setPaymentInfo,
   editPayment,
   voidGymPayment,
 } from './service';
@@ -50,6 +53,15 @@ export async function setGymStatus(request: Request, response: Response): Promis
 
 export async function runBilling(request: Request, response: Response): Promise<void> {
   response.json(await runBillingNow(request.actor!.id));
+}
+
+export async function getPaymentInfoHandler(_request: Request, response: Response): Promise<void> {
+  response.json(await getPaymentInfo());
+}
+
+export async function putPaymentInfoHandler(request: Request, response: Response): Promise<void> {
+  const input = parseBody(paymentInfoSchema, request.body);
+  response.json(await setPaymentInfo(input, request.actor!.id));
 }
 
 export async function admins(_request: Request, response: Response): Promise<void> {

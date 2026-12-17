@@ -4,16 +4,20 @@ import {
   gymReminderSettingsSchema,
   gymUserPasswordResetSchema,
   gymUserUpdateSchema,
+  paymentInfoSchema,
   portalSettingsSchema,
 } from '../../../shared/schemas';
 import { parseBody, parseId } from '../../shared/validation';
 import {
   getAppearance,
+  getPaymentInfo,
+  getPlatformPaymentInfoForAdmin,
   getPortal,
   getReminderSettings,
   listAccounts,
   resetAccountPassword,
   setAppearance,
+  setPaymentInfo,
   setPortal,
   setReminderSettings,
   updateAccount,
@@ -71,4 +75,17 @@ export async function putReminderSettingsHandler(
 ): Promise<void> {
   const input = parseBody(gymReminderSettingsSchema, request.body);
   response.json(await setReminderSettings(input, request.actor!));
+}
+
+export async function getPaymentInfoHandler(_request: Request, response: Response): Promise<void> {
+  response.json(await getPaymentInfo());
+}
+
+export async function getPlatformPaymentInfoForAdminHandler(_request: Request, response: Response): Promise<void> {
+  response.json(await getPlatformPaymentInfoForAdmin());
+}
+
+export async function putPaymentInfoHandler(request: Request, response: Response): Promise<void> {
+  const input = parseBody(paymentInfoSchema, request.body);
+  response.json(await setPaymentInfo(input, request.actor!));
 }

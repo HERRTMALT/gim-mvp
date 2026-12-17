@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from
 import { getMemberDetails, listRoutinesForMember } from '../members/repository';
 import { getRoutine } from '../routines/repository';
 import { verifyPassword } from '../auth/password';
-import { deleteWorkoutLog, findGymBySlug, listWorkoutLogs, switchMemberGym, updateMemberProfile, upsertWorkoutLog } from './repository';
+import { deleteWorkoutLog, findGymBySlug, getGymPaymentInfoForMember, listWorkoutLogs, switchMemberGym, updateMemberProfile, upsertWorkoutLog } from './repository';
 
 function requireMemberId(actor: AuthUser): number {
   if (!actor.memberId) throw new NotFoundError('Socio no encontrado');
@@ -78,6 +78,12 @@ export async function updateProfile(actor: AuthUser, input: ProfileUpdateInput) 
   const row = await updateMemberProfile(memberId, actor.gymId, input);
   if (!row) throw new NotFoundError('Socio no encontrado');
   return getProfile(actor);
+}
+
+export async function getGymPaymentInfo(actor: AuthUser) {
+  if (!actor.gymId) return { alias: '', cbu: '', holder: '', notes: '' };
+  const row = await getGymPaymentInfoForMember(actor.gymId);
+  return row ? { alias: row.payment_alias, cbu: row.payment_cbu, holder: row.payment_holder, notes: row.payment_notes } : { alias: '', cbu: '', holder: '', notes: '' };
 }
 
 export async function joinGym(actor: AuthUser, input: JoinGymInput) {

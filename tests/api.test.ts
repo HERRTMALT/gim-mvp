@@ -1631,4 +1631,115 @@ describeApi('API con PostgreSQL', () => {
       expect(again.body.members.candidates).toBe(0);
     });
   });
+
+  describe('datos de pago por transferencia', () => {
+    const memberPassword = 'clave-socio-123';
+    const memberEmail = `pagos-${stamp}@example.com`;
+    const platformInfo = {
+      alias: `plataforma-${stamp}`,
+      cbu: '0000003100010000000001',
+      holder: 'Plataforma Ejemplo',
+      notes: 'Transferir y avisar por email',
+    };
+    const gymInfo = {
+      alias: `gimnasio-${stamp}`,
+      cbu: '0000003100010000000002',
+      holder: 'Gimnasio Ejemplo',
+      notes: 'Enviar comprobante al mostrador',
+    };
+    let memberAgent: Awaited<ReturnType<typeof loginAgent>>;
+
+    beforeAll(async () => {
+      const admin = await loginAgent();
+      await admin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: 'default',
+          firstName: 'Pago',
+          lastName: 'Socio',
+          email: memberEmail,
+          password: memberPassword,
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(201);
+      memberAgent = await loginAgent(memberEmail, memberPassword);
+    });
+
+    it('guarda y lee los datos globales con auditoría', async () => {
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const admin = await loginAgent();
+
+      await admin.get('/api/general/payment-info').expect(403);
+      const saved = await superAgent
+        .put('/api/general/payment-info')
+        .send(platformInfo)
+        .expect(200);
+      expect(saved.body).toEqual(platformInfo);
+
+      const read = await superAgent.get('/api/general/payment-info').expect(200);
+      expect(read.body).toEqual(platformInfo);
+
+      const db = await import('../src/server/infra/db/index');
+      const audit = await db.queryOne<{ count: number }>(
+        "SELECT count(*)::int AS count FROM audit_logs WHERE action = 'platform.payment_info_updated'",
+      );
+      expect(audit?.count ?? 0).toBeGreaterThanOrEqual(1);
+    });
+
+    it('guarda los datos del gimnasio sin alterar los globales', async () => {
+      const admin = await loginAgent();
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+
+      const saved = await admin.put('/api/gym/payment-info').send(gymInfo).expect(200);
+      expect(saved.body).toEqual(gymInfo);
+
+      const gymRead = await admin.get('/api/gym/payment-info').expect(200);
+      expect(gymRead.body).toEqual(gymInfo);
+
+      const platformForAdmin = await admin.get('/api/gym/platform-payment-info').expect(200);
+      expect(platformForAdmin.body).toEqual(platformInfo);
+
+      const platformForSuper = await superAgent.get('/api/general/payment-info').expect(200);
+      expect(platformForSuper.body).toEqual(platformInfo);
+
+      const me = await admin.get('/api/auth/me').expect(200);
+      const gymId = me.body.user.gymId as number;
+      const db = await import('../src/server/infra/db/index');
+      const audit = await db.queryOne<{ count: number }>(
+        "SELECT count(*)::int AS count FROM audit_logs WHERE action = 'gym.payment_info_updated' AND gym_id = $1",
+        [gymId],
+      );
+      expect(audit?.count ?? 0).toBeGreaterThanOrEqual(1);
+    });
+
+    it('muestra al socio los datos de su gimnasio, nunca los globales', async () => {
+      const profile = await memberAgent.get('/api/me/profile').expect(200);
+      expect(profile.body.profile.firstName).toBe('Pago');
+
+      const info = await memberAgent.get('/api/me/payment-info').expect(200);
+      expect(info.body).toEqual(gymInfo);
+
+      await memberAgent.put('/api/gym/payment-info').send(gymInfo).expect(403);
+      await memberAgent.get('/api/general/payment-info').expect(403);
+    });
+
+    it('rechaza datos de pago inválidos', async () => {
+      const admin = await loginAgent();
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+
+      await admin
+        .put('/api/gym/payment-info')
+        .send({ ...gymInfo, cbu: 'x'.repeat(41) })
+        .expect(400);
+      await superAgent
+        .put('/api/general/payment-info')
+        .send({ ...platformInfo, alias: 'x'.repeat(81) })
+        .expect(400);
+      await superAgent.get('/api/gym/payment-info').expect(403);
+    });
+  });
 });

@@ -446,6 +446,13 @@ export type GymReminderSettings = {
   daysBefore: number;
 };
 
+export type PaymentInfo = {
+  alias: string;
+  cbu: string;
+  holder: string;
+  notes: string;
+};
+
 export const ROLES = ['super_admin', 'admin', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 

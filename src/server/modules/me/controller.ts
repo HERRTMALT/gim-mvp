@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { joinGymSchema, profileUpdateSchema, trainingLogSchema, trainingQuerySchema } from '../../../shared/schemas';
 import { parseBody, parseId } from '../../shared/validation';
 import {
+  getGymPaymentInfo,
   getMyRoutine,
   getProfile,
   joinGym,
@@ -49,5 +50,9 @@ export async function patchProfile(request: Request, response: Response): Promis
 export async function postJoinGym(request: Request, response: Response): Promise<void> {
   const input = parseBody(joinGymSchema, request.body);
   response.json(await joinGym(request.actor!, input));
+}
+
+export async function paymentInfo(request: Request, response: Response): Promise<void> {
+  response.json(await getGymPaymentInfo(request.actor!));
 }
 

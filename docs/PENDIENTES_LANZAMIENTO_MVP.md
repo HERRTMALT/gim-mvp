@@ -92,6 +92,7 @@ Todo lo que sigue es necesario; el orden está al final.
   - [x] Vista en `/general` de vencidos y por vencer.
   - [x] Recordatorio pre-vencimiento con canal y monitoreo: `runGymBilling` registra `notified`/`notificationReason` en la auditoría (`gym.billing_due_soon`, `gym.billing_suspended`), distingue fallos de envío de proveedor no configurado y expone contadores en el cron y en `POST /api/general/billing/run` (auditoría `gym.billing_run`). Botón «Ejecutar ahora» en `/general` para evidencia operativa.
   - [x] Conciliación/gestión: edición (`PATCH /api/general/gyms/:id/payments/:paymentId`) y anulación (`POST .../void`, con motivo y sin borrar historial) recalculan `paid_until`; historial muestra estado, notas y motivo; auditoría `subscription_payment.updated` / `.voided`.
+  - [x] Datos de transferencia informativos: `platform_settings` y columnas en `gyms`; `GET/PUT /api/general/payment-info`, `GET/PUT /api/gym/payment-info`, `GET /api/gym/platform-payment-info` y `GET /api/me/payment-info`. Solo muestran alias/CBU/CVU/titular/notas; no registran pagos ni cobran automáticamente.
   - [ ] Export de pagos aún no implementado (el pendiente quedó reducido a esa mejora).
 
 ### B7 — Onboarding de gimnasios manual

@@ -197,6 +197,7 @@ El esquema real está en `supabase/migrations/*.sql` (el bundle usa `migrations.
 - `audit_logs`: auditoría de acciones.
 - `rate_limit_counters`: rate limit compartido.
 - `subscription_payments`: pagos de suscripción de gimnasios (plataforma).
+- `platform_settings`: datos de transferencia de la plataforma (fila `id = 1`); los datos de cada gimnasio viven en columnas de `gyms`.
 
 **Invariantes clave**
 - No borrar historial: archivar/anular/versionar.
@@ -317,10 +318,13 @@ Códigos comunes: `UNAUTHORIZED`, `FORBIDDEN`, `CSRF`, `NOT_FOUND`, `VALIDATION_
 - `/api/members/*` (admin): socios, cuotas, archivo, salud export/delete, merge/duplicados, quick-day-pass.
 - `/api/routines/*`, `/api/members/:memberId/routines/*`, `/api/exercises`: rutinas/PDF.
 - `/api/plans/*`, `/api/dashboard`, `/api/data/*`: planes, métricas, import/export.
-- `/api/gym/*`: usuarios del gym, portal settings, branding, recordatorios.
+- `/api/gym/*`: usuarios del gym, portal settings, branding, recordatorios y datos de transferencia (`GET/PUT /payment-info`, `GET /platform-payment-info`).
 - `/api/gym/events/*` y `/api/me/events/*`: eventos e inscripciones.
-- `/api/general/*` (super_admin): gimnasios/admins/pagos de suscripción.
+- `/api/me/payment-info` (member): datos de transferencia del gimnasio del socio.
+- `/api/general/*` (super_admin): gimnasios/admins/pagos de suscripción y datos de transferencia (`GET/PUT /payment-info`).
 - `/api/webhooks/brevo` y `/api/cron/reminders`: integraciones protegidas por token.
+
+Los datos de pago son **informativos**: se editan en `/general` (plataforma) y en el panel del gym (socios), y solo se muestran para transferir; no registran pagos ni cobran automáticamente.
 
 **Orden de middlewares (resumen, ver `src/server/app.ts`):** `helmet` → JSON → pino → `/api/health` → `/api/webhooks` (token) → `/api/cron` (token) → `requireSameOrigin` → `/api/auth` → `requireAuth` → `requirePasswordChanged` → rutas por rol (`/api/me`, `/api/general`, `/api/gym`, admin) → 404 API → estáticos + fallback SPA → manejador de errores.
 

@@ -6,8 +6,10 @@ import {
   createPayment,
   deleteAdmin,
   deleteGym,
+  getPaymentInfoHandler,
   gyms,
   payments,
+  putPaymentInfoHandler,
   runBilling,
   setGymStatus,
   updateAdmin,
@@ -27,6 +29,8 @@ generalRouter.get('/gyms/:id/payments', payments);
 generalRouter.post('/gyms/:id/payments', createPayment);
 generalRouter.patch('/gyms/:id/payments/:paymentId', updatePayment);
 generalRouter.post('/gyms/:id/payments/:paymentId/void', voidPayment);
+generalRouter.get('/payment-info', getPaymentInfoHandler);
+generalRouter.put('/payment-info', putPaymentInfoHandler);
 generalRouter.post('/billing/run', runBilling);
 generalRouter.get('/admins', admins);
 generalRouter.post('/admins', createAdmin);

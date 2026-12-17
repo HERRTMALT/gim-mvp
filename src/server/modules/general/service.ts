@@ -4,6 +4,7 @@ import type {
   GymCreateInput,
   GymStatusInput,
   GymUpdateInput,
+  PaymentInfoInput,
   SubscriptionPaymentInput,
   SubscriptionPaymentUpdateInput,
   SubscriptionPaymentVoidInput,
@@ -23,6 +24,7 @@ import {
   findPayment,
   getGymById,
   getGymStatus,
+  getPlatformPaymentInfo,
   listAdmins,
   listGyms,
   listPayments,
@@ -31,6 +33,7 @@ import {
   updateAdmin,
   updateGym,
   updatePaymentFields,
+  updatePlatformPaymentInfo,
   voidPayment,
 } from './repository';
 
@@ -227,6 +230,17 @@ export async function getPayments(gymId: number) {
   const gym = await getGymStatus(gymId);
   if (!gym) throw new NotFoundError('Gimnasio no encontrado');
   return listPayments(gymId);
+}
+
+export async function getPaymentInfo() {
+  const row = await getPlatformPaymentInfo();
+  return row ? { alias: row.payment_alias, cbu: row.payment_cbu, holder: row.payment_holder, notes: row.payment_notes } : { alias: '', cbu: '', holder: '', notes: '' };
+}
+
+export async function setPaymentInfo(input: PaymentInfoInput, actorId: number) {
+  const row = await updatePlatformPaymentInfo(input);
+  await recordAudit({ actorId, gymId: null, action: 'platform.payment_info_updated', entityType: 'platform_settings', entityId: 1 });
+  return { alias: row.payment_alias, cbu: row.payment_cbu, holder: row.payment_holder, notes: row.payment_notes };
 }
 
 export async function runBillingNow(actorId: number) {

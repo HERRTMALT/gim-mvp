@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Building2, Pencil, Plus, RefreshCw, UserPlus, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
+import type { PaymentInfo } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import {
@@ -112,6 +113,9 @@ export function GeneralPage() {
   const adminsQuery = useQuery({ queryKey: ['general-admins'], queryFn: () => api<{ admins: Admin[] }>('/general/admins') });
   type BillingRun = { evaluated: number; dueSoon: number; suspended: number; emailsSent: number; emailsFailed: number; emailsNotConfigured: number };
   const [billingRun, setBillingRun] = useState<BillingRun | null>(null);
+  const paymentInfoQuery = useQuery({ queryKey: ['platform-payment-info'], queryFn: () => api<PaymentInfo>('/general/payment-info') });
+  const paymentInfoForm = useForm<PaymentInfo>({ defaultValues: { alias: '', cbu: '', holder: '', notes: '' } });
+  useEffect(() => { if (paymentInfoQuery.data) paymentInfoForm.reset(paymentInfoQuery.data); }, [paymentInfoQuery.data]);
   const paymentsQuery = useQuery({
     queryKey: ['general-payments', paymentsGym?.id],
     queryFn: () => api<{ payments: Payment[] }>(`/general/gyms/${paymentsGym!.id}/payments`),
@@ -158,6 +162,13 @@ export function GeneralPage() {
       gymForm.reset(emptyGym);
       invalidate();
     },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const savePlatformPaymentInfo = useMutation({
+    mutationFn: (values: PaymentInfo) =>
+      api('/general/payment-info', { method: 'PUT', body: values }),
+    onSuccess: () => { toast.success('Datos de transferencia guardados'); void queryClient.invalidateQueries({ queryKey: ['platform-payment-info'] }); },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
@@ -282,6 +293,23 @@ export function GeneralPage() {
         <PageHeader title="Gimnasios y administradores" description="Gestión de la plataforma. Sin acceso a datos de socios." />
 
         {gymsQuery.error && <Alert variant="danger" title="No pudimos cargar los gimnasios">{getErrorMessage(gymsQuery.error)}</Alert>}
+        <Card className="min-w-0">
+          <CardHeader className="flex-row items-center gap-2">
+            <Wallet className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Datos para que te paguen (transferencia)</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-4">
+            <p className="mb-4 text-sm text-slate-500">Estos datos se muestran a los administradores de gimnasios para pagar la mensualidad del servicio. No hay cobro automático.</p>
+            <form className="grid gap-3 sm:grid-cols-2" onSubmit={paymentInfoForm.handleSubmit((v) => savePlatformPaymentInfo.mutate(v))}>
+              <Field label="Alias" htmlFor="plat-alias"><Input id="plat-alias" {...paymentInfoForm.register('alias')} /></Field>
+              <Field label="CBU / CVU" htmlFor="plat-cbu"><Input id="plat-cbu" {...paymentInfoForm.register('cbu')} /></Field>
+              <Field label="Titular" htmlFor="plat-holder"><Input id="plat-holder" {...paymentInfoForm.register('holder')} /></Field>
+              <Field label="Notas" htmlFor="plat-notes"><Input id="plat-notes" {...paymentInfoForm.register('notes')} placeholder="Ej. Banco, CUIT, etc." /></Field>
+              <div className="sm:col-span-2"><Button type="submit" disabled={savePlatformPaymentInfo.isPending}>{savePlatformPaymentInfo.isPending ? 'Guardando…' : 'Guardar datos de pago'}</Button></div>
+            </form>
+          </CardContent>
+        </Card>
+
         <Card className="min-w-0">
           <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
