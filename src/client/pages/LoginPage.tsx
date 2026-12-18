@@ -227,7 +227,7 @@ export function LoginPage() {
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={mutation.isPending || cooldownSeconds > 0}
+                disabled={mutation.isPending || cooldownSeconds > 0 || verificationSent}
               >
                 {mutation.isPending ? (
                   <Spinner />

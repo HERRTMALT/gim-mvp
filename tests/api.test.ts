@@ -221,7 +221,7 @@ describeApi('API con PostgreSQL', () => {
       expect(verificationEmails.length).toBe(before);
     });
 
-    it('audita la verificación y el fallo de entrega', async () => {
+    it('audita la verificación y ante fallo de entrega no bloquea el acceso', async () => {
       const db = await import('../src/server/infra/db/index');
       const owner = await db.queryOne<{ id: number }>(
         'SELECT id FROM users WHERE lower(email) = lower($1)',
@@ -240,11 +240,13 @@ describeApi('API con PostgreSQL', () => {
         ok: false,
         reason: 'rejected',
       });
-      const res = await request(app)
+      const agent = request.agent(app);
+      const res = await agent
         .post('/api/auth/login')
         .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
-        .expect(422);
-      expect(res.body.error.message).toMatch(/no pudimos enviar el email/i);
+        .expect(200);
+      expect(res.body.verificationRequired).toBeFalsy();
+      await agent.get('/api/auth/me').expect(200);
       const failed = await db.queryOne<{ count: number }>(
         `SELECT count(*)::int AS count FROM audit_logs
          WHERE action = 'auth.login_verification_delivery_failed' AND entity_id = $1`,

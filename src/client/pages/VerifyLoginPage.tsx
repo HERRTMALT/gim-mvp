@@ -1,46 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage } from '../lib/api';
 import { homePathForRole, useAuth } from '../lib/auth';
 import { Alert, Button, Card, Spinner } from '../components/ui';
 import { BrandMark } from '../components/Brand';
 
-type VerifyState =
-  | { kind: 'waiting' }
-  | { kind: 'verifying' }
-  | { kind: 'success' }
-  | { kind: 'error'; message: string };
+type VerifyState = 'idle' | 'verifying' | 'success' | 'error';
 
 export function VerifyLoginPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const navigate = useNavigate();
   const { status, user, retryAuth } = useAuth();
-  const started = useRef(false);
-  const [state, setState] = useState<VerifyState>(
-    token ? { kind: 'waiting' } : { kind: 'error', message: 'El enlace no tiene un token válido.' },
-  );
+  const [state, setState] = useState<VerifyState>('idle');
+  const [message, setMessage] = useState('');
 
+  // Si ya hay sesión activa, redirigir.
   useEffect(() => {
-    if (!token || status === 'loading' || started.current) return;
-    started.current = true;
-    setState({ kind: 'verifying' });
-    void (async () => {
-      try {
-        await api('/auth/login/verify', { method: 'POST', body: { token } });
-        await retryAuth();
-        setState({ kind: 'success' });
-      } catch (error) {
-        setState({ kind: 'error', message: getErrorMessage(error) });
-      }
-    })();
-  }, [token, status, retryAuth]);
-
-  useEffect(() => {
-    if (state.kind === 'success' && status === 'authenticated' && user) {
+    if (status === 'authenticated' && user) {
       navigate(homePathForRole(user.role), { replace: true });
     }
-  }, [state.kind, status, user, navigate]);
+  }, [status, user, navigate]);
+
+  async function handleVerify() {
+    if (!token || state === 'verifying' || state === 'success') return;
+    setState('verifying');
+    setMessage('');
+    try {
+      await api('/auth/login/verify', { method: 'POST', body: { token } });
+      await retryAuth();
+      setState('success');
+    } catch (error) {
+      // Si la sesión ya quedó activa (doble click / caso borde), redirigimos.
+      try {
+        await retryAuth();
+      } catch {
+        /* ignorar */
+      }
+      setMessage(getErrorMessage(error));
+      setState('error');
+    }
+  }
 
   return (
     <div className="gym-brand-bg relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
@@ -60,35 +60,53 @@ export function VerifyLoginPage() {
         <Card className="p-6 sm:p-8">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Confirmar ingreso</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Verificamos que este sea tu dispositivo para terminar el inicio de sesión.
+            Confirmá que este es tu dispositivo para terminar el inicio de sesión.
           </p>
 
-          {(state.kind === 'waiting' || state.kind === 'verifying') && (
-            <div className="mt-8 flex items-center gap-3 text-sm text-slate-600">
-              <Spinner className="h-5 w-5" />
-              Confirmando el acceso…
-            </div>
-          )}
-
-          {state.kind === 'success' && (
-            <div className="mt-8 space-y-4">
-              <Alert variant="success" title="Acceso confirmado">
-                Este dispositivo quedó verificado por 30 días. Te estamos redirigiendo.
-              </Alert>
-            </div>
-          )}
-
-          {state.kind === 'error' && (
+          {!token && (
             <div className="mt-6 space-y-4">
-              <Alert variant="danger" title="No pudimos confirmar el ingreso">
-                {state.message}
+              <Alert variant="danger" title="Enlace incompleto">
+                El enlace no tiene un token válido. Pedí un nuevo ingreso.
               </Alert>
-              <Link
-                to="/login"
-                className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800"
-              >
+              <Link to="/login" className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800">
                 Volver a iniciar sesión
               </Link>
+            </div>
+          )}
+
+          {token && state !== 'success' && state !== 'error' && (
+            <div className="mt-6 space-y-4">
+              <p className="text-sm text-slate-600">
+                Por seguridad, el enlace se puede usar una sola vez y vence en 15 minutos.
+              </p>
+              <Button type="button" className="w-full" onClick={() => void handleVerify()} disabled={state === 'verifying'}>
+                {state === 'verifying' ? <Spinner className="h-4 w-4" /> : null}
+                {state === 'verifying' ? 'Confirmando…' : 'Confirmar ingreso'}
+              </Button>
+            </div>
+          )}
+
+          {state === 'success' && (
+            <div className="mt-6">
+              <Alert variant="success" title="Acceso confirmado">
+                Dispositivo verificado. Te estamos redirigiendo.
+              </Alert>
+            </div>
+          )}
+
+          {state === 'error' && (
+            <div className="mt-6 space-y-4">
+              <Alert variant="danger" title="No pudimos confirmar el ingreso">
+                {message}
+              </Alert>
+              <p className="text-sm text-slate-500">
+                Si ya confirmaste antes, probá entrar al panel. Si no, pedí un nuevo ingreso y usá el enlace del último correo (los anteriores dejan de valer).
+              </p>
+              <div className="flex flex-col gap-2">
+                <Link to="/login" className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+                  Volver a iniciar sesión
+                </Link>
+              </div>
             </div>
           )}
         </Card>

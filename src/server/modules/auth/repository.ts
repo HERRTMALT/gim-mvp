@@ -392,12 +392,16 @@ export async function createLoginChallenge(
 }
 
 export async function consumeLoginChallenge(tokenHash: string): Promise<number | undefined> {
-  const row = await queryOne<{ user_id: number }>(
-    `UPDATE login_challenges
-     SET used_at = now()
-     WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
-     RETURNING user_id`,
-    [tokenHash],
-  );
-  return row?.user_id;
+  return transaction(async () => {
+    // Limpia desafíos vencidos/usados viejos para no acumular basura.
+    await execute("DELETE FROM login_challenges WHERE expires_at < now() - interval '1 day' OR used_at IS NOT NULL");
+    const row = await queryOne<{ user_id: number }>(
+      `UPDATE login_challenges
+       SET used_at = now()
+       WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+       RETURNING user_id`,
+      [tokenHash],
+    );
+    return row?.user_id;
+  });
 }

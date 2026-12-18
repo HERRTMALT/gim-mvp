@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { parseCookie } from 'cookie';
 import type { RegisterInput } from '../../../shared/schemas';
 import type { AuthUser } from '../../../shared/types';
-import { cookieSecure, env, isProduction } from '../../config/env';
+import { cookieSecure, env } from '../../config/env';
 import { sendLoginVerificationEmail, sendPasswordResetEmail } from '../../infra/email';
 import { ConflictError, NotFoundError, RateLimitedError, UnauthorizedError, ValidationError } from '../../shared/errors';
 import { gymAccessBlockedReason, isoDate } from '../../shared/billing';
@@ -119,30 +119,48 @@ export async function login(
   assertGymAccess(row);
   await registerSuccessfulLogin(row.id);
 
-  const trusted = deviceToken ? await findTrustedDevice(hashToken(deviceToken)) : undefined;
+  let trusted: { id: number; user_id: number } | undefined;
+  try {
+    trusted = deviceToken ? await findTrustedDevice(hashToken(deviceToken)) : undefined;
+  } catch (error) {
+    // Si la migración de dispositivos no se aplicó todavía, no bloqueamos el login.
+    if ((error as { code?: string }).code !== '42P01') throw error;
+  }
+
   if (row.role !== 'member' && trusted?.user_id !== row.id) {
     const verifyToken = randomBytes(32).toString('base64url');
     const verifyUrl = `${env.APP_URL.replace(/\/$/, '')}/verificar-ingreso?token=${encodeURIComponent(verifyToken)}`;
     const delivery = await sendLoginVerificationEmail(row.email, verifyUrl, userAgent);
     if (!delivery.ok) {
-      // En dev sin proveedor no bloqueamos el acceso; en prod las vars son obligatorias.
-      if (delivery.reason === 'not_configured') {
-        if (isProduction) {
-          throw new ValidationError('No se pudo enviar el email de verificación. Intentá más tarde.');
-        }
-      } else {
+      // Si el correo no se puede enviar, no bloqueamos el acceso: dejamos entrar y auditamos.
+      await recordAudit({
+        actorId: null,
+        gymId: row.gym_id,
+        action: 'auth.login_verification_delivery_failed',
+        entityType: 'user',
+        entityId: row.id,
+        metadata: { reason: delivery.reason },
+      });
+    } else {
+      try {
+        await createLoginChallenge(row.id, hashToken(verifyToken), new Date(Date.now() + LOGIN_VERIFICATION_DURATION_MS));
+      } catch (error) {
+        // Migración pendiente: no bloquear acceso de admin.
+        if ((error as { code?: string }).code !== '42P01') throw error;
         await recordAudit({
           actorId: null,
           gymId: row.gym_id,
           action: 'auth.login_verification_delivery_failed',
           entityType: 'user',
           entityId: row.id,
-          metadata: { reason: delivery.reason },
+          metadata: { reason: 'migration_missing' },
         });
-        throw new ValidationError('No pudimos enviar el email de verificación. Intentá más tarde.');
+        trusted = undefined;
+        // cae al login normal
+        const tokenFallback = randomBytes(32).toString('base64url');
+        await createSession(row.id, hashToken(tokenFallback), new Date(Date.now() + SESSION_DURATION_MS));
+        return { token: tokenFallback, user: toAuthUser(row), verificationRequired: false };
       }
-    } else {
-      await createLoginChallenge(row.id, hashToken(verifyToken), new Date(Date.now() + LOGIN_VERIFICATION_DURATION_MS));
       await recordAudit({
         actorId: row.id,
         gymId: row.gym_id,
@@ -154,7 +172,11 @@ export async function login(
     }
   }
 
-  if (trusted) await touchTrustedDevice(trusted.id);
+  if (trusted) {
+    try { await touchTrustedDevice(trusted.id); } catch (error) {
+      if ((error as { code?: string }).code !== '42P01') throw error;
+    }
+  }
   const token = randomBytes(32).toString('base64url');
   await createSession(row.id, hashToken(token), new Date(Date.now() + SESSION_DURATION_MS));
 
@@ -165,19 +187,32 @@ export async function verifyLogin(
   token: string,
   userAgent: string,
 ): Promise<{ token: string; deviceToken: string; user: AuthUser }> {
-  const userId = await consumeLoginChallenge(hashToken(token));
-  if (!userId) throw new ValidationError('El enlace no es válido o venció. Pedí uno nuevo.');
+  let userId: number | undefined;
+  try {
+    userId = await consumeLoginChallenge(hashToken(token));
+  } catch (error) {
+    if ((error as { code?: string }).code === '42P01') {
+      throw new ValidationError('La verificación no está disponible en este servidor. Iniciá sesión de nuevo.');
+    }
+    throw error;
+  }
+  if (!userId) throw new ValidationError('El enlace no es válido, ya se usó o venció. Pedí un nuevo ingreso y usá el último correo.');
   const row = await findUserById(userId);
   if (!row || row.status !== 'active') throw new ValidationError('La cuenta está deshabilitada.');
 
   assertGymAccess(row);
   const deviceToken = randomBytes(32).toString('base64url');
-  await createTrustedDevice(
-    row.id,
-    hashToken(deviceToken),
-    userAgent,
-    new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
-  );
+  try {
+    await createTrustedDevice(
+      row.id,
+      hashToken(deviceToken),
+      userAgent,
+      new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
+    );
+  } catch (error) {
+    // Si falta la migración, igual completamos el ingreso (sin recordar el dispositivo).
+    if ((error as { code?: string }).code !== '42P01') throw error;
+  }
   const sessionToken = randomBytes(32).toString('base64url');
   await createSession(row.id, hashToken(sessionToken), new Date(Date.now() + SESSION_DURATION_MS));
   await recordAudit({
