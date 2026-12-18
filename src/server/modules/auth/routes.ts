@@ -7,6 +7,7 @@ import {
   changePasswordHandler,
   confirmPasswordResetHandler,
   login,
+  verifyLoginHandler,
   logout,
   me,
   register,
@@ -46,6 +47,7 @@ const passwordResetLimiter = rateLimit({
 });
 
 authRouter.post('/login', loginLimiter, login);
+authRouter.post('/login/verify', loginLimiter, verifyLoginHandler);
 authRouter.post('/register', loginLimiter, register);
 authRouter.post('/password-reset', passwordResetLimiter, requestPasswordResetHandler);
 authRouter.post('/password-reset/confirm', loginLimiter, confirmPasswordResetHandler);

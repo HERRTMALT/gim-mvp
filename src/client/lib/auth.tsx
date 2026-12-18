@@ -23,7 +23,7 @@ type AuthContextValue = {
   gymAdminName: string;
   authError: string | null;
   retryAuth: () => Promise<void>;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (email: string, password: string) => Promise<AuthUser | null>;
   logout: () => Promise<void>;
   applyGymAppearance: (appearance: {
     themeAccent: ThemeAccent;
@@ -105,7 +105,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      await api('/auth/login', { method: 'POST', body: { email, password } });
+      const result = await api<{ verificationRequired?: boolean }>('/auth/login', {
+        method: 'POST',
+        body: { email, password },
+      });
+      if (result.verificationRequired) return null;
       const me = await api<AuthMe>('/auth/me');
       applySession(me);
       return me.user;

@@ -181,3 +181,30 @@ export function sendGymBillingEmail(
       : `La suscripción de ${gymName} venció (pago hasta ${paidUntil ?? '—'}, gracia de ${graceDays} días) y el servicio fue suspendido. Regularizá el pago para reactivarlo.`;
   return sendMail({ to, subject, html: body, text, tags: ['gym-billing'] });
 }
+
+export function sendLoginVerificationEmail(
+  to: string,
+  verifyUrl: string,
+  userAgent: string,
+): Promise<MailResult> {
+  const url = escapeHtml(verifyUrl);
+  const ua = escapeHtml(userAgent || 'Dispositivo desconocido');
+  return sendMail({
+    to,
+    subject: 'Confirmá tu inicio de sesión',
+    html: `
+      <p>Detectamos un inicio de sesión en un dispositivo nuevo.</p>
+      <p><strong>Dispositivo:</strong> ${ua}</p>
+      <p><a href="${url}">Confirmar inicio de sesión</a></p>
+      <p>El enlace vence en 15 minutos y se puede usar una sola vez. Si no fuiste vos, cambiá tu contraseña.</p>
+    `,
+    text: `Detectamos un inicio de sesión en un dispositivo nuevo.
+
+Dispositivo: ${userAgent || 'Dispositivo desconocido'}
+
+Confirmar inicio de sesión: ${verifyUrl}
+
+El enlace vence en 15 minutos y se puede usar una sola vez. Si no fuiste vos, cambiá tu contraseña.`,
+    tags: ['login-verification'],
+  });
+}

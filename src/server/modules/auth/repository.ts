@@ -249,11 +249,24 @@ export async function updateUserPassword(userId: number, passwordHash: string): 
   );
 }
 
+/** Corta sesiones, dispositivos confiables y desafíos pendientes del usuario. */
+export async function revokeUserDevices(userId: number): Promise<void> {
+  await execute(
+    'UPDATE trusted_devices SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+    [userId],
+  );
+  await execute(
+    'UPDATE login_challenges SET used_at = now() WHERE user_id = $1 AND used_at IS NULL',
+    [userId],
+  );
+}
+
 export async function revokeUserSessions(userId: number): Promise<void> {
   await execute(
     'UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
     [userId],
   );
+  await revokeUserDevices(userId);
 }
 
 export async function completePasswordReset(
@@ -331,5 +344,60 @@ export async function resetUserPasswordByAdmin(
       'UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
       [userId],
     );
+    await revokeUserDevices(userId);
   });
+}
+
+
+export async function findTrustedDevice(tokenHash: string): Promise<{ id: number; user_id: number } | undefined> {
+  return queryOne<{ id: number; user_id: number }>(
+    `SELECT id, user_id FROM trusted_devices
+     WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
+    [tokenHash],
+  );
+}
+
+export async function touchTrustedDevice(id: number): Promise<void> {
+  await execute('UPDATE trusted_devices SET last_seen_at = now() WHERE id = $1', [id]);
+}
+
+export async function createTrustedDevice(
+  userId: number,
+  tokenHash: string,
+  userAgent: string,
+  expiresAt: Date,
+): Promise<void> {
+  await execute(
+    `INSERT INTO trusted_devices (user_id, token_hash, user_agent, expires_at)
+     VALUES ($1, $2, $3, $4)`,
+    [userId, tokenHash, userAgent.slice(0, 500), expiresAt],
+  );
+}
+
+export async function createLoginChallenge(
+  userId: number,
+  tokenHash: string,
+  expiresAt: Date,
+): Promise<void> {
+  await transaction(async () => {
+    await execute(
+      "UPDATE login_challenges SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+      [userId],
+    );
+    await execute(
+      `INSERT INTO login_challenges (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+      [userId, tokenHash, expiresAt],
+    );
+  });
+}
+
+export async function consumeLoginChallenge(tokenHash: string): Promise<number | undefined> {
+  const row = await queryOne<{ user_id: number }>(
+    `UPDATE login_challenges
+     SET used_at = now()
+     WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+     RETURNING user_id`,
+    [tokenHash],
+  );
+  return row?.user_id;
 }

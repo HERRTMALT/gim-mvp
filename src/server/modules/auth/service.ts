@@ -2,28 +2,33 @@ import { createHash, randomBytes } from 'node:crypto';
 import { parseCookie } from 'cookie';
 import type { RegisterInput } from '../../../shared/schemas';
 import type { AuthUser } from '../../../shared/types';
-import { cookieSecure, env } from '../../config/env';
-import { sendPasswordResetEmail } from '../../infra/email';
+import { cookieSecure, env, isProduction } from '../../config/env';
+import { sendLoginVerificationEmail, sendPasswordResetEmail } from '../../infra/email';
 import { ConflictError, NotFoundError, RateLimitedError, UnauthorizedError, ValidationError } from '../../shared/errors';
 import { gymAccessBlockedReason, isoDate } from '../../shared/billing';
 import { recordAudit } from '../audit/repository';
 import { hashPassword, verifyPassword } from './password';
 import {
   completePasswordReset,
+  consumeLoginChallenge,
   consumePasswordResetToken,
   createAccountForMember,
+  createLoginChallenge,
   createMemberAccount,
   createPasswordResetToken,
   createSession,
+  createTrustedDevice,
   findGymPortalBySlug,
   findMemberAccountCandidates,
   findSessionUser,
+  findTrustedDevice,
   findUserByEmail,
   findUserById,
   hasRecentPasswordResetToken,
   registerFailedAttempt,
   registerSuccessfulLogin,
   revokeSession,
+  touchTrustedDevice,
   type UserRow,
 } from './repository';
 
@@ -31,6 +36,8 @@ export const SESSION_COOKIE = 'gym_session';
 const SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
 const RESET_TOKEN_DURATION_MS = 60 * 60 * 1000;
 const RESET_COOLDOWN_SECONDS = 60;
+const LOGIN_VERIFICATION_DURATION_MS = 15 * 60 * 1000;
+const TRUSTED_DEVICE_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 
@@ -79,7 +86,9 @@ function assertGymAccess(row: UserRow): void {
 export async function login(
   email: string,
   password: string,
-): Promise<{ token: string; user: AuthUser }> {
+  deviceToken?: string,
+  userAgent = '',
+): Promise<{ token?: string; user: AuthUser; verificationRequired: boolean }> {
   const row = await findUserByEmail(email);
   if (!row) throw new UnauthorizedError('Email o contraseña incorrectos');
 
@@ -110,10 +119,75 @@ export async function login(
   assertGymAccess(row);
   await registerSuccessfulLogin(row.id);
 
+  const trusted = deviceToken ? await findTrustedDevice(hashToken(deviceToken)) : undefined;
+  if (row.role !== 'member' && trusted?.user_id !== row.id) {
+    const verifyToken = randomBytes(32).toString('base64url');
+    const verifyUrl = `${env.APP_URL.replace(/\/$/, '')}/verificar-ingreso?token=${encodeURIComponent(verifyToken)}`;
+    const delivery = await sendLoginVerificationEmail(row.email, verifyUrl, userAgent);
+    if (!delivery.ok) {
+      // En dev sin proveedor no bloqueamos el acceso; en prod las vars son obligatorias.
+      if (delivery.reason === 'not_configured') {
+        if (isProduction) {
+          throw new ValidationError('No se pudo enviar el email de verificación. Intentá más tarde.');
+        }
+      } else {
+        await recordAudit({
+          actorId: null,
+          gymId: row.gym_id,
+          action: 'auth.login_verification_delivery_failed',
+          entityType: 'user',
+          entityId: row.id,
+          metadata: { reason: delivery.reason },
+        });
+        throw new ValidationError('No pudimos enviar el email de verificación. Intentá más tarde.');
+      }
+    } else {
+      await createLoginChallenge(row.id, hashToken(verifyToken), new Date(Date.now() + LOGIN_VERIFICATION_DURATION_MS));
+      await recordAudit({
+        actorId: row.id,
+        gymId: row.gym_id,
+        action: 'auth.login_verification_required',
+        entityType: 'user',
+        entityId: row.id,
+      });
+      return { user: toAuthUser(row), verificationRequired: true };
+    }
+  }
+
+  if (trusted) await touchTrustedDevice(trusted.id);
   const token = randomBytes(32).toString('base64url');
   await createSession(row.id, hashToken(token), new Date(Date.now() + SESSION_DURATION_MS));
 
-  return { token, user: toAuthUser(row) };
+  return { token, user: toAuthUser(row), verificationRequired: false };
+}
+
+export async function verifyLogin(
+  token: string,
+  userAgent: string,
+): Promise<{ token: string; deviceToken: string; user: AuthUser }> {
+  const userId = await consumeLoginChallenge(hashToken(token));
+  if (!userId) throw new ValidationError('El enlace no es válido o venció. Pedí uno nuevo.');
+  const row = await findUserById(userId);
+  if (!row || row.status !== 'active') throw new ValidationError('La cuenta está deshabilitada.');
+
+  assertGymAccess(row);
+  const deviceToken = randomBytes(32).toString('base64url');
+  await createTrustedDevice(
+    row.id,
+    hashToken(deviceToken),
+    userAgent,
+    new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
+  );
+  const sessionToken = randomBytes(32).toString('base64url');
+  await createSession(row.id, hashToken(sessionToken), new Date(Date.now() + SESSION_DURATION_MS));
+  await recordAudit({
+    actorId: row.id,
+    gymId: row.gym_id,
+    action: 'auth.login_verified',
+    entityType: 'user',
+    entityId: row.id,
+  });
+  return { token: sessionToken, deviceToken, user: toAuthUser(row) };
 }
 
 export async function authenticate(token: string): Promise<AuthUser | null> {
@@ -265,6 +339,16 @@ export async function changePassword(
 export function readSessionCookie(header: string | undefined): string | undefined {
   if (!header) return undefined;
   return parseCookie(header)[SESSION_COOKIE];
+}
+
+export function deviceCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: cookieSecure,
+    path: '/',
+    maxAge: TRUSTED_DEVICE_DURATION_MS,
+  };
 }
 
 export function sessionCookieOptions() {

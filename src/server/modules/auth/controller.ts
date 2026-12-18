@@ -5,12 +5,15 @@ import {
   passwordResetRequestSchema,
   registerSchema,
   loginSchema,
+  loginVerifySchema,
 } from '../../../shared/schemas';
 import { env } from '../../config/env';
+import { DEVICE_COOKIE, readDeviceCookie } from './device-cookie';
 import { parseBody } from '../../shared/validation';
 import {
   changePassword,
   confirmPasswordReset,
+  deviceCookieOptions,
   login as loginUser,
   logout as logoutUser,
   readSessionCookie,
@@ -18,12 +21,28 @@ import {
   SESSION_COOKIE,
   sessionCookieOptions,
   registerMember,
+  verifyLogin,
 } from './service';
 
 export async function login(request: Request, response: Response): Promise<void> {
   const { email, password } = parseBody(loginSchema, request.body);
-  const { token } = await loginUser(email, password);
+  const deviceToken = readDeviceCookie(request.headers.cookie);
+  const userAgent = String(request.headers['user-agent'] ?? '');
+  const { token, verificationRequired } = await loginUser(email, password, deviceToken, userAgent);
+  if (verificationRequired || !token) {
+    response.json({ ok: true, verificationRequired: true });
+    return;
+  }
   response.cookie(SESSION_COOKIE, token, sessionCookieOptions());
+  response.json({ ok: true });
+}
+
+export async function verifyLoginHandler(request: Request, response: Response): Promise<void> {
+  const { token } = parseBody(loginVerifySchema, request.body);
+  const userAgent = String(request.headers['user-agent'] ?? '');
+  const result = await verifyLogin(token, userAgent);
+  response.cookie(SESSION_COOKIE, result.token, sessionCookieOptions());
+  response.cookie(DEVICE_COOKIE, result.deviceToken, deviceCookieOptions());
   response.json({ ok: true });
 }
 
@@ -37,6 +56,7 @@ export async function logout(request: Request, response: Response): Promise<void
   const token = readSessionCookie(request.headers.cookie);
   if (token) await logoutUser(token);
   response.clearCookie(SESSION_COOKIE, { path: '/' });
+  response.clearCookie(DEVICE_COOKIE, { path: '/' });
   response.json({ ok: true });
 }
 

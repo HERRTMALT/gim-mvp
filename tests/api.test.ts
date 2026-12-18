@@ -1,7 +1,24 @@
 import { createHash } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
+
+// El token del enlace solo existe en el correo (en DB se guarda su hash).
+//interceptamos la función para poder completar el flujo en tests.
+const { verificationEmails } = vi.hoisted(() => ({
+  verificationEmails: [] as { to: string; verifyUrl: string }[],
+}));
+
+vi.mock('../src/server/infra/email', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/server/infra/email')>();
+  return {
+    ...actual,
+    sendLoginVerificationEmail: vi.fn(async (to: string, verifyUrl: string) => {
+      verificationEmails.push({ to, verifyUrl });
+      return { ok: true as const };
+    }),
+  };
+});
 
 process.env.NODE_ENV = 'test';
 process.env.SESSION_SECRET = 'test-secret-con-mas-de-32-caracteres-para-firmar';
@@ -49,10 +66,21 @@ describeApi('API con PostgreSQL', () => {
 
   async function loginAgent(email = OWNER_EMAIL, password = OWNER_PASSWORD) {
     const agent = request.agent(app);
-    await agent
+    const login = await agent
       .post('/api/auth/login')
       .send({ email, password })
       .expect(200);
+    if (login.body.verificationRequired) {
+      const normalizedEmail = email.trim().toLowerCase();
+      const sent = verificationEmails.filter((item) => item.to === normalizedEmail).at(-1);
+      expect(sent, `Falta el correo de verificación de ${normalizedEmail}`).toBeTruthy();
+      const token = new URL(sent!.verifyUrl).searchParams.get('token');
+      expect(token).toBeTruthy();
+      await agent
+        .post('/api/auth/login/verify')
+        .send({ token })
+        .expect(200);
+    }
     return agent;
   }
 
@@ -101,6 +129,153 @@ describeApi('API con PostgreSQL', () => {
         .send({ firstName: 'Eva', lastName: 'Mala' })
         .expect(403);
       expect(response.body.error.code).toBe('CSRF');
+    });
+  });
+
+  describe('verificación de dispositivo nuevo', () => {
+    const memberEmail = `verificacion-socio-${stamp}@example.com`;
+    const memberPassword = 'clave-socio-123';
+
+    beforeAll(async () => {
+      const agent = await loginAgent();
+      await agent
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: 'default',
+          firstName: 'Socio',
+          lastName: 'Verificación',
+          email: memberEmail,
+          password: memberPassword,
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(201);
+    });
+
+    it('no pide verificación a los socios', async () => {
+      const agent = request.agent(app);
+      const response = await agent
+        .post('/api/auth/login')
+        .send({ email: memberEmail, password: memberPassword })
+        .expect(200);
+      expect(response.body.verificationRequired).toBeUndefined();
+      await agent.get('/api/auth/me').expect(200);
+    });
+
+    it('pide verificación a admin y super_admin antes de crear la sesión', async () => {
+      const adminAgent = request.agent(app);
+      const admin = await adminAgent
+        .post('/api/auth/login')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(200);
+      expect(admin.body.verificationRequired).toBe(true);
+      await adminAgent.get('/api/auth/me').expect(401);
+
+      const superLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'super@plataforma.com', password: 'clave-super-admin' })
+        .expect(200);
+      expect(superLogin.body.verificationRequired).toBe(true);
+    });
+
+    it('acepta el enlace una sola vez y confía el dispositivo', async () => {
+      const agent = request.agent(app);
+      await agent
+        .post('/api/auth/login')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(200);
+      const sent = verificationEmails.filter((item) => item.to === OWNER_EMAIL).at(-1)!;
+      expect(sent.verifyUrl).toContain('/verificar-ingreso?token=');
+      const token = new URL(sent.verifyUrl).searchParams.get('token')!;
+
+      const verified = await agent
+        .post('/api/auth/login/verify')
+        .send({ token })
+        .expect(200);
+      expect(verified.body.ok).toBe(true);
+      const cookies = verified.headers['set-cookie'] as unknown as string[];
+      expect(cookies.join(';')).toContain('gym_device');
+      await agent.get('/api/auth/me').expect(200);
+
+      await request(app).post('/api/auth/login/verify').send({ token }).expect(422);
+    });
+
+    it('rechaza un token inválido', async () => {
+      await request(app)
+        .post('/api/auth/login/verify')
+        .send({ token: 'token-invalido-de-prueba-con-longitud-suficiente' })
+        .expect(422);
+    });
+
+    it('reutiliza el dispositivo confiable sin enviar otro correo', async () => {
+      const agent = await loginAgent();
+      const before = verificationEmails.length;
+      const again = await agent
+        .post('/api/auth/login')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(200);
+      expect(again.body.verificationRequired).toBeUndefined();
+      expect(verificationEmails.length).toBe(before);
+    });
+
+    it('audita la verificación y el fallo de entrega', async () => {
+      const db = await import('../src/server/infra/db/index');
+      const owner = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE lower(email) = lower($1)',
+        [OWNER_EMAIL],
+      );
+
+      const verified = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'auth.login_verified' AND entity_id = $1`,
+        [owner!.id],
+      );
+      expect(verified?.count ?? 0).toBeGreaterThanOrEqual(1);
+
+      const emailModule = await import('../src/server/infra/email');
+      vi.mocked(emailModule.sendLoginVerificationEmail).mockResolvedValueOnce({
+        ok: false,
+        reason: 'rejected',
+      });
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(422);
+      expect(res.body.error.message).toMatch(/no pudimos enviar el email/i);
+      const failed = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'auth.login_verification_delivery_failed' AND entity_id = $1`,
+        [owner!.id],
+      );
+      expect(failed?.count ?? 0).toBeGreaterThanOrEqual(1);
+    });
+
+    it('revoca el dispositivo cuando se resetea la contraseña', async () => {
+      const db = await import('../src/server/infra/db/index');
+      const gym = await db.queryOne<{ id: number }>("SELECT id FROM gyms WHERE slug = 'default'");
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const email = `dispositivo-admin-${stamp}@example.com`;
+      const created = await superAgent
+        .post('/api/general/admins')
+        .send({ email, password: 'clave-admin-123', gymId: gym!.id })
+        .expect(201);
+      const adminId = created.body.admin.id as number;
+
+      const agent = await loginAgent(email, 'clave-admin-123');
+      await agent.get('/api/auth/me').expect(200);
+      await superAgent
+        .patch(`/api/general/admins/${adminId}`)
+        .send({ password: 'nueva-clave-123' })
+        .expect(200);
+
+      const relogin = await agent
+        .post('/api/auth/login')
+        .send({ email, password: 'nueva-clave-123' })
+        .expect(200);
+      expect(relogin.body.verificationRequired).toBe(true);
     });
   });
 

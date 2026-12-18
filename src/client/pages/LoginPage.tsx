@@ -17,6 +17,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [cooldownEndsAt, setCooldownEndsAt] = useState<number | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [verificationSent, setVerificationSent] = useState(false);
 
   useEffect(() => {
     if (cooldownEndsAt === null) return;
@@ -41,6 +42,10 @@ export function LoginPage() {
       return login(values.email, values.password);
     },
     onSuccess: (authenticatedUser) => {
+      if (!authenticatedUser) {
+        setVerificationSent(true);
+        return;
+      }
       toast.success('Bienvenido');
       navigate(homePathForRole(authenticatedUser.role), { replace: true });
     },
@@ -151,6 +156,12 @@ export function LoginPage() {
                     Reintentar conexión
                   </Button>
                 </div>
+              </Alert>
+            )}
+
+            {verificationSent && (
+              <Alert variant="warning" title="Confirmá el acceso desde tu email" className="mb-5">
+                Enviamos un enlace de confirmación. Abrilo en este dispositivo para terminar el ingreso. El enlace vence en 15 minutos.
               </Alert>
             )}
 

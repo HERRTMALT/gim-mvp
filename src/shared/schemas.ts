@@ -31,6 +31,10 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Ingresá la contraseña').max(200),
 });
 
+export const loginVerifySchema = z.object({
+  token: z.string().min(20).max(300),
+});
+
 export const registerSchema = z.object({
   gymSlug: z
     .string()
@@ -418,6 +422,7 @@ export type EventInput = z.infer<typeof eventInputSchema>;
 export type EventStatusInput = z.infer<typeof eventStatusSchema>;
 export type InscriptionInput = z.infer<typeof inscriptionInputSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type LoginVerifyInput = z.infer<typeof loginVerifySchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type AdminCreateInput = z.infer<typeof adminCreateSchema>;
 export type GymCreateInput = z.infer<typeof gymCreateSchema>;

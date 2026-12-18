@@ -367,6 +367,16 @@ export async function revokeGymUserSessions(gymId: number): Promise<void> {
      WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE gym_id = $1)`,
     [gymId],
   );
+  await execute(
+    `UPDATE trusted_devices SET revoked_at = now()
+     WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE gym_id = $1)`,
+    [gymId],
+  );
+  await execute(
+    `UPDATE login_challenges SET used_at = now()
+     WHERE used_at IS NULL AND user_id IN (SELECT id FROM users WHERE gym_id = $1)`,
+    [gymId],
+  );
 }
 
 export async function deleteAdmin(id: number): Promise<AdminRow | undefined> {

@@ -34,6 +34,7 @@ import { RoutineEditorPage } from './pages/RoutineEditorPage';
 import { RoutineViewPage } from './pages/RoutineViewPage';
 import { RoutineWizardPage } from './pages/RoutineWizardPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { VerifyLoginPage } from './pages/VerifyLoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 const queryClient = new QueryClient({
@@ -103,6 +104,7 @@ export default function App() {
           <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/verificar-ingreso" element={<VerifyLoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/recuperar-contrasena" element={<ForgotPasswordPage />} />
             <Route path="/restablecer-contrasena" element={<ResetPasswordPage />} />
