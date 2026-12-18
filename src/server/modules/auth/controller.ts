@@ -36,7 +36,7 @@ function requestOrigin(request: Request): string {
   const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)
     ?.split(',')[0]
     ?.trim() || request.protocol;
-  if (!host || !/^https?:$/.test(proto) || !/^[\w.-]+(?::\d+)?$/.test(host)) {
+  if (!host || !/^https?$/.test(proto) || !/^[\w.-]+(?::\d+)?$/.test(host)) {
     return env.APP_URL;
   }
   return `${proto}://${host}`;

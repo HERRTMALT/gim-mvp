@@ -214,7 +214,7 @@ describeApi('API con PostgreSQL', () => {
       expect(cookies.join(';')).toContain('gym_device');
       await agent.get('/api/auth/me').expect(200);
 
-      await request(app).post('/api/auth/login/verify').send({ token }).expect(422);
+      await request(app).post('/api/auth/login/verify').send({ token }).expect(400);
     });
 
     it('el correo apunta al dominio donde se pidió el ingreso', async () => {
@@ -235,7 +235,7 @@ describeApi('API con PostgreSQL', () => {
       await request(app)
         .post('/api/auth/login/verify')
         .send({ token: 'token-invalido-de-prueba-con-longitud-suficiente' })
-        .expect(422);
+        .expect(400);
     });
 
     it('reutiliza el dispositivo confiable en sesiones nuevas y tras logout', async () => {
