@@ -89,7 +89,7 @@ export function VerifyLoginPage() {
           {state === 'success' && (
             <div className="mt-6">
               <Alert variant="success" title="Acceso confirmado">
-                Dispositivo verificado. Te estamos redirigiendo.
+                Dispositivo verificado. Quedará recordado para futuros ingresos. Te estamos redirigiendo.
               </Alert>
             </div>
           )}

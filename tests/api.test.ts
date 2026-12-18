@@ -210,15 +210,33 @@ describeApi('API con PostgreSQL', () => {
         .expect(422);
     });
 
-    it('reutiliza el dispositivo confiable sin enviar otro correo', async () => {
+    it('reutiliza el dispositivo confiable en sesiones nuevas y tras logout', async () => {
       const agent = await loginAgent();
       const before = verificationEmails.length;
+
+      // Otra sesión (browser distinto) sin cookie de dispositivo sigue pidiendo verificación.
+      const other = request.agent(app);
+      const otherLogin = await other
+        .post('/api/auth/login')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(200);
+      expect(otherLogin.body.verificationRequired).toBe(true);
+      expect(verificationEmails.length).toBe(before + 1);
+
+      // El mismo dispositivo autenticado reutiliza la confianza.
       const again = await agent
         .post('/api/auth/login')
         .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
         .expect(200);
       expect(again.body.verificationRequired).toBeUndefined();
-      expect(verificationEmails.length).toBe(before);
+
+      await agent.post('/api/auth/logout').expect(200);
+      const afterLogout = await agent
+        .post('/api/auth/login')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(200);
+      expect(afterLogout.body.verificationRequired).toBeUndefined();
+      expect(verificationEmails.length).toBe(before + 1);
     });
 
     it('audita la verificación y ante fallo de entrega no bloquea el acceso', async () => {

@@ -56,7 +56,7 @@ export async function logout(request: Request, response: Response): Promise<void
   const token = readSessionCookie(request.headers.cookie);
   if (token) await logoutUser(token);
   response.clearCookie(SESSION_COOKIE, { path: '/' });
-  response.clearCookie(DEVICE_COOKIE, { path: '/' });
+  // El dispositivo verificado se conserva: logout no debe pedir verificación de nuevo.
   response.json({ ok: true });
 }
 

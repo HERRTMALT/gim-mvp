@@ -373,6 +373,11 @@ export async function revokeGymUserSessions(gymId: number): Promise<void> {
     [gymId],
   );
   await execute(
+    `UPDATE trusted_devices SET revoked_at = now()
+     WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE role = 'super_admin')`,
+    [],
+  );
+  await execute(
     `UPDATE login_challenges SET used_at = now()
      WHERE used_at IS NULL AND user_id IN (SELECT id FROM users WHERE gym_id = $1)`,
     [gymId],

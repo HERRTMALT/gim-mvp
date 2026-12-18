@@ -352,7 +352,7 @@ export async function resetUserPasswordByAdmin(
 export async function findTrustedDevice(tokenHash: string): Promise<{ id: number; user_id: number } | undefined> {
   return queryOne<{ id: number; user_id: number }>(
     `SELECT id, user_id FROM trusted_devices
-     WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
+     WHERE token_hash = $1 AND revoked_at IS NULL`,
     [tokenHash],
   );
 }
