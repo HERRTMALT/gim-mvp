@@ -11,7 +11,7 @@ export function VerifyLoginPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const navigate = useNavigate();
-  const { status, user, retryAuth } = useAuth();
+  const { status, user } = useAuth();
   const [state, setState] = useState<VerifyState>('idle');
   const [message, setMessage] = useState('');
 
@@ -28,15 +28,8 @@ export function VerifyLoginPage() {
     setMessage('');
     try {
       await api('/auth/login/verify', { method: 'POST', body: { token } });
-      await retryAuth();
       setState('success');
     } catch (error) {
-      // Si la sesión ya quedó activa (doble click / caso borde), redirigimos.
-      try {
-        await retryAuth();
-      } catch {
-        /* ignorar */
-      }
       setMessage(getErrorMessage(error));
       setState('error');
     }
@@ -60,7 +53,7 @@ export function VerifyLoginPage() {
         <Card className="p-6 sm:p-8">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Confirmar ingreso</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Confirmá que este es tu dispositivo para terminar el inicio de sesión.
+            Confirmá el enlace del correo. El ingreso se completa en el navegador desde donde pediste la verificación.
           </p>
 
           {!token && (
@@ -88,9 +81,12 @@ export function VerifyLoginPage() {
 
           {state === 'success' && (
             <div className="mt-6">
-              <Alert variant="success" title="Acceso confirmado">
-                Dispositivo verificado. Quedará recordado para futuros ingresos. Te estamos redirigiendo.
+              <Alert variant="success" title="Correo confirmado">
+                Ya podés volver al navegador donde iniciaste sesión: se conecta solo y queda verificado para futuros ingresos.
               </Alert>
+              <Link to="/login" className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+                Ir al ingreso
+              </Link>
             </div>
           )}
 

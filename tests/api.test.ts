@@ -80,6 +80,8 @@ describeApi('API con PostgreSQL', () => {
         .post('/api/auth/login/verify')
         .send({ token })
         .expect(200);
+      const pending = await agent.get('/api/auth/login/pending').expect(200);
+      expect(pending.body.verified).toBe(true);
     }
     return agent;
   }
@@ -181,22 +183,34 @@ describeApi('API con PostgreSQL', () => {
       expect(superLogin.body.verificationRequired).toBe(true);
     });
 
-    it('acepta el enlace una sola vez y confía el dispositivo', async () => {
+    it('confía el navegador que pidió el login, aunque el correo se abra en otro', async () => {
+      // Navegador donde el admin pide el ingreso.
       const agent = request.agent(app);
       await agent
         .post('/api/auth/login')
         .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
         .expect(200);
+      await agent.get('/api/auth/me').expect(401);
+
       const sent = verificationEmails.filter((item) => item.to === OWNER_EMAIL).at(-1)!;
       expect(sent.verifyUrl).toContain('/verificar-ingreso?token=');
       const token = new URL(sent.verifyUrl).searchParams.get('token')!;
 
-      const verified = await agent
+      // El enlace se confirma en otro navegador (por ejemplo, la app de Gmail).
+      const mailAgent = request.agent(app);
+      const confirmed = await mailAgent
         .post('/api/auth/login/verify')
         .send({ token })
         .expect(200);
-      expect(verified.body.ok).toBe(true);
-      const cookies = verified.headers['set-cookie'] as unknown as string[];
+      expect(confirmed.body.ok).toBe(true);
+      const mailCookies = (confirmed.headers['set-cookie'] as unknown as string[] | undefined) ?? [];
+      expect(mailCookies.join(';')).not.toContain('gym_device');
+      await mailAgent.get('/api/auth/me').expect(401);
+
+      // El navegador que pidió el login reclama la sesión y la confianza.
+      const pending = await agent.get('/api/auth/login/pending').expect(200);
+      expect(pending.body.verified).toBe(true);
+      const cookies = pending.headers['set-cookie'] as unknown as string[];
       expect(cookies.join(';')).toContain('gym_device');
       await agent.get('/api/auth/me').expect(200);
 

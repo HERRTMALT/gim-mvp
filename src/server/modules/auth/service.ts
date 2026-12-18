@@ -22,6 +22,8 @@ import {
   findMemberAccountCandidates,
   findSessionUser,
   findTrustedDevice,
+  findLoginChallengeByHash,
+  deleteLoginChallenge,
   findUserByEmail,
   findUserById,
   hasRecentPasswordResetToken,
@@ -88,7 +90,12 @@ export async function login(
   password: string,
   deviceToken?: string,
   userAgent = '',
-): Promise<{ token?: string; user: AuthUser; verificationRequired: boolean }> {
+): Promise<{
+  token?: string;
+  user: AuthUser;
+  verificationRequired: boolean;
+  verificationHash?: string;
+}> {
   const row = await findUserByEmail(email);
   if (!row) throw new UnauthorizedError('Email o contraseña incorrectos');
 
@@ -168,7 +175,11 @@ export async function login(
         entityType: 'user',
         entityId: row.id,
       });
-      return { user: toAuthUser(row), verificationRequired: true };
+      return {
+        user: toAuthUser(row),
+        verificationRequired: true,
+        verificationHash: hashToken(verifyToken),
+      };
     }
   }
 
@@ -183,10 +194,12 @@ export async function login(
   return { token, user: toAuthUser(row), verificationRequired: false };
 }
 
-export async function verifyLogin(
-  token: string,
-  userAgent: string,
-): Promise<{ token: string; deviceToken: string; user: AuthUser }> {
+/**
+ * Confirma el desafío desde el enlace del correo. No crea sesión acá: la sesión
+ * y el dispositivo confiable se entregan al navegador que pidió el login, que
+ * está esperando este momento (puede ser distinto de donde se abrió el correo).
+ */
+export async function verifyLogin(token: string): Promise<{ ok: true }> {
   let userId: number | undefined;
   try {
     userId = await consumeLoginChallenge(hashToken(token));
@@ -196,25 +209,12 @@ export async function verifyLogin(
     }
     throw error;
   }
-  if (!userId) throw new ValidationError('El enlace no es válido, ya se usó o venció. Pedí un nuevo ingreso y usá el último correo.');
+  if (!userId) {
+    throw new ValidationError('El enlace no es válido, ya se usó o venció. Pedí un nuevo ingreso y usá el último correo.');
+  }
   const row = await findUserById(userId);
   if (!row || row.status !== 'active') throw new ValidationError('La cuenta está deshabilitada.');
-
   assertGymAccess(row);
-  const deviceToken = randomBytes(32).toString('base64url');
-  try {
-    await createTrustedDevice(
-      row.id,
-      hashToken(deviceToken),
-      userAgent,
-      new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
-    );
-  } catch (error) {
-    // Si falta la migración, igual completamos el ingreso (sin recordar el dispositivo).
-    if ((error as { code?: string }).code !== '42P01') throw error;
-  }
-  const sessionToken = randomBytes(32).toString('base64url');
-  await createSession(row.id, hashToken(sessionToken), new Date(Date.now() + SESSION_DURATION_MS));
   await recordAudit({
     actorId: row.id,
     gymId: row.gym_id,
@@ -222,6 +222,43 @@ export async function verifyLogin(
     entityType: 'user',
     entityId: row.id,
   });
+  return { ok: true };
+}
+
+/** Completado en el navegador que pidió el login, una vez confirmado por email. */
+export async function completePendingLogin(
+  pendingHash: string,
+  userAgent: string,
+): Promise<{ token: string; deviceToken: string; user: AuthUser } | undefined> {
+  let challenge: Awaited<ReturnType<typeof findLoginChallengeByHash>>;
+  try {
+    challenge = await findLoginChallengeByHash(pendingHash);
+  } catch (error) {
+    if ((error as { code?: string }).code === '42P01') return undefined;
+    throw error;
+  }
+  if (!challenge?.used_at) return undefined;
+
+  // Confirmado recientemente: evita que un desafío viejo habilite otra sesión.
+  const confirmedAt = new Date(challenge.used_at).getTime();
+  if (!Number.isFinite(confirmedAt) || Date.now() - confirmedAt > LOGIN_VERIFICATION_DURATION_MS) {
+    return undefined;
+  }
+
+  const row = await findUserById(challenge.user_id);
+  if (!row || row.status !== 'active') return undefined;
+  assertGymAccess(row);
+
+  const deviceToken = randomBytes(32).toString('base64url');
+  const sessionToken = randomBytes(32).toString('base64url');
+  await createTrustedDevice(
+    row.id,
+    hashToken(deviceToken),
+    userAgent,
+    new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
+  );
+  await createSession(row.id, hashToken(sessionToken), new Date(Date.now() + SESSION_DURATION_MS));
+  await deleteLoginChallenge(pendingHash);
   return { token: sessionToken, deviceToken, user: toAuthUser(row) };
 }
 
@@ -383,6 +420,16 @@ export function deviceCookieOptions() {
     secure: cookieSecure,
     path: '/',
     maxAge: TRUSTED_DEVICE_DURATION_MS,
+  };
+}
+
+export function pendingCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: cookieSecure,
+    path: '/',
+    maxAge: LOGIN_VERIFICATION_DURATION_MS,
   };
 }
 

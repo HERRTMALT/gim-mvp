@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Timer } from 'lucide-react';
 import { toast } from 'sonner';
 import { homePathForRole, useAuth } from '../lib/auth';
-import { ApiError, getErrorMessage } from '../lib/api';
+import { api, ApiError, getErrorMessage } from '../lib/api';
+import type { AuthUser } from '../../shared/types';
 import { Alert, Button, Field, Input, Spinner } from '../components/ui';
 import { BrandMark } from '../components/Brand';
 
@@ -18,6 +19,8 @@ export function LoginPage() {
   const [cooldownEndsAt, setCooldownEndsAt] = useState<number | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationExpired, setVerificationExpired] = useState(false);
+  const verificationDeadline = useRef(0);
 
   useEffect(() => {
     if (cooldownEndsAt === null) return;
@@ -31,6 +34,47 @@ export function LoginPage() {
     return () => window.clearInterval(timer);
   }, [cooldownEndsAt]);
 
+  // La confirmación del correo puede hacerse en otro navegador o app de email.
+  // Esta ventana espera y reclama la sesión acá, donde se pidió el ingreso.
+  useEffect(() => {
+    if (!verificationSent || verificationExpired) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    let timer = 0;
+
+    const poll = async () => {
+      if (cancelled) return;
+      if (Date.now() > verificationDeadline.current) {
+        setVerificationExpired(true);
+        toast.error('El enlace venció. Ingresá de nuevo para recibir otro correo.');
+        return;
+      }
+      try {
+        const result = await api<{ verified: boolean; user?: AuthUser }>('/auth/login/pending', {
+          signal: controller.signal,
+          timeoutMs: 5000,
+        });
+        if (cancelled) return;
+        if (result.verified && result.user) {
+          await retryAuth();
+          toast.success('Bienvenido');
+          navigate(homePathForRole(result.user.role), { replace: true });
+          return;
+        }
+      } catch {
+        // Sin conexión o timeout: volvemos a intentar.
+      }
+      if (!cancelled) timer = window.setTimeout(poll, 2000);
+    };
+
+    timer = window.setTimeout(poll, 1200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [verificationSent, verificationExpired, navigate, retryAuth]);
+
   const {
     register,
     handleSubmit,
@@ -43,6 +87,8 @@ export function LoginPage() {
     },
     onSuccess: (authenticatedUser) => {
       if (!authenticatedUser) {
+        verificationDeadline.current = Date.now() + 15 * 60 * 1000;
+        setVerificationExpired(false);
         setVerificationSent(true);
         return;
       }
@@ -159,9 +205,15 @@ export function LoginPage() {
               </Alert>
             )}
 
-            {verificationSent && (
+            {verificationSent && !verificationExpired && (
               <Alert variant="warning" title="Confirmá el acceso desde tu email" className="mb-5">
-                Enviamos un enlace de confirmación. Abrilo en este dispositivo para terminar el ingreso. El enlace vence en 15 minutos.
+                Enviamos un enlace. Podés abrirlo desde el correo (incluso en otro navegador): esta ventana se conecta sola y completa el ingreso aquí. El enlace vence en 15 minutos.
+              </Alert>
+            )}
+
+            {verificationExpired && (
+              <Alert variant="danger" title="El enlace venció" className="mb-5">
+                Volvé a ingresar para recibir un correo nuevo.
               </Alert>
             )}
 
@@ -227,7 +279,7 @@ export function LoginPage() {
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={mutation.isPending || cooldownSeconds > 0 || verificationSent}
+                disabled={mutation.isPending || cooldownSeconds > 0 || (verificationSent && !verificationExpired)}
               >
                 {mutation.isPending ? (
                   <Spinner />
@@ -238,9 +290,11 @@ export function LoginPage() {
                 )}
                 {mutation.isPending
                   ? 'Ingresando…'
-                  : cooldownSeconds > 0
-                    ? `Esperá ${cooldownSeconds}s`
-                    : 'Ingresar'}
+                  : verificationSent && !verificationExpired
+                    ? 'Esperando confirmación…'
+                    : cooldownSeconds > 0
+                      ? `Esperá ${cooldownSeconds}s`
+                      : 'Ingresar'}
               </Button>
             </form>
 

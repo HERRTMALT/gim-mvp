@@ -394,7 +394,8 @@ export async function createLoginChallenge(
 export async function consumeLoginChallenge(tokenHash: string): Promise<number | undefined> {
   return transaction(async () => {
     // Limpia desafíos vencidos/usados viejos para no acumular basura.
-    await execute("DELETE FROM login_challenges WHERE expires_at < now() - interval '1 day' OR used_at IS NOT NULL");
+    // Conserva los desafíos confirmados hace poco: el navegador que espera los necesita.
+    await execute("DELETE FROM login_challenges WHERE expires_at < now() - interval '1 day' OR used_at < now() - interval '15 minutes'");
     const row = await queryOne<{ user_id: number }>(
       `UPDATE login_challenges
        SET used_at = now()
@@ -404,4 +405,21 @@ export async function consumeLoginChallenge(tokenHash: string): Promise<number |
     );
     return row?.user_id;
   });
+}
+
+/** Consulta el desafío por hash sin consumirlo (para el navegador que espera). */
+export function findLoginChallengeByHash(tokenHash: string): Promise<{
+  user_id: number;
+  used_at: string | Date | null;
+  expires_at: string | Date;
+} | undefined> {
+  return queryOne(
+    'SELECT user_id, used_at, expires_at FROM login_challenges WHERE token_hash = $1',
+    [tokenHash],
+  );
+}
+
+/** Evita que un desafío ya confirmado se complete dos veces. */
+export async function deleteLoginChallenge(tokenHash: string): Promise<void> {
+  await execute('DELETE FROM login_challenges WHERE token_hash = $1', [tokenHash]);
 }

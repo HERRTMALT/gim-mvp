@@ -7,6 +7,7 @@ import {
   changePasswordHandler,
   confirmPasswordResetHandler,
   login,
+  pendingLoginHandler,
   verifyLoginHandler,
   logout,
   me,
@@ -48,6 +49,8 @@ const passwordResetLimiter = rateLimit({
 
 authRouter.post('/login', loginLimiter, login);
 authRouter.post('/login/verify', loginLimiter, verifyLoginHandler);
+// Sin rate limit: el navegador que espera la confirmación consulta cada pocos segundos.
+authRouter.get('/login/pending', pendingLoginHandler);
 authRouter.post('/register', loginLimiter, register);
 authRouter.post('/password-reset', passwordResetLimiter, requestPasswordResetHandler);
 authRouter.post('/password-reset/confirm', loginLimiter, confirmPasswordResetHandler);

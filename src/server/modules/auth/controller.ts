@@ -8,14 +8,16 @@ import {
   loginVerifySchema,
 } from '../../../shared/schemas';
 import { env } from '../../config/env';
-import { DEVICE_COOKIE, readDeviceCookie } from './device-cookie';
+import { DEVICE_COOKIE, PENDING_COOKIE, readDeviceCookie, readPendingCookie } from './device-cookie';
 import { parseBody } from '../../shared/validation';
 import {
   changePassword,
+  completePendingLogin,
   confirmPasswordReset,
   deviceCookieOptions,
   login as loginUser,
   logout as logoutUser,
+  pendingCookieOptions,
   readSessionCookie,
   requestPasswordReset,
   SESSION_COOKIE,
@@ -28,8 +30,18 @@ export async function login(request: Request, response: Response): Promise<void>
   const { email, password } = parseBody(loginSchema, request.body);
   const deviceToken = readDeviceCookie(request.headers.cookie);
   const userAgent = String(request.headers['user-agent'] ?? '');
-  const { token, verificationRequired } = await loginUser(email, password, deviceToken, userAgent);
+  const { token, verificationRequired, verificationHash } = await loginUser(
+    email,
+    password,
+    deviceToken,
+    userAgent,
+  );
   if (verificationRequired || !token) {
+    if (verificationHash) {
+      // Marca el navegador que pidió el login; acá se entregará la sesión cuando
+      // el correo sea confirmado, aunque el link se abra en otro navegador.
+      response.cookie(PENDING_COOKIE, verificationHash, pendingCookieOptions());
+    }
     response.json({ ok: true, verificationRequired: true });
     return;
   }
@@ -39,11 +51,26 @@ export async function login(request: Request, response: Response): Promise<void>
 
 export async function verifyLoginHandler(request: Request, response: Response): Promise<void> {
   const { token } = parseBody(loginVerifySchema, request.body);
-  const userAgent = String(request.headers['user-agent'] ?? '');
-  const result = await verifyLogin(token, userAgent);
+  await verifyLogin(token);
+  // No se emite sesión acá: el navegador que pidió el login la reclama luego.
+  response.json({ ok: true });
+}
+
+export async function pendingLoginHandler(request: Request, response: Response): Promise<void> {
+  const pendingHash = readPendingCookie(request.headers.cookie);
+  if (!pendingHash) {
+    response.json({ verified: false });
+    return;
+  }
+  const result = await completePendingLogin(pendingHash, String(request.headers['user-agent'] ?? ''));
+  if (!result) {
+    response.json({ verified: false });
+    return;
+  }
   response.cookie(SESSION_COOKIE, result.token, sessionCookieOptions());
   response.cookie(DEVICE_COOKIE, result.deviceToken, deviceCookieOptions());
-  response.json({ ok: true });
+  response.clearCookie(PENDING_COOKIE, { path: '/' });
+  response.json({ ok: true, verified: true, user: result.user });
 }
 
 export async function register(request: Request, response: Response): Promise<void> {
