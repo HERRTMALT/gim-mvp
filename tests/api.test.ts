@@ -217,6 +217,20 @@ describeApi('API con PostgreSQL', () => {
       await request(app).post('/api/auth/login/verify').send({ token }).expect(422);
     });
 
+    it('el correo apunta al dominio donde se pidió el ingreso', async () => {
+      await request(app)
+        .post('/api/auth/login')
+        .set('Host', 'gim-mvp-kla6.vercel.app')
+        .set('X-Forwarded-Proto', 'https')
+        .send({ email: OWNER_EMAIL, password: OWNER_PASSWORD })
+        .expect(200);
+
+      const sent = verificationEmails.filter((item) => item.to === OWNER_EMAIL).at(-1)!;
+      expect(sent.verifyUrl).toMatch(
+        /^https:\/\/gim-mvp-kla6\.vercel\.app\/verificar-ingreso\?token=/,
+      );
+    });
+
     it('rechaza un token inválido', async () => {
       await request(app)
         .post('/api/auth/login/verify')

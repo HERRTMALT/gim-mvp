@@ -2,7 +2,7 @@
 
 Documentación de referencia para entender **qué hace cada parte del proyecto, por qué está ahí y cómo ejecutarlo/detenerlo en cada entorno**.
 
-- **Última actualización de esta guía:** 15 de diciembre de 2026.
+- **Última actualización de esta guía:** 18 de diciembre de 2026.
 - **Última verificación operativa (Brevo y backups):** 12 de diciembre de 2026.
 - **Código fuente:** `/home/herrtmalt/gimnasio-mvp`.
 - **Documentos relacionados (orden recomendado):**
@@ -45,6 +45,7 @@ Sistema de gestión para gimnasios con operación multi-gimnasio.
 
 **Incluye (implementado)**
 - Login por email+contraseña, sesiones en DB (`sessions`) con cookie `gym_session` httpOnly, lockout por intentos, recuperación/cambio de contraseña.
+- Verificación por email para `admin`/`super_admin` al entrar desde un navegador nuevo; el navegador donde se pidió el login queda confiable para futuros ingresos. `member` no verifica.
 - Registro público de socio por `gymSlug` + contraseña de portal del gimnasio (con vinculación anti-duplicado).
 - Socios, salud con consentimiento versionado, cuotas con precio histórico/anulación, rutinas versionadas (auto/manual) + PDF.
 - Entrenamiento semanal/mensual del socio (`workout_logs`).
@@ -189,6 +190,7 @@ El esquema real está en `supabase/migrations/*.sql` (el bundle usa `migrations.
 - `gyms`: gimnasio, estado/plan/licencia (`paid_until`, `grace_days`, `monthly_price_cents`), branding y config de portal/recordatorios.
 - `users`, `sessions`: cuentas (admin/member/super_admin), password hash, lockout, sesiones revocables.
 - `password_reset_tokens`: tokens de recuperación (hash, vencimiento, uso).
+- `login_challenges`, `trusted_devices`: desafíos de verificación por email (hash de un solo uso, 15 min) y navegadores confiables por usuario (1 año, revocables).
 - `members`, `member_health`: socio y salud (consentimiento versionado).
 - `plans`, `memberships`: planes y cuotas (precio histórico, estados/anulación).
 - `routines`: versiones inmutables por socio (`UNIQUE(member_id, version)`).
@@ -220,6 +222,29 @@ El esquema real está en `supabase/migrations/*.sql` (el bundle usa `migrations.
 - Registro público de socio (`/api/auth/register`) exige `gymSlug` + contraseña de portal del gimnasio; vincula cuenta existente por DNI/email sin duplicar socio.
 - Protección: rate limit compartido en PostgreSQL (login/register/reset) + lockout persistido por cuenta (`failed_attempts`/`locked_until`).
 - Frontend: `AuthProvider` carga `/auth/me`, maneja `auth:unauthorized` y enruta por rol (`/`, `/portal`, `/general`, `/cambiar-contrasena`).
+
+#### 5.1.1 Verificación por email en navegador nuevo
+
+Aplica solo a `admin` y `super_admin`. Los `member` entran con usuario/contraseña sin verificación.
+
+**Objetivo:** la cuenta queda validada **en el navegador desde el que se pidió el login**, no en el navegador donde se abre el correo. Así, al otro día se entra desde ese mismo navegador sin volver a pedir correo; otro navegador/dispositivo sí debe verificar.
+
+**Flujo**
+
+1. `POST /api/auth/login` con credenciales válidas. Si no hay dispositivo confiable para ese usuario, responde `{ ok: true, verificationRequired: true }` y **no crea sesión**. Guarda en DB un challenge de un solo uso (hash sha256 del token, 15 min) y deja la cookie temporal `gym_login_pending` (hash del challenge) en el navegador que pidió el ingreso.
+2. El correo incluye `${origenDeLaRequest}/verificar-ingreso?token=<token>`. El origen se toma de `x-forwarded-host`/`host` + `x-forwarded-proto`; `APP_URL` se usa solo como fallback. Esto evita que el link apunte a otro dominio (por ejemplo, un alias distinto de Vercel) y que la confirmación quede en el navegador equivocado.
+3. Al abrir `/verificar-ingreso?token=...`, `VerifyLoginPage` confirma automáticamente con `POST /api/auth/login/verify` (único uso; vence en 15 min). **Esa página no crea sesión ni dispositivo confiable**: solo marca el challenge como usado y audita `auth.login_verified`. Puede abrirse desde Gmail u otro navegador.
+4. El navegador original, que sigue en `LoginPage` con estado «Esperando confirmación…», hace polling de `GET /api/auth/login/pending` cada 2 s (hasta 15 min). Cuando el challenge está confirmado, `completePendingLogin()` crea la sesión y el dispositivo confiable, devuelve `verified: true`, setea `gym_session` + `gym_device`, borra `gym_login_pending` y redirige según el rol.
+5. Cerrar sesión revoca `gym_session` pero **conserva `gym_device`**: los próximos logins en ese navegador entran directo.
+
+**Detalles operativos**
+
+- Cookies: `gym_session` (12 h), `gym_device` (365 días) y `gym_login_pending` (15 min), todas `httpOnly`, `sameSite: 'lax'` y `secure` en producción.
+- `findTrustedDevice()` solo respeta `revoked_at`; no descarta dispositivos por `expires_at`. La confianza se revoca con reseteo de contraseña y al suspender un gimnasio (incluidos dispositivos de `super_admin`).
+- Si Brevo falla, el login no se bloquea: se audita `auth.login_verification_delivery_failed` y se continúa sin verificación.
+- Si el correo no llega o se abre un link viejo, volver a ingresar para generar un challenge nuevo; el último correo es el válido.
+- Implementación: `src/server/modules/auth/{service,controller,repository,routes,device-cookie}.ts`, `src/client/pages/{LoginPage,VerifyLoginPage}.tsx`, `src/server/infra/email.ts`.
+- Migración: `supabase/migrations/20261216020000_admin_device_verification.sql` (embebida en el bundle vía `npm run migrations:generate`).
 
 ### 5.2 Panel (`/`)
 
@@ -313,7 +338,7 @@ Base: `/api`. Errores: `{ "error": { "code": "...", "message": "...", "details":
 Códigos comunes: `UNAUTHORIZED`, `FORBIDDEN`, `CSRF`, `NOT_FOUND`, `VALIDATION_ERROR`, `CONFLICT`, `ROUTINE_SAFETY`, `RATE_LIMITED`, `INTERNAL_ERROR`.
 
 **Grupos principales**
-- `/api/auth/*`: login/logout/me/register/password reset/change-password.
+- `/api/auth/*`: login/logout/me/register/password reset/change-password, más `POST /login/verify` (confirmar el correo) y `GET /login/pending` (polling del navegador que pidió el login).
 - `/api/me/*` (member): perfil, rutina, entrenamiento, eventos, portal.
 - `/api/members/*` (admin): socios, cuotas, archivo, salud export/delete, merge/duplicados, quick-day-pass.
 - `/api/routines/*`, `/api/members/:memberId/routines/*`, `/api/exercises`: rutinas/PDF.
@@ -337,6 +362,7 @@ Para endpoints exactos, revisar `src/server/modules/*/routes.ts` (fuente de verd
 | Mecanismo | Dónde | Qué evita / cómo |
 | --- | --- | --- |
 | Sesión opaca en DB | `modules/auth/service.ts`, `infra/db` | Cookie `gym_session` con token aleatorio; en DB se guarda hash sha256 con expiración/revocación. |
+| Verificación por email + dispositivo confiable | `modules/auth/{service,repository,device-cookie}.ts`, `client/pages/VerifyLoginPage.tsx` | `admin`/`super_admin` confirman un challenge de un solo uso en navegador nuevo; la sesión y `gym_device` se entregan al navegador que pidió el login. `gym_device` sobrevive al logout y se revoca con reset de contraseña/suspensión. |
 | Password hashing `scrypt` | `modules/auth/password.ts` | Contraseñas no se guardan en texto plano. |
 | `timingSafeEqual` | auth/password | Comparaciones seguras para hashes/tokens. |
 | Lockout por cuenta | auth service/repository | Bloqueo temporal por intentos fallidos (`failed_attempts`/`locked_until`). |
@@ -428,7 +454,7 @@ Se validan al arrancar en `src/server/config/env.ts` con Zod. Si falta algo obli
 | `OWNER_PASSWORD_HASH` | Una de las dos | — | Hash `scrypt` recomendado para bootstrap/login owner. |
 | `OWNER_PASSWORD` | Una de las dos | — | Password en texto plano (solo dev/simple setup). |
 | `SUPER_ADMIN_EMAIL` + `SUPER_ADMIN_PASSWORD(_HASH)` | Opcional | — | Bootstrap de super_admin. |
-| `APP_URL` | No | `http://localhost:5173` | Origen público (CSRF/links). |
+| `APP_URL` | No | `http://localhost:5173` | Origen público (CSRF/links). Los links de verificación usan el host de la request y caen acá solo de fallback. |
 | `COOKIE_SECURE` | No | `true` en prod | Fuerza cookie Secure. |
 | `PORT` | No | `3000` | Puerto local/servidor. |
 | `GYM_NAME`, `GYM_SLUG`, `GYM_PHONE`, `GYM_ADDRESS` | No | defaults | Datos iniciales del gimnasio bootstrap. |

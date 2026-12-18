@@ -26,6 +26,22 @@ import {
   verifyLogin,
 } from './service';
 
+/** Origen real de la request, para que el correo vuelva al mismo dominio. */
+function requestOrigin(request: Request): string {
+  const forwardedHost = request.headers['x-forwarded-host'];
+  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
+    ?.split(',')[0]
+    ?.trim() || request.headers.host;
+  const forwardedProto = request.headers['x-forwarded-proto'];
+  const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)
+    ?.split(',')[0]
+    ?.trim() || request.protocol;
+  if (!host || !/^https?:$/.test(proto) || !/^[\w.-]+(?::\d+)?$/.test(host)) {
+    return env.APP_URL;
+  }
+  return `${proto}://${host}`;
+}
+
 export async function login(request: Request, response: Response): Promise<void> {
   const { email, password } = parseBody(loginSchema, request.body);
   const deviceToken = readDeviceCookie(request.headers.cookie);
@@ -35,6 +51,7 @@ export async function login(request: Request, response: Response): Promise<void>
     password,
     deviceToken,
     userAgent,
+    requestOrigin(request),
   );
   if (verificationRequired || !token) {
     if (verificationHash) {

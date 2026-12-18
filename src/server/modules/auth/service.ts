@@ -90,6 +90,7 @@ export async function login(
   password: string,
   deviceToken?: string,
   userAgent = '',
+  origin?: string,
 ): Promise<{
   token?: string;
   user: AuthUser;
@@ -136,7 +137,10 @@ export async function login(
 
   if (row.role !== 'member' && trusted?.user_id !== row.id) {
     const verifyToken = randomBytes(32).toString('base64url');
-    const verifyUrl = `${env.APP_URL.replace(/\/$/, '')}/verificar-ingreso?token=${encodeURIComponent(verifyToken)}`;
+    // El link vuelve al dominio desde el que se pidió el ingreso, no a un
+    // APP_URL global: así la verificación queda ligada a ese navegador.
+    const baseUrl = (origin ?? env.APP_URL).replace(/\/$/, '');
+    const verifyUrl = `${baseUrl}/verificar-ingreso?token=${encodeURIComponent(verifyToken)}`;
     const delivery = await sendLoginVerificationEmail(row.email, verifyUrl, userAgent);
     if (!delivery.ok) {
       // Si el correo no se puede enviar, no bloqueamos el acceso: dejamos entrar y auditamos.
@@ -251,12 +255,17 @@ export async function completePendingLogin(
 
   const deviceToken = randomBytes(32).toString('base64url');
   const sessionToken = randomBytes(32).toString('base64url');
-  await createTrustedDevice(
-    row.id,
-    hashToken(deviceToken),
-    userAgent,
-    new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
-  );
+  try {
+    await createTrustedDevice(
+      row.id,
+      hashToken(deviceToken),
+      userAgent,
+      new Date(Date.now() + TRUSTED_DEVICE_DURATION_MS),
+    );
+  } catch (error) {
+    // Si falta la migración, completamos el ingreso igual (sin recordar dispositivo).
+    if ((error as { code?: string }).code !== '42P01') throw error;
+  }
   await createSession(row.id, hashToken(sessionToken), new Date(Date.now() + SESSION_DURATION_MS));
   await deleteLoginChallenge(pendingHash);
   return { token: sessionToken, deviceToken, user: toAuthUser(row) };

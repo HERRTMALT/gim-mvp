@@ -1,29 +1,27 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage } from '../lib/api';
-import { homePathForRole, useAuth } from '../lib/auth';
 import { Alert, Button, Card, Spinner } from '../components/ui';
 import { BrandMark } from '../components/Brand';
 
-type VerifyState = 'idle' | 'verifying' | 'success' | 'error';
+type VerifyState = 'verifying' | 'success' | 'error' | 'missing';
 
 export function VerifyLoginPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
-  const navigate = useNavigate();
-  const { status, user } = useAuth();
-  const [state, setState] = useState<VerifyState>('idle');
+  const [state, setState] = useState<VerifyState>(token ? 'verifying' : 'missing');
   const [message, setMessage] = useState('');
+  const started = useRef(false);
 
-  // Si ya hay sesión activa, redirigir.
+  // Abrir el link ya confirma el correo. No redirigimos aunque haya sesión:
+  // el ingreso se termina en el navegador que pidió el login.
   useEffect(() => {
-    if (status === 'authenticated' && user) {
-      navigate(homePathForRole(user.role), { replace: true });
-    }
-  }, [status, user, navigate]);
+    if (!token || started.current) return;
+    started.current = true;
+    void confirm();
+  }, [token]);
 
-  async function handleVerify() {
-    if (!token || state === 'verifying' || state === 'success') return;
+  async function confirm() {
     setState('verifying');
     setMessage('');
     try {
@@ -53,10 +51,17 @@ export function VerifyLoginPage() {
         <Card className="p-6 sm:p-8">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Confirmar ingreso</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Confirmá el enlace del correo. El ingreso se completa en el navegador desde donde pediste la verificación.
+            El ingreso se completa en el navegador desde donde pediste la verificación.
           </p>
 
-          {!token && (
+          {state === 'verifying' && (
+            <div className="mt-6 flex items-center gap-3 text-sm text-slate-600">
+              <Spinner className="h-5 w-5" />
+              Confirmando el correo…
+            </div>
+          )}
+
+          {state === 'missing' && (
             <div className="mt-6 space-y-4">
               <Alert variant="danger" title="Enlace incompleto">
                 El enlace no tiene un token válido. Pedí un nuevo ingreso.
@@ -67,20 +72,8 @@ export function VerifyLoginPage() {
             </div>
           )}
 
-          {token && state !== 'success' && state !== 'error' && (
-            <div className="mt-6 space-y-4">
-              <p className="text-sm text-slate-600">
-                Por seguridad, el enlace se puede usar una sola vez y vence en 15 minutos.
-              </p>
-              <Button type="button" className="w-full" onClick={() => void handleVerify()} disabled={state === 'verifying'}>
-                {state === 'verifying' ? <Spinner className="h-4 w-4" /> : null}
-                {state === 'verifying' ? 'Confirmando…' : 'Confirmar ingreso'}
-              </Button>
-            </div>
-          )}
-
           {state === 'success' && (
-            <div className="mt-6">
+            <div className="mt-6 space-y-4">
               <Alert variant="success" title="Correo confirmado">
                 Ya podés volver al navegador donde iniciaste sesión: se conecta solo y queda verificado para futuros ingresos.
               </Alert>
@@ -96,9 +89,10 @@ export function VerifyLoginPage() {
                 {message}
               </Alert>
               <p className="text-sm text-slate-500">
-                Si ya confirmaste antes, probá entrar al panel. Si no, pedí un nuevo ingreso y usá el enlace del último correo (los anteriores dejan de valer).
+                Si ya confirmaste antes, probá entrar al panel. Si no, pedí un nuevo ingreso y usá el enlace del último correo.
               </p>
               <div className="flex flex-col gap-2">
+                <Button type="button" onClick={() => void confirm()}>Reintentar confirmación</Button>
                 <Link to="/login" className="block text-center text-sm font-semibold text-emerald-700 hover:text-emerald-800">
                   Volver a iniciar sesión
                 </Link>

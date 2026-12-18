@@ -2,7 +2,7 @@
 
 **Propósito:** dejar constancia del avance real de la migración multi-usuario y de las fases que faltan, para que cualquier sesión nueva sepa qué está hecho, qué no y con qué criterios continuar.
 
-**Última actualización:** 12 de diciembre de 2026.
+**Última actualización:** 18 de diciembre de 2026.
 
 > Este archivo manda sobre el estado de la migración. `docs/DOCUMENTACION_TECNICA.md` describe el diseño objetivo, pero algunas secciones quedaron desactualizadas (ver «Reglas de lectura»).
 
@@ -234,6 +234,35 @@ npm run build
 
 ---
 
+## Fase 5bis — Verificación por email en navegador nuevo (HECHA)
+
+Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta sesión**.
+
+### Entregado
+
+- `admin` y `super_admin` verifican por email al iniciar sesión desde un navegador/dispositivo sin cookie `gym_device`; `member` no verifica.
+- La confianza queda en el **navegador que pidió el login**: `POST /login` deja `gym_login_pending`, el correo confirma el challenge y `GET /login/pending` entrega `gym_session` + `gym_device` en ese navegador, aunque el link se abra en otro (Gmail, otro dispositivo).
+- Challenge de un solo uso, 15 min; `gym_device` por 365 días, httpOnly/sameSite lax/secure. `logout` conserva `gym_device`, así que el día siguiente se entra con contraseña sin correo.
+- El link del correo se construye con el host real de la request (`APP_URL` solo como fallback), para no depender de un alias distinto de Vercel.
+- Se revocan dispositivos con reset de contraseña y al suspender gimnasios. Fallo de Brevo: no bloquea el login y se audita.
+- Migración `supabase/migrations/20261216020000_admin_device_verification.sql` (`login_challenges`, `trusted_devices`).
+- Implementación y detalle del flujo: `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md` § 5.1.1. Tests en `tests/api.test.ts` (corren con `TEST_DATABASE_URL`).
+
+### Atajos conscientes / deuda de Fase 5bis
+
+- Si se cierra la ventana que pidió el login antes de confirmar, hay que repetir el login y usar el correo más reciente.
+- No hay UI para revocar dispositivos uno por uno: solo reset de contraseña o suspensión.
+
+### Verificación usada
+
+```bash
+npm run typecheck
+TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
+npm run build
+```
+
+---
+
 ## Fase 6 — Producción en VPS y operación
 
 **Objetivo:** salir de Vercel/Supabase si se confirma ese destino.
@@ -274,7 +303,7 @@ npm run build
 ## Orden recomendado
 
 ```
-Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 (hecha) → Fase 5 (hecha) → Fase 6
+Fase 1 (hecha) → Fase 2 (hecha) → Fase 3 (hecha) → Fase 4 (hecha) → Fase 5 (hecha) → Fase 5bis (hecha) → Fase 6
                                                    ↘ Fase 7 (continuo, sin bloquear)
 ```
 
