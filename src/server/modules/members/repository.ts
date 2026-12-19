@@ -14,14 +14,30 @@ import {
   type RoutineRow,
 } from '../../shared/mappers';
 
-export async function listMembers(query: string, status?: MemberStatus) {
-  const gymId = await getDefaultGymId();
+type MemberListFilters = {
+  query: string;
+  status?: MemberStatus;
+  missingMembership?: boolean;
+};
+
+const MEMBER_MEMBERSHIP_JOIN = `LEFT JOIN memberships ms ON ms.id = (
+  SELECT id FROM memberships
+  WHERE member_id = m.id AND gym_id = m.gym_id AND status <> 'cancelled'
+  ORDER BY ends_on DESC, id DESC
+  LIMIT 1
+)`;
+
+function buildMemberFilters(
+  gymId: number,
+  filters: MemberListFilters,
+  today?: string,
+): { where: string; params: Array<string | number> } {
   const conditions = ['m.gym_id = $1'];
   const params: Array<string | number> = [gymId];
   let position = 2;
 
-  if (query.trim()) {
-    const term = `%${query.trim()}%`;
+  if (filters.query.trim()) {
+    const term = `%${filters.query.trim()}%`;
     conditions.push(
       `(m.first_name ILIKE $${position} OR m.last_name ILIKE $${position + 1} OR m.dni ILIKE $${position + 2} OR m.phone ILIKE $${position + 3})`,
     );
@@ -29,30 +45,67 @@ export async function listMembers(query: string, status?: MemberStatus) {
     position += 4;
   }
 
-  if (status) {
+  if (filters.status) {
     conditions.push(`m.status = $${position}`);
-    params.push(status);
+    params.push(filters.status);
+    position += 1;
   }
 
+  if (filters.missingMembership) {
+    conditions.push(`(ms.id IS NULL OR ms.ends_on < $${position})`);
+    params.push(today ?? '');
+  }
+
+  return { where: conditions.join(' AND '), params };
+}
+
+export async function listMembers(query: string, status?: MemberStatus) {
+  const gymId = await getDefaultGymId();
+  const { where, params } = buildMemberFilters(gymId, { query, status });
   const rows = await queryAll<MemberListRow>(
     `SELECT m.*,
             p.name AS plan_name,
             ms.ends_on AS membership_ends_on
      FROM members m
-     LEFT JOIN memberships ms ON ms.id = (
-       SELECT id FROM memberships
-       WHERE member_id = m.id AND gym_id = m.gym_id AND status <> 'cancelled'
-       ORDER BY ends_on DESC, id DESC
-       LIMIT 1
-     )
+     ${MEMBER_MEMBERSHIP_JOIN}
      LEFT JOIN plans p ON p.id = ms.plan_id AND p.gym_id = m.gym_id
-     WHERE ${conditions.join(' AND ')}
+     WHERE ${where}
      ORDER BY lower(m.last_name), lower(m.first_name)
      LIMIT 300`,
     params,
   );
 
   return rows.map(mapMemberListItem);
+}
+
+export async function listMembersPage(
+  filters: MemberListFilters & { today?: string; limit: number; offset: number },
+) {
+  const gymId = await getDefaultGymId();
+  const { where, params } = buildMemberFilters(gymId, filters, filters.today);
+
+  const totalRow = await queryOne<{ total: number }>(
+    `SELECT COUNT(*)::int AS total
+     FROM members m
+     ${MEMBER_MEMBERSHIP_JOIN}
+     WHERE ${where}`,
+    params,
+  );
+
+  const rows = await queryAll<MemberListRow>(
+    `SELECT m.*,
+            p.name AS plan_name,
+            ms.ends_on AS membership_ends_on
+     FROM members m
+     ${MEMBER_MEMBERSHIP_JOIN}
+     LEFT JOIN plans p ON p.id = ms.plan_id AND p.gym_id = m.gym_id
+     WHERE ${where}
+     ORDER BY lower(m.last_name), lower(m.first_name)
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, filters.limit, filters.offset],
+  );
+
+  return { items: rows.map(mapMemberListItem), total: totalRow?.total ?? 0 };
 }
 
 export async function getMemberRow(id: number): Promise<MemberRow | undefined> {

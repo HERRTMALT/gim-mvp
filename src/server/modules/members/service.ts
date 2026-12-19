@@ -16,6 +16,7 @@ import {
   getMembershipRow,
   getMemberships,
   listMembers,
+  listMembersPage,
   listRoutinesForMember,
   mergeMembers,
   updateMember,
@@ -23,8 +24,21 @@ import {
 } from './repository';
 import { mapHealthRow, mapMember } from '../../shared/mappers';
 
-export function searchMembers(query: string, status?: Parameters<typeof listMembers>[1]) {
-  return listMembers(query, status);
+export async function searchMembers(input: {
+  q: string;
+  status?: Parameters<typeof listMembers>[1];
+  membership?: 'missing';
+  limit: number;
+  offset: number;
+}) {
+  return listMembersPage({
+    query: input.q,
+    status: input.status,
+    missingMembership: input.membership === 'missing',
+    today: todayISO(),
+    limit: input.limit,
+    offset: input.offset,
+  });
 }
 
 function normalizeKey(value: string | null | undefined): string {

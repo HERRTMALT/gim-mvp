@@ -4,10 +4,11 @@ import {
   gymReminderSettingsSchema,
   gymUserPasswordResetSchema,
   gymUserUpdateSchema,
+  paginationSchema,
   paymentInfoSchema,
   portalSettingsSchema,
 } from '../../../shared/schemas';
-import { parseBody, parseId } from '../../shared/validation';
+import { parseBody, parseId, parseQuery } from '../../shared/validation';
 import {
   getAppearance,
   getPaymentInfo,
@@ -41,8 +42,10 @@ export async function putAppearanceHandler(request: Request, response: Response)
   response.json(await setAppearance(input, request.actor!.id, request.actor!.gymId));
 }
 
-export async function listAccountsHandler(_request: Request, response: Response): Promise<void> {
-  response.json({ users: await listAccounts() });
+export async function listAccountsHandler(request: Request, response: Response): Promise<void> {
+  const { limit, offset } = parseQuery(paginationSchema, request.query);
+  const page = await listAccounts({ limit, offset });
+  response.json({ users: page.items, total: page.total, limit, offset });
 }
 
 export async function updateAccountHandler(request: Request, response: Response): Promise<void> {

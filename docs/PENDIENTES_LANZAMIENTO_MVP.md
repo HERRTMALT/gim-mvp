@@ -124,7 +124,7 @@ Primeros pedidos de un gimnasio que ya opera.
 ### Verificación rápida de ítems I (15/12/2026, por código)
 
 - **Implementados:** I9, I10, I11, I12, I13, I14 (código), I19 parcial no: I19 sigue pendiente por foco al cerrar/Tab trap explícito.
-- **Pendientes reales:** I15, I17, I18, I19, I20.
+- **Pendientes reales:** I15, I18, I19, I20.
 - **I14 nota:** hay implementación (cron + recordatorios + confirmación de evento) pero falta evidencia operativa en producción.
 
 
@@ -202,11 +202,12 @@ Primeros pedidos de un gimnasio que ya opera.
 
 ### I17 — Paginación
 
-- **Problema:** socios corta en `LIMIT 300` sin paginar (`src/server/modules/members/repository.ts:51`); eventos y cuentas tienen el mismo patrón.
+- **Estado:** implementado. `GET /api/members`, `GET /api/gym/events` y `GET /api/gym/users` aceptan `limit` (1–100, default 25) y `offset`, devuelven `total` + página; UI pagina Socios, Eventos, Cuentas y Auditoría con selector de 10/25/50/100 por página. Filtro `membership=missing` para «Sin cuota» en servidor.
+- **Problema:** socios cortaba en `LIMIT 300` sin paginar; eventos y cuentas tenían el mismo patrón.
 - **Dónde:** `members`, `events`, `gym`.
 - **Terminado cuando:**
-  - [ ] Listados con `limit`/`offset` o cursor y total.
-  - [ ] UI con paginación y tests de borde.
+  - [x] Listados con `limit`/`offset` y total.
+  - [x] UI con paginación y tests de borde.
 
 ### I18 — Cambio de email de la cuenta
 

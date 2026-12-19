@@ -21,7 +21,7 @@ import {
 } from '../src/server/domain/routines/engine';
 import { EXERCISES } from '../src/server/domain/routines/exercises';
 import type { RoutineInput } from '../src/shared/types';
-import { registerSchema } from '../src/shared/schemas';
+import { membersQuerySchema, paginationSchema, registerSchema } from '../src/shared/schemas';
 
 const baseInput: RoutineInput = {
   goal: 'general_health',
@@ -244,6 +244,27 @@ describe('esquema de alta pública', () => {
     expect(registerSchema.safeParse(valid).success).toBe(true);
     expect(registerSchema.safeParse({ ...valid, gymSlug: undefined }).success).toBe(false);
     expect(registerSchema.safeParse({ ...valid, gymSlug: 'con espacios' }).success).toBe(false);
+  });
+});
+
+describe('paginación', () => {
+  it('aplica defaults y rechaza límites y offsets inválidos', () => {
+    expect(paginationSchema.parse({})).toEqual({ limit: 25, offset: 0 });
+    expect(paginationSchema.parse({ limit: '100', offset: '20' })).toEqual({ limit: 100, offset: 20 });
+    expect(paginationSchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(paginationSchema.safeParse({ limit: 101 }).success).toBe(false);
+    expect(paginationSchema.safeParse({ limit: 1.5 }).success).toBe(false);
+    expect(paginationSchema.safeParse({ offset: -1 }).success).toBe(false);
+    expect(paginationSchema.safeParse({ offset: 1.2 }).success).toBe(false);
+  });
+
+  it('valida los filtros de socios paginados', () => {
+    expect(membersQuerySchema.parse({})).toEqual({ q: '', limit: 25, offset: 0 });
+    expect(
+      membersQuerySchema.parse({ q: ' ana ', status: 'active', membership: 'missing', limit: 10, offset: 5 }),
+    ).toEqual({ q: 'ana', status: 'active', membership: 'missing', limit: 10, offset: 5 });
+    expect(membersQuerySchema.safeParse({ status: 'archivado' }).success).toBe(false);
+    expect(membersQuerySchema.safeParse({ membership: 'otra' }).success).toBe(false);
   });
 });
 

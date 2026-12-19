@@ -38,7 +38,6 @@ type AuditRow = {
   entity_id: number | null;
   metadata: unknown;
   created_at: string | Date;
-  total: number;
 };
 
 export type AuditListFilters = {
@@ -90,13 +89,20 @@ export async function listAuditLogs(
     params.push(filters.to);
   }
 
+  const totalRow = await queryOne<{ total: number }>(
+    `SELECT COUNT(*)::int AS total
+     FROM audit_logs a
+     WHERE ${conditions.join(' AND ')}`,
+    params,
+  );
+
   params.push(filters.limit, filters.offset);
   const limitPos = p++;
   const offsetPos = p++;
 
   const rows = await queryAll<AuditRow>(
     `SELECT a.id, a.actor_id, u.email AS actor_email, a.action, a.entity_type, a.entity_id,
-            a.metadata, a.created_at, COUNT(*) OVER()::int AS total
+            a.metadata, a.created_at
      FROM audit_logs a
      LEFT JOIN users u ON u.id = a.actor_id
      WHERE ${conditions.join(' AND ')}
@@ -105,8 +111,7 @@ export async function listAuditLogs(
     params,
   );
 
-  const total = rows[0]?.total ?? 0;
-  return { items: rows.map(mapRow), total };
+  return { items: rows.map(mapRow), total: totalRow?.total ?? 0 };
 }
 
 export async function listAuditActions(gymId: number): Promise<string[]> {

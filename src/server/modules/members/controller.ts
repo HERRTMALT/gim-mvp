@@ -3,11 +3,11 @@ import {
   memberInputSchema,
   memberMergeSchema,
   memberUpdateSchema,
+  membersQuerySchema,
   membershipInputSchema,
   membershipVoidSchema,
 } from '../../../shared/schemas';
-import { MEMBER_STATUSES, type MemberStatus } from '../../../shared/types';
-import { parseBody, parseId } from '../../shared/validation';
+import { parseBody, parseId, parseQuery } from '../../shared/validation';
 import {
   addMember,
   addMembership,
@@ -24,13 +24,8 @@ import {
 } from './service';
 
 export async function listMembers(request: Request, response: Response): Promise<void> {
-  const query = typeof request.query.q === 'string' ? request.query.q : '';
-  const statusValue = typeof request.query.status === 'string' ? request.query.status : undefined;
-  const status =
-    statusValue && MEMBER_STATUSES.includes(statusValue as MemberStatus)
-      ? (statusValue as MemberStatus)
-      : undefined;
-  response.json({ members: await searchMembers(query, status) });
+  const query = parseQuery(membersQuerySchema, request.query);
+  response.json(await searchMembers(query));
 }
 
 export async function createMember(request: Request, response: Response): Promise<void> {

@@ -57,8 +57,11 @@ function assertInscriptionOpen(event: Event): void {
   }
 }
 
-export function listAdminEvents(): Promise<Event[]> {
-  return listEvents();
+export function listAdminEvents(input: { limit: number; offset: number }): Promise<{
+  items: Event[];
+  total: number;
+}> {
+  return listEvents(input.limit, input.offset);
 }
 
 export function createAdminEvent(actor: AuthUser, input: EventInput): Promise<Event> {

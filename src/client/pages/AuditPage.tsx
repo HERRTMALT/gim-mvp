@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ScrollText } from 'lucide-react';
 import type { AuditLogListItem, GymUserAccount } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
-import { formatDate } from '../lib/utils';
 import {
   Alert,
   Badge,
@@ -17,12 +16,11 @@ import {
   Input,
   LoadingBlock,
   PageHeader,
+  Pagination,
   Select,
 } from '../components/ui';
 
 type AuditResponse = { items: AuditLogListItem[]; total: number; limit: number; offset: number };
-
-const PAGE_SIZE = 50;
 
 function formatWhen(value: string): string {
   const date = new Date(value);
@@ -42,6 +40,7 @@ export function AuditPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [offset, setOffset] = useState(0);
+  const [limit, setLimit] = useState(50);
 
   const params = useMemo(() => {
     const search = new URLSearchParams();
@@ -49,10 +48,10 @@ export function AuditPage() {
     if (actorId) search.set('actorId', actorId);
     if (from) search.set('from', from);
     if (to) search.set('to', to);
-    search.set('limit', String(PAGE_SIZE));
+    search.set('limit', String(limit));
     search.set('offset', String(offset));
     return search.toString();
-  }, [action, actorId, from, to, offset]);
+  }, [action, actorId, from, to, limit, offset]);
 
   const query = useQuery({
     queryKey: ['audit-logs', params],
@@ -64,14 +63,12 @@ export function AuditPage() {
   });
   const usersQuery = useQuery({
     queryKey: ['gym-users'],
-    queryFn: () => api<{ users: GymUserAccount[] }>('/gym/users'),
+    queryFn: () => api<{ users: GymUserAccount[] }>('/gym/users?limit=100&offset=0'),
   });
 
   const data = query.data;
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
-  const page = Math.floor(offset / PAGE_SIZE) + 1;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function resetFilters() {
     setAction('');
@@ -177,24 +174,13 @@ export function AuditPage() {
             </div>
           )}
 
-          {total > PAGE_SIZE && (
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-              <p className="text-sm text-slate-500">Página {page} de {pages}</p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-                  Anterior
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={offset + PAGE_SIZE >= total}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
-                >
-                  Siguiente
-                </Button>
-              </div>
-            </div>
-          )}
+          <Pagination
+            total={total}
+            limit={limit}
+            offset={offset}
+            onChange={setOffset}
+            onLimitChange={(next) => { setLimit(next); setOffset(0); }}
+          />
         </CardContent>
       </Card>
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -24,6 +24,7 @@ import {
   LinkButton,
   LoadingBlock,
   PageHeader,
+  Pagination,
 } from '../components/ui';
 
 type FilterValue = 'todos' | 'active' | 'inactive' | 'sin-cuota';
@@ -88,36 +89,36 @@ export function MembersPage() {
     ? (rawFilter as FilterValue)
     : 'todos';
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const [offset, setOffset] = useState(0);
+  const [limit, setLimit] = useState(25);
   const debouncedQuery = useDebounced(query);
   const today = todayISO();
 
   useEffect(() => {
     setQuery(searchParams.get('q') ?? '');
+    setOffset(0);
   }, [searchParams]);
 
   const statusParam = filter === 'active' || filter === 'sin-cuota' ? 'active' : filter === 'inactive' ? 'inactive' : undefined;
+  const membershipParam = filter === 'sin-cuota' ? 'missing' : undefined;
 
   const { data, isLoading, isFetching, error } = useQuery({
-    queryKey: ['members', debouncedQuery, statusParam],
+    queryKey: ['members', debouncedQuery, statusParam, membershipParam, limit, offset],
     queryFn: () =>
-      api<{ members: MemberListItem[] }>(
-        `/members?q=${encodeURIComponent(debouncedQuery)}${statusParam ? `&status=${statusParam}` : ''}`,
+      api<{ members: MemberListItem[]; total: number; limit: number; offset: number }>(
+        `/members?q=${encodeURIComponent(debouncedQuery)}${statusParam ? `&status=${statusParam}` : ''}${membershipParam ? `&membership=${membershipParam}` : ''}&limit=${limit}&offset=${offset}`,
       ),
     placeholderData: keepPreviousData,
   });
 
-  const members = useMemo(() => {
-    const all = data?.members ?? [];
-    if (filter !== 'sin-cuota') return all;
-    return all.filter(
-      (member) => !member.membershipEndsOn || member.membershipEndsOn < today,
-    );
-  }, [data, filter, today]);
+  const members = data?.members ?? [];
+  const total = data?.total ?? 0;
 
   const setFilter = (value: FilterValue) => {
     const next = new URLSearchParams(searchParams);
     if (value === 'todos') next.delete('estado');
     else next.set('estado', value);
+    setOffset(0);
     setSearchParams(next, { replace: true });
   };
 
@@ -145,7 +146,10 @@ export function MembersPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setOffset(0);
+                }}
                 placeholder="Buscar por nombre, DNI o teléfono…"
                 className="pl-9 pr-9"
                 aria-label="Buscar socios"
@@ -155,6 +159,7 @@ export function MembersPage() {
                   type="button"
                   onClick={() => {
                     setQuery('');
+                    setOffset(0);
                     const next = new URLSearchParams(searchParams);
                     next.delete('q');
                     setSearchParams(next, { replace: true });
@@ -186,7 +191,7 @@ export function MembersPage() {
             <span>
               {isLoading
                 ? 'Buscando…'
-                : `${members.length} ${members.length === 1 ? 'socio' : 'socios'}`}
+                : `${total} ${total === 1 ? 'socio' : 'socios'}`}
               {isFetching && !isLoading ? ' · actualizando…' : ''}
             </span>
             {filter === 'sin-cuota' && <Badge variant="warning">Cuota vencida o ausente</Badge>}
@@ -314,6 +319,14 @@ export function MembersPage() {
                   </li>
                 ))}
               </ul>
+
+              <Pagination
+                total={total}
+                limit={limit}
+                offset={offset}
+                onChange={setOffset}
+                onLimitChange={(next) => { setLimit(next); setOffset(0); }}
+              />
             </>
           )}
         </CardContent>

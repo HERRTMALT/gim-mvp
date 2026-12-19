@@ -12,6 +12,8 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Info,
   Loader2,
   X,
@@ -87,6 +89,72 @@ export function LinkButton({
     >
       {children}
     </Link>
+  );
+}
+
+const DEFAULT_LIMITS = [10, 25, 50, 100];
+
+export function Pagination({
+  total,
+  limit,
+  offset,
+  onChange,
+  onLimitChange,
+  limitOptions = DEFAULT_LIMITS,
+}: {
+  total: number;
+  limit: number;
+  offset: number;
+  onChange: (offset: number) => void;
+  onLimitChange?: (limit: number) => void;
+  limitOptions?: number[];
+}) {
+  if (total === 0) return null;
+  const page = Math.floor(offset / limit) + 1;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const options = Array.from(new Set([...limitOptions, limit])).sort((a, b) => a - b);
+
+  return (
+    <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center gap-3">
+        {onLimitChange && (
+          <label className="flex items-center gap-2 text-sm text-slate-500">
+            Por página
+            <Select
+              value={limit}
+              className="h-9 w-20"
+              aria-label="Cantidad por página"
+              onChange={(event) => onLimitChange(Number(event.target.value))}
+            >
+              {options.map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </Select>
+          </label>
+        )}
+        <p className="text-sm text-slate-500">
+          Página {page} de {pages} · {total} en total
+        </p>
+      </div>
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={offset === 0}
+          onClick={() => onChange(Math.max(0, offset - limit))}
+        >
+          <ChevronLeft className="h-4 w-4" /> Anterior
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={offset + limit >= total}
+          onClick={() => onChange(offset + limit)}
+        >
+          Siguiente <ChevronRight className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
   );
 }
 

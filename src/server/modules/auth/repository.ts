@@ -291,17 +291,29 @@ export type GymUserRow = {
   last_name: string;
 };
 
-export async function listGymMemberUsers(): Promise<GymUserRow[]> {
+export async function listGymMemberUsers(
+  limit: number,
+  offset: number,
+): Promise<{ items: GymUserRow[]; total: number }> {
   const gymId = await getDefaultGymId();
-  return queryAll<GymUserRow>(
+  const totalRow = await queryOne<{ total: number }>(
+    `SELECT COUNT(*)::int AS total
+     FROM users u
+     JOIN members m ON m.id = u.member_id AND m.gym_id = u.gym_id
+     WHERE u.gym_id = $1 AND u.role = 'member'`,
+    [gymId],
+  );
+  const items = await queryAll<GymUserRow>(
     `SELECT u.id, u.member_id, u.email, u.status, u.must_change_password,
             u.last_login_at, u.created_at, m.first_name, m.last_name
      FROM users u
      JOIN members m ON m.id = u.member_id AND m.gym_id = u.gym_id
      WHERE u.gym_id = $1 AND u.role = 'member'
-     ORDER BY lower(m.last_name), lower(m.first_name)`,
-    [gymId],
+     ORDER BY lower(m.last_name), lower(m.first_name)
+     LIMIT $2 OFFSET $3`,
+    [gymId, limit, offset],
   );
+  return { items, total: totalRow?.total ?? 0 };
 }
 
 export async function findGymMemberUser(id: number): Promise<GymUserRow | undefined> {

@@ -391,6 +391,17 @@ export const trainingQuerySchema = z
     { message: 'El rango de fechas no es válido', path: ['to'] },
   );
 
+export const paginationSchema = z.object({
+  limit: z.coerce.number().int().min(1, 'El límite debe ser mayor a 0').max(100, 'El límite máximo es 100').default(25),
+  offset: z.coerce.number().int().min(0, 'El desplazamiento no puede ser negativo').default(0),
+});
+
+export const membersQuerySchema = paginationSchema.extend({
+  q: z.string().trim().max(200).default(''),
+  status: z.enum(MEMBER_STATUSES).optional(),
+  membership: z.enum(['missing']).optional(),
+});
+
 export const auditQuerySchema = z.object({
   action: z.string().trim().min(1).max(120).optional(),
   actorId: z.coerce.number().int().positive().optional(),
@@ -428,6 +439,8 @@ export const inscriptionInputSchema = z.object({
 export type TrainingLogInput = z.infer<typeof trainingLogSchema>;
 export type TrainingQueryInput = z.infer<typeof trainingQuerySchema>;
 export type AuditQueryInput = z.infer<typeof auditQuerySchema>;
+export type PaginationInput = z.infer<typeof paginationSchema>;
+export type MembersQueryInput = z.infer<typeof membersQuerySchema>;
 export type EventInput = z.infer<typeof eventInputSchema>;
 export type EventStatusInput = z.infer<typeof eventStatusSchema>;
 export type InscriptionInput = z.infer<typeof inscriptionInputSchema>;

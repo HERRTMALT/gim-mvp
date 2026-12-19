@@ -1668,6 +1668,9 @@ describeApi('API con PostgreSQL', () => {
       expect(typeof response.body.total).toBe('number');
       expect(Array.isArray(response.body.items)).toBe(true);
       expect(response.body.limit).toBe(10);
+      const beyond = await admin.get('/api/gym/audit-logs?limit=10&offset=9999').expect(200);
+      expect(beyond.body.items).toEqual([]);
+      expect(beyond.body.total).toBe(response.body.total);
       const portalLog = response.body.items.find((item: { action: string }) => item.action === 'portal.updated');
       expect(portalLog).toBeTruthy();
       expect(portalLog.actorEmail).toBe(OWNER_EMAIL);
@@ -2001,4 +2004,93 @@ describeApi('API con PostgreSQL', () => {
       await superAgent.get('/api/gym/payment-info').expect(403);
     });
   });
+  describe('paginación', () => {
+    it('pagina socios con total, filtros y bordes', async () => {
+      const admin = await loginAgent();
+      for (const suffix of ['Uno', 'Dos', 'Tres']) {
+        await admin
+          .post('/api/members')
+          .send({ firstName: 'Paginado', lastName: `${suffix} ${stamp}` })
+          .expect(201);
+      }
+
+      const first = await admin
+        .get(`/api/members?q=${stamp}&status=active&limit=2&offset=0`)
+        .expect(200);
+      expect(first.body.limit).toBe(2);
+      expect(first.body.offset).toBe(0);
+      expect(first.body.members).toHaveLength(2);
+      expect(first.body.total).toBeGreaterThanOrEqual(3);
+
+      const second = await admin
+        .get(`/api/members?q=${stamp}&status=active&limit=2&offset=2`)
+        .expect(200);
+      expect(second.body.total).toBe(first.body.total);
+      expect(second.body.members.length).toBeGreaterThanOrEqual(1);
+      const firstIds = new Set(first.body.members.map((m: { id: number }) => m.id));
+      expect(second.body.members.some((m: { id: number }) => firstIds.has(m.id))).toBe(false);
+
+      const beyond = await admin
+        .get(`/api/members?q=${stamp}&status=active&limit=2&offset=9999`)
+        .expect(200);
+      expect(beyond.body.members).toEqual([]);
+      expect(beyond.body.total).toBe(first.body.total);
+
+      const missing = await admin
+        .get(`/api/members?q=${stamp}&status=active&membership=missing&limit=2&offset=0`)
+        .expect(200);
+      expect(missing.body.total).toBeGreaterThanOrEqual(3);
+
+      await admin.get('/api/members?limit=0').expect(400);
+      await admin.get('/api/members?limit=101').expect(400);
+      await admin.get('/api/members?offset=-1').expect(400);
+    });
+
+    it('pagina eventos y cuentas con total y offset fuera de rango', async () => {
+      const admin = await loginAgent();
+      for (const suffix of ['A', 'B', 'C']) {
+        await admin
+          .post('/api/gym/events')
+          .send({
+            title: `Evento paginado ${suffix} ${stamp}`,
+            eventAt: new Date(Date.now() + 86_400_000).toISOString(),
+          })
+          .expect(201);
+      }
+
+      const eventsFirst = await admin.get('/api/gym/events?limit=2&offset=0').expect(200);
+      expect(eventsFirst.body.events).toHaveLength(2);
+      expect(eventsFirst.body.total).toBeGreaterThanOrEqual(3);
+      const eventsBeyond = await admin.get('/api/gym/events?limit=2&offset=9999').expect(200);
+      expect(eventsBeyond.body.events).toEqual([]);
+      expect(eventsBeyond.body.total).toBe(eventsFirst.body.total);
+      await admin.get('/api/gym/events?limit=101').expect(400);
+
+      const email = `pagina-${stamp}@example.com`;
+      await admin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+      await request(app)
+        .post('/api/auth/register')
+        .send({
+          gymSlug: 'default',
+          firstName: 'Cuenta',
+          lastName: `Paginada ${stamp}`,
+          email,
+          password: 'clave-socio-123',
+          portalPassword: PORTAL_PASSWORD,
+        })
+        .expect(201);
+
+      const usersFirst = await admin.get('/api/gym/users?limit=1&offset=0').expect(200);
+      expect(usersFirst.body.users).toHaveLength(1);
+      expect(usersFirst.body.total).toBeGreaterThanOrEqual(1);
+      const usersBeyond = await admin.get('/api/gym/users?limit=1&offset=9999').expect(200);
+      expect(usersBeyond.body.users).toEqual([]);
+      expect(usersBeyond.body.total).toBe(usersFirst.body.total);
+      await admin.get('/api/gym/users?offset=-1').expect(400);
+    });
+  });
+
 });

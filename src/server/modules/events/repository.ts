@@ -43,15 +43,23 @@ function mapMemberEvent(row: MemberEventRow): MemberEvent {
   };
 }
 
-export async function listEvents(): Promise<Event[]> {
+export async function listEvents(
+  limit: number,
+  offset: number,
+): Promise<{ items: Event[]; total: number }> {
   const gymId = await getDefaultGymId();
+  const totalRow = await queryOne<{ total: number }>(
+    'select count(*)::int as total from events e where e.gym_id = $1',
+    [gymId],
+  );
   const rows = await queryAll<EventRow>(
     `select ${EVENT_COLUMNS} from events e
      where e.gym_id = $1
-     order by e.event_at desc`,
-    [gymId],
+     order by e.event_at desc
+     limit $2 offset $3`,
+    [gymId, limit, offset],
   );
-  return rows.map(mapEvent);
+  return { items: rows.map(mapEvent), total: totalRow?.total ?? 0 };
 }
 
 export async function getEvent(id: number): Promise<Event | undefined> {

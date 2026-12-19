@@ -20,6 +20,7 @@ import {
   LoadingBlock,
   Modal,
   PageHeader,
+  Pagination,
 } from '../components/ui';
 
 type UpdateBody = { status?: 'active' | 'disabled'; mustChangePassword?: boolean };
@@ -28,9 +29,14 @@ export function AccountsPage() {
   const queryClient = useQueryClient();
   const [resetUser, setResetUser] = useState<GymUserAccount | null>(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [limit, setLimit] = useState(25);
   const query = useQuery({
-    queryKey: ['gym-users'],
-    queryFn: () => api<{ users: GymUserAccount[] }>('/gym/users'),
+    queryKey: ['gym-users', limit, offset],
+    queryFn: () =>
+      api<{ users: GymUserAccount[]; total: number; limit: number; offset: number }>(
+        `/gym/users?limit=${limit}&offset=${offset}`,
+      ),
   });
 
   const mutation = useMutation({
@@ -56,6 +62,7 @@ export function AccountsPage() {
   });
 
   const users = query.data?.users ?? [];
+  const total = query.data?.total ?? 0;
 
   function disable(user: GymUserAccount) {
     if (!window.confirm(`¿Deshabilitar la cuenta de ${user.firstName} ${user.lastName}?`)) return;
@@ -171,6 +178,13 @@ export function AccountsPage() {
               })}
             </ul>
           )}
+          <Pagination
+            total={total}
+            limit={limit}
+            offset={offset}
+            onChange={setOffset}
+            onLimitChange={(next) => { setLimit(next); setOffset(0); }}
+          />
         </CardContent>
       </Card>
 

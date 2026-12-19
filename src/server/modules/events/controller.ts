@@ -1,6 +1,11 @@
 import type { Request, Response } from 'express';
-import { eventInputSchema, eventStatusSchema, inscriptionInputSchema } from '../../../shared/schemas';
-import { parseBody, parseId } from '../../shared/validation';
+import {
+  eventInputSchema,
+  eventStatusSchema,
+  inscriptionInputSchema,
+  paginationSchema,
+} from '../../../shared/schemas';
+import { parseBody, parseId, parseQuery } from '../../shared/validation';
 import {
   cancelMyInscription,
   changeEventStatus,
@@ -14,8 +19,10 @@ import {
   listMyEvents,
 } from './service';
 
-export async function listEvents(_request: Request, response: Response): Promise<void> {
-  response.json({ events: await listAdminEvents() });
+export async function listEvents(request: Request, response: Response): Promise<void> {
+  const { limit, offset } = parseQuery(paginationSchema, request.query);
+  const page = await listAdminEvents({ limit, offset });
+  response.json({ events: page.items, total: page.total, limit, offset });
 }
 
 export async function createEvent(request: Request, response: Response): Promise<void> {

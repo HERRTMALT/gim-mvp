@@ -25,6 +25,7 @@ import {
   LoadingBlock,
   Modal,
   PageHeader,
+  Pagination,
   Textarea,
 } from '../components/ui';
 
@@ -55,12 +56,18 @@ export function EventsPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [inscriptionsFor, setInscriptionsFor] = useState<Event | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [limit, setLimit] = useState(10);
 
   const eventsQuery = useQuery({
-    queryKey: ['events'],
-    queryFn: () => api<{ events: Event[] }>('/gym/events'),
+    queryKey: ['events', limit, offset],
+    queryFn: () =>
+      api<{ events: Event[]; total: number; limit: number; offset: number }>(
+        `/gym/events?limit=${limit}&offset=${offset}`,
+      ),
   });
   const events = eventsQuery.data?.events ?? [];
+  const total = eventsQuery.data?.total ?? 0;
 
   const inscriptionsQuery = useQuery({
     queryKey: ['event-inscriptions', inscriptionsFor?.id],
@@ -91,6 +98,7 @@ export function EventsPage() {
       toast.success(editingId ? 'Evento actualizado' : 'Evento creado');
       setForm(EMPTY_FORM);
       setEditingId(null);
+      setOffset(0);
       invalidate();
     },
     onError: (error) => toast.error(getErrorMessage(error)),
@@ -295,6 +303,13 @@ export function EventsPage() {
               </CardContent>
             </Card>
           ))}
+          <Pagination
+            total={total}
+            limit={limit}
+            offset={offset}
+            onChange={setOffset}
+            onLimitChange={(next) => { setLimit(next); setOffset(0); }}
+          />
         </div>
       )}
 

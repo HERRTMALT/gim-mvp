@@ -99,9 +99,9 @@ export async function setAppearance(
   return { themeAccent: row.theme_accent, adminDisplayName: row.admin_display_name };
 }
 
-export async function listAccounts() {
-  const rows = await listGymMemberUsers();
-  return rows.map(mapAccount);
+export async function listAccounts(input: { limit: number; offset: number }) {
+  const page = await listGymMemberUsers(input.limit, input.offset);
+  return { items: page.items.map(mapAccount), total: page.total };
 }
 
 export async function updateAccount(
