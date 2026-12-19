@@ -25,7 +25,13 @@ import {
 
 export async function listMembers(request: Request, response: Response): Promise<void> {
   const query = parseQuery(membersQuerySchema, request.query);
-  response.json(await searchMembers(query));
+  const page = await searchMembers(query);
+  response.json({
+    members: page.items,
+    total: page.total,
+    limit: query.limit,
+    offset: query.offset,
+  });
 }
 
 export async function createMember(request: Request, response: Response): Promise<void> {
