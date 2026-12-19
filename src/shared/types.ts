@@ -495,3 +495,14 @@ export type GymUserAccount = {
   lastLoginAt: string | null;
   createdAt: string;
 };
+
+export type AuditLogListItem = {
+  id: number;
+  actorId: number | null;
+  actorEmail: string | null;
+  action: string;
+  entityType: string;
+  entityId: number | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};

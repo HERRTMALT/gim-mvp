@@ -391,6 +391,15 @@ export const trainingQuerySchema = z
     { message: 'El rango de fechas no es válido', path: ['to'] },
   );
 
+export const auditQuerySchema = z.object({
+  action: z.string().trim().min(1).max(120).optional(),
+  actorId: z.coerce.number().int().positive().optional(),
+  from: dateString.optional(),
+  to: dateString.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 export const eventInputSchema = z.object({
   title: z.string().trim().min(3, 'El título debe tener al menos 3 caracteres').max(120),
   description: z.string().trim().max(2000).optional().default(''),
@@ -418,6 +427,7 @@ export const inscriptionInputSchema = z.object({
 
 export type TrainingLogInput = z.infer<typeof trainingLogSchema>;
 export type TrainingQueryInput = z.infer<typeof trainingQuerySchema>;
+export type AuditQueryInput = z.infer<typeof auditQuerySchema>;
 export type EventInput = z.infer<typeof eventInputSchema>;
 export type EventStatusInput = z.infer<typeof eventStatusSchema>;
 export type InscriptionInput = z.infer<typeof inscriptionInputSchema>;

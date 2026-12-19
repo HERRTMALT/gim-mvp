@@ -10,6 +10,7 @@ import {
   Plus,
   Settings,
   UserCog,
+  ScrollText,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { to: '/eventos', label: 'Eventos', shortLabel: 'Eventos', icon: CalendarDays, end: false },
   { to: '/datos', label: 'Importar / exportar', shortLabel: 'Datos', icon: Database, end: false },
   { to: '/cuentas', label: 'Cuentas de socios', shortLabel: 'Cuentas', icon: UserCog, end: false },
+  { to: '/auditoria', label: 'Auditoría', shortLabel: 'Auditoría', icon: ScrollText, end: false },
   { to: '/portal-socios', label: 'Portal de socios', shortLabel: 'Portal', icon: KeyRound, end: false },
   { to: '/ajustes', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, end: false },
 ];

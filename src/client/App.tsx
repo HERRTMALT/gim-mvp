@@ -9,6 +9,7 @@ import { AppLayout } from './components/AppLayout';
 import { MemberLayout } from './components/MemberLayout';
 import { Alert, Button, Card, SplashScreen } from './components/ui';
 import { AccountsPage } from './pages/AccountsPage';
+import { AuditPage } from './pages/AuditPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DataPage } from './pages/DataPage';
@@ -129,6 +130,7 @@ export default function App() {
                     <Route path="eventos" element={<EventsPage />} />
                     <Route path="datos" element={<DataPage />} />
                     <Route path="cuentas" element={<AccountsPage />} />
+                    <Route path="auditoria" element={<AuditPage />} />
                     <Route path="portal-socios" element={<PortalSettingsPage />} />
                     <Route path="ajustes" element={<SettingsPage />} />
                   </Route>

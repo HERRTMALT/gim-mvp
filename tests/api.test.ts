@@ -1659,6 +1659,42 @@ describeApi('API con PostgreSQL', () => {
     });
   });
 
+  describe('auditoría', () => {
+    it('lista logs paginados y filtra por acción (solo admin)', async () => {
+      const admin = await loginAgent();
+      await admin.put('/api/gym/portal').send({ enabled: true, password: PORTAL_PASSWORD }).expect(200);
+
+      const response = await admin.get('/api/gym/audit-logs?limit=10&offset=0').expect(200);
+      expect(typeof response.body.total).toBe('number');
+      expect(Array.isArray(response.body.items)).toBe(true);
+      expect(response.body.limit).toBe(10);
+      const portalLog = response.body.items.find((item: { action: string }) => item.action === 'portal.updated');
+      expect(portalLog).toBeTruthy();
+      expect(portalLog.actorEmail).toBe(OWNER_EMAIL);
+
+      const filtered = await admin.get('/api/gym/audit-logs?action=portal.updated&limit=5&offset=0').expect(200);
+      expect(filtered.body.items.length).toBeGreaterThan(0);
+      expect(filtered.body.items.every((item: { action: string }) => item.action === 'portal.updated')).toBe(true);
+
+      const actions = await admin.get('/api/gym/audit-logs/actions').expect(200);
+      expect(actions.body.actions).toContain('portal.updated');
+
+      const member = request.agent(app);
+      const memberEmail = `audit-nope-${stamp}@example.com`;
+      await member.post('/api/auth/register').send({
+        gymSlug: 'default',
+        firstName: 'Audit',
+        lastName: 'Nope',
+        email: memberEmail,
+        password: 'clave-socio-123',
+        portalPassword: PORTAL_PASSWORD,
+      }).expect(201);
+      const memberLogin = await member.post('/api/auth/login').send({ email: memberEmail, password: 'clave-socio-123' }).expect(200);
+      expect(memberLogin.body.verificationRequired).toBeUndefined();
+      await member.get('/api/gym/audit-logs').expect(403);
+    });
+  });
+
   describe('fusión de socios, anulación de cuotas, reset y recordatorios', () => {
     async function firstPlan(agent: Awaited<ReturnType<typeof loginAgent>>) {
       const plans = await agent.get('/api/plans').expect(200);

@@ -28,6 +28,7 @@ import {
 } from './modules/routines/routes';
 import { cronRouter } from './modules/reminders/routes';
 import { webhooksRouter } from './modules/webhooks/routes';
+import { auditRouter } from './modules/audit/routes';
 
 export const logger = pino({
   level: env.LOG_LEVEL,
@@ -84,6 +85,7 @@ export function createApp() {
   app.use('/api/general', requireRole('super_admin'), generalRouter);
   app.use('/api/gym', requireRole('admin'), gymRouter);
   app.use('/api/gym/events', requireRole('admin'), adminEventsRouter);
+  app.use('/api/gym/audit-logs', requireRole('admin'), auditRouter);
 
   // Desde acá solo el admin del gimnasio; el super_admin no ve datos de socios.
   app.use('/api', requireRole('admin'));

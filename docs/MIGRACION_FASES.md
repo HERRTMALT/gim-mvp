@@ -96,7 +96,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 - **Falta autenticar un dominio propio en Brevo.** Hoy el envío funciona con el dominio compartido de Brevo; el dominio propio es una mejora de entregabilidad/reputación, no un bloqueante funcional.
 - El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». En producción el proveedor de email es obligatorio, así que el enlace siempre puede salir.
 - El reseteo responde igual exista o no la cuenta, pero el tiempo de respuesta puede variar. Suficiente para el alcance actual.
-- Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; todavía no hay vista en el panel (I16).
+- Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; visibles en el panel de auditoría (`/auditoria`, I16).
 - Los tokens vencidos no se purgan aún; Fase 7 incluye limpieza periódica.
 - No se puede cambiar el email de la cuenta desde el portal.
 - Rate limit por IP con store compartido en PostgreSQL desde el 13/12/2026 (B4).

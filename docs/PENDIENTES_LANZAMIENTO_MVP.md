@@ -124,7 +124,7 @@ Primeros pedidos de un gimnasio que ya opera.
 ### Verificación rápida de ítems I (15/12/2026, por código)
 
 - **Implementados:** I9, I10, I11, I12, I13, I14 (código), I19 parcial no: I19 sigue pendiente por foco al cerrar/Tab trap explícito.
-- **Pendientes reales:** I15, I16, I17, I18, I19, I20.
+- **Pendientes reales:** I15, I17, I18, I19, I20.
 - **I14 nota:** hay implementación (cron + recordatorios + confirmación de evento) pero falta evidencia operativa en producción.
 
 
@@ -193,11 +193,12 @@ Primeros pedidos de un gimnasio que ya opera.
 
 ### I16 — Ver auditoría desde la UI
 
+- **Estado:** implementado. `GET /api/gym/audit-logs` (paginado, filtros acción/actor/fecha) + vista read-only en `/auditoria`.
 - **Problema:** `audit_logs` solo se escribe (`src/server/modules/audit/repository.ts`); no hay consulta ni pantalla.
 - **Dónde:** `src/server/modules/audit/`, panel.
 - **Terminado cuando:**
-  - [ ] Endpoint paginado con filtros por actor, acción y fecha.
-  - [ ] Vista de solo lectura para admin.
+  - [x] Endpoint paginado con filtros por actor, acción y fecha.
+  - [x] Vista de solo lectura para admin.
 
 ### I17 — Paginación
 
