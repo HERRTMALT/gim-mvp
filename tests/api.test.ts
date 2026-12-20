@@ -42,6 +42,7 @@ const describeApi = hasTestDatabase ? describe : describe.skip;
 
 let app: Express;
 let closeDb: () => Promise<void>;
+let defaultGymId: number;
 
 describeApi('API con PostgreSQL', () => {
   beforeAll(async () => {
@@ -56,6 +57,10 @@ describeApi('API con PostgreSQL', () => {
     await db.execute('DELETE FROM rate_limit_counters');
     // El gym semilla nace basic (producto). Las suites usan el default como gimnasio premium.
     await db.execute("UPDATE gyms SET plan = 'premium' WHERE slug = 'default'");
+    const defaultGym = await db.queryOne<{ id: number }>(
+      "SELECT id FROM gyms WHERE slug = 'default'",
+    );
+    defaultGymId = defaultGym!.id;
     app = createApp();
     closeDb = db.closeDb;
   });
@@ -83,6 +88,65 @@ describeApi('API con PostgreSQL', () => {
       const pending = await agent.get('/api/auth/login/pending').expect(200);
       expect(pending.body.verified).toBe(true);
     }
+    return agent;
+  }
+
+  const MEMBER_PASSWORD = 'clave-socio-123';
+
+  async function registerMember(input: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    password?: string;
+    dni?: string;
+    phone?: string;
+  }) {
+    return request(app)
+      .post('/api/auth/register')
+      .send({
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email,
+        password: input.password ?? MEMBER_PASSWORD,
+        ...(input.dni !== undefined ? { dni: input.dni } : {}),
+        ...(input.phone !== undefined ? { phone: input.phone } : {}),
+      })
+      .expect(201);
+  }
+
+  async function joinGym(
+    agent: Awaited<ReturnType<typeof loginAgent>>,
+    gymId = defaultGymId,
+    portalPassword = PORTAL_PASSWORD,
+  ) {
+    const response = await agent
+      .post('/api/me/join-gym')
+      .send({ gymId, portalPassword })
+      .expect(200);
+    return response;
+  }
+
+  async function registerAndJoin(input: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    password?: string;
+    dni?: string;
+    phone?: string;
+    gymId?: number;
+    portalPassword?: string;
+  }) {
+    const password = input.password ?? MEMBER_PASSWORD;
+    await registerMember({
+      email: input.email,
+      password,
+      firstName: input.firstName ?? 'Socio',
+      lastName: input.lastName ?? 'Prueba',
+      dni: input.dni,
+      phone: input.phone,
+    });
+    const agent = await loginAgent(input.email, password);
+    await joinGym(agent, input.gymId ?? defaultGymId, input.portalPassword ?? PORTAL_PASSWORD);
     return agent;
   }
 
@@ -144,17 +208,12 @@ describeApi('API con PostgreSQL', () => {
         .put('/api/gym/portal')
         .send({ enabled: true, password: PORTAL_PASSWORD })
         .expect(200);
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Socio',
-          lastName: 'Verificación',
-          email: memberEmail,
-          password: memberPassword,
-          portalPassword: PORTAL_PASSWORD,
-        })
-        .expect(201);
+      await registerAndJoin({
+        email: memberEmail,
+        password: memberPassword,
+        firstName: 'Socio',
+        lastName: 'Verificación',
+      });
     });
 
     it('no pide verificación a los socios', async () => {
@@ -671,59 +730,59 @@ describeApi('API con PostgreSQL', () => {
       expect(response.body.error.message).toContain('plan Basic');
     });
 
-    it('el socio se registra con la contraseña del gimnasio', async () => {
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Sofía',
-          lastName: 'López',
-          email: memberEmail,
-          password: 'clave-socio-123',
-          portalPassword: PORTAL_PASSWORD,
-          dni: `SOC-${stamp}`,
-        })
-        .expect(201);
+    it('el socio crea su cuenta y se une al gimnasio con su contraseña', async () => {
+      await registerMember({
+        email: memberEmail,
+        firstName: 'Sofía',
+        lastName: 'López',
+        dni: `SOC-${stamp}`,
+      });
+      const agent = await loginAgent(memberEmail, 'clave-socio-123');
+      const before = await agent.get('/api/auth/me').expect(200);
+      expect(before.body.user).toMatchObject({ role: 'member', gymId: null, memberId: null });
+
+      const gyms = await agent.get('/api/me/gyms').expect(200);
+      expect(gyms.body.gyms.some((gym: { id: number }) => gym.id === defaultGymId)).toBe(true);
+
+      await joinGym(agent);
+      const after = await agent.get('/api/auth/me').expect(200);
+      expect(after.body.user).toMatchObject({ role: 'member', gymId: defaultGymId });
+      expect(after.body.user.memberId).toBeTruthy();
     });
 
-    it('rechaza el alta sin slug o con slug inexistente', async () => {
+    it('rechaza el registro incompleto y la unión con datos inválidos', async () => {
       await request(app)
         .post('/api/auth/register')
         .send({
-          firstName: 'Sin',
-          lastName: 'Slug',
-          email: `sinslug-${stamp}@example.com`,
+          lastName: 'Sin',
+          email: `incompleto-${stamp}@example.com`,
           password: 'clave-socio-123',
-          portalPassword: PORTAL_PASSWORD,
         })
         .expect(400);
 
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: `no-existe-${stamp}`,
-          firstName: 'Mal',
-          lastName: 'Slug',
-          email: `malslug-${stamp}@example.com`,
-          password: 'clave-socio-123',
-          portalPassword: PORTAL_PASSWORD,
-        })
-        .expect(404);
-    });
+      const email = `union-invalida-${stamp}@example.com`;
+      await registerMember({ email, firstName: 'Nadie', lastName: 'Nadie' });
+      const agent = await loginAgent(email, 'clave-socio-123');
 
-    it('rechaza el alta con una contraseña de gimnasio incorrecta', async () => {
-      const response = await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Nadie',
-          lastName: 'Nadie',
-          email: `mal-${stamp}@example.com`,
-          password: 'clave-socio-123',
-          portalPassword: 'incorrecta',
-        })
+      await agent
+        .post('/api/me/join-gym')
+        .send({ gymId: defaultGymId, portalPassword: 'incorrecta' })
         .expect(401);
-      expect(response.body.error.code).toBe('UNAUTHORIZED');
+      await agent
+        .post('/api/me/join-gym')
+        .send({ gymId: 9_999_999, portalPassword: PORTAL_PASSWORD })
+        .expect(404);
+      await agent
+        .post('/api/me/join-gym')
+        .send({ gymId: 0, portalPassword: PORTAL_PASSWORD })
+        .expect(400);
+
+      await joinGym(agent);
+      const repeat = await agent
+        .post('/api/me/join-gym')
+        .send({ gymId: defaultGymId, portalPassword: PORTAL_PASSWORD })
+        .expect(409);
+      expect(repeat.body.error.code).toBe('CONFLICT');
     });
 
     it('el socio ve sus datos y no accede a rutas de admin', async () => {
@@ -882,7 +941,7 @@ describeApi('API con PostgreSQL', () => {
       await adminAgent.get('/api/general/gyms').expect(403);
     });
 
-    it('aísla el alta pública entre dos gimnasios por slug', async () => {
+    it('aísla las cuentas entre dos gimnasios y vincula la ficha precargada', async () => {
       const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
       const slugB = `alta-b-${stamp}`;
       const gymBRes = await superAgent
@@ -914,31 +973,21 @@ describeApi('API con PostgreSQL', () => {
       const emailA = `socio-a-${stamp}@example.com`;
       const emailB = `socio-b-${stamp}@example.com`;
 
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Alicia',
-          lastName: 'GimnasioA',
-          email: emailA,
-          password: 'clave-socio-123',
-          portalPassword: PORTAL_PASSWORD,
-          dni: `MT-A-${stamp}`,
-        })
-        .expect(201);
+      await registerAndJoin({
+        email: emailA,
+        firstName: 'Alicia',
+        lastName: 'GimnasioA',
+        dni: `MT-A-${stamp}`,
+      });
 
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: slugB,
-          firstName: 'Otro',
-          lastName: 'Nombre',
-          email: emailB,
-          password: 'clave-socio-123',
-          portalPassword: 'portal-gym-b-123',
-          dni: dniB,
-        })
-        .expect(201);
+      await registerAndJoin({
+        email: emailB,
+        firstName: 'Otro',
+        lastName: 'Nombre',
+        dni: dniB,
+        gymId: gymBId,
+        portalPassword: 'portal-gym-b-123',
+      });
 
       const memberA = await loginAgent(emailA, 'clave-socio-123');
       const meA = await memberA.get('/api/auth/me').expect(200);
@@ -959,17 +1008,11 @@ describeApi('API con PostgreSQL', () => {
     });
 
     it('bloquea la cuenta tras varios intentos fallidos', async () => {
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Bloqueo',
-          lastName: 'Prueba',
-          email: lockEmail,
-          password: 'clave-socio-123',
-          portalPassword: PORTAL_PASSWORD,
-        })
-        .expect(201);
+      await registerMember({
+        email: lockEmail,
+        firstName: 'Bloqueo',
+        lastName: 'Prueba',
+      });
 
       for (let attempt = 0; attempt < 4; attempt += 1) {
         await request(app)
@@ -1022,18 +1065,18 @@ describeApi('API con PostgreSQL', () => {
     });
 
     async function registerSocio(email: string, extra: Record<string, string> = {}) {
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Cuenta',
-          lastName: 'Prueba',
-          email,
-          password,
-          portalPassword: PORTAL_PASSWORD,
-          ...extra,
-        })
-        .expect(201);
+      const accountPassword = extra.password ?? password;
+      await registerMember({
+        email,
+        password: accountPassword,
+        firstName: extra.firstName ?? 'Cuenta',
+        lastName: extra.lastName ?? 'Prueba',
+        ...(extra.dni !== undefined ? { dni: extra.dni } : {}),
+        ...(extra.phone !== undefined ? { phone: extra.phone } : {}),
+      });
+      const memberAgent = await loginAgent(email, accountPassword);
+      await joinGym(memberAgent);
+      return memberAgent;
     }
 
     async function findAccount(email: string) {
@@ -1071,12 +1114,10 @@ describeApi('API con PostgreSQL', () => {
       const duplicate = await request(app)
         .post('/api/auth/register')
         .send({
-          gymSlug: 'default',
           firstName: 'Otra',
           lastName: 'Persona',
           email,
           password,
-          portalPassword: PORTAL_PASSWORD,
           dni,
         })
         .expect(409);
@@ -1270,6 +1311,453 @@ describeApi('API con PostgreSQL', () => {
     });
   });
 
+  describe('cuenta de socio independiente: elegir, cambiar de gimnasio y eliminar', () => {
+    const password = 'clave-socio-123';
+    const portalBPassword = `portal-b-${stamp}`;
+    let gymBId: number;
+    let gymBName: string;
+    let admin: Awaited<ReturnType<typeof loginAgent>>;
+    let adminB: Awaited<ReturnType<typeof loginAgent>>;
+
+    async function createMembership(
+      gymAdmin: Awaited<ReturnType<typeof loginAgent>>,
+      memberId: number,
+      startsOn: string,
+      endsOn: string,
+    ) {
+      const plans = await gymAdmin.get('/api/plans').expect(200);
+      const plan = plans.body.plans[0] as { id: number };
+      await gymAdmin
+        .post(`/api/members/${memberId}/memberships`)
+        .send({ planId: plan.id, startsOn, endsOn })
+        .expect(201);
+    }
+
+    beforeAll(async () => {
+      admin = await loginAgent();
+      await admin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: PORTAL_PASSWORD })
+        .expect(200);
+
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      gymBName = `Gimnasio B ${stamp}`;
+      const gymB = await superAgent
+        .post('/api/general/gyms')
+        .send({
+          name: gymBName,
+          slug: `cambio-b-${stamp}`,
+          plan: 'premium',
+          status: 'active',
+        })
+        .expect(201);
+      gymBId = gymB.body.gym.id as number;
+
+      const adminBEmail = `admin-cambio-b-${stamp}@example.com`;
+      await superAgent
+        .post('/api/general/admins')
+        .send({ email: adminBEmail, password: 'clave-admin-123', gymId: gymBId })
+        .expect(201);
+      adminB = await loginAgent(adminBEmail, 'clave-admin-123');
+      await adminB
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: portalBPassword })
+        .expect(200);
+    });
+
+    it('registra la cuenta sin gimnasio, edita su perfil y lista gimnasios habilitados', async () => {
+      const email = `sin-gym-${stamp}@example.com`;
+      const dni = `SIN-${stamp}`;
+      await registerMember({ email, firstName: 'Sin', lastName: 'Gimnasio', dni });
+      const agent = await loginAgent(email, password);
+
+      const me = await agent.get('/api/auth/me').expect(200);
+      expect(me.body.user).toMatchObject({ role: 'member', gymId: null, memberId: null });
+
+      const profile = await agent.get('/api/me/profile').expect(200);
+      expect(profile.body.profile).toMatchObject({
+        firstName: 'Sin',
+        lastName: 'Gimnasio',
+        email,
+        dni,
+      });
+
+      const updated = await agent
+        .patch('/api/me/profile')
+        .send({ firstName: 'Editado', lastName: 'SinGym', dni, phone: '1100112233' })
+        .expect(200);
+      expect(updated.body.profile).toMatchObject({
+        firstName: 'Editado',
+        lastName: 'SinGym',
+        phone: '1100112233',
+      });
+
+      const gyms = await agent.get('/api/me/gyms').expect(200);
+      const ids = gyms.body.gyms.map((gym: { id: number }) => gym.id);
+      expect(ids).toContain(defaultGymId);
+      expect(ids).toContain(gymBId);
+    });
+
+    it('excluye del picker y de la unión gimnasios sin portal, vencidos o suspendidos', async () => {
+      const email = `filtro-${stamp}@example.com`;
+      await registerMember({ email, firstName: 'Filtro', lastName: 'Gym' });
+      const agent = await loginAgent(email, password);
+
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
+      const basicGym = await superAgent
+        .post('/api/general/gyms')
+        .send({
+          name: `Gimnasio Basic ${stamp}`,
+          slug: `basic-filtro-${stamp}`,
+          plan: 'basic',
+          status: 'active',
+        })
+        .expect(201);
+      const basicGymId = basicGym.body.gym.id as number;
+
+      const gym = await superAgent
+        .post('/api/general/gyms')
+        .send({
+          name: `Gimnasio Filtro ${stamp}`,
+          slug: `filtro-${stamp}`,
+          plan: 'premium',
+          status: 'active',
+        })
+        .expect(201);
+      const gymId = gym.body.gym.id as number;
+      const adminEmail = `admin-filtro-${stamp}@example.com`;
+      await superAgent
+        .post('/api/general/admins')
+        .send({ email: adminEmail, password: 'clave-admin-123', gymId })
+        .expect(201);
+      const gymAdmin = await loginAgent(adminEmail, 'clave-admin-123');
+      await gymAdmin
+        .put('/api/gym/portal')
+        .send({ enabled: true, password: portalBPassword })
+        .expect(200);
+
+      let gyms = await agent.get('/api/me/gyms').expect(200);
+      let ids = gyms.body.gyms.map((item: { id: number }) => item.id);
+      expect(ids).toContain(gymId);
+      expect(ids).not.toContain(basicGymId);
+
+      // Licencia vencida (más allá de los días de gracia).
+      const db = await import('../src/server/infra/db/index');
+      await db.execute(
+        "UPDATE gyms SET monthly_price_cents = 50000, paid_until = current_date - 60, grace_days = 5 WHERE id = $1",
+        [gymId],
+      );
+      gyms = await agent.get('/api/me/gyms').expect(200);
+      ids = gyms.body.gyms.map((item: { id: number }) => item.id);
+      expect(ids).not.toContain(gymId);
+      const overdue = await agent
+        .post('/api/me/join-gym')
+        .send({ gymId, portalPassword: portalBPassword })
+        .expect(401);
+      expect(overdue.body.error.code).toBe('UNAUTHORIZED');
+
+      // Gimnasio suspendido.
+      await db.execute("UPDATE gyms SET status = 'suspended' WHERE id = $1", [gymId]);
+      gyms = await agent.get('/api/me/gyms').expect(200);
+      ids = gyms.body.gyms.map((item: { id: number }) => item.id);
+      expect(ids).not.toContain(gymId);
+      await agent
+        .post('/api/me/join-gym')
+        .send({ gymId, portalPassword: portalBPassword })
+        .expect(401);
+    });
+
+    it('vincula y reactiva fichas existentes por email o DNI sin duplicarlas', async () => {
+      const db = await import('../src/server/infra/db/index');
+
+      const email = `vinculo-email-${stamp}@example.com`;
+      const dni = `VEMAIL-${stamp}`;
+      const createdByEmail = await admin
+        .post('/api/members')
+        .send({ firstName: 'Valeria', lastName: 'Original', email, dni })
+        .expect(201);
+      const memberEmailId = createdByEmail.body.member.id as number;
+      await db.execute("UPDATE members SET status = 'archived' WHERE id = $1", [memberEmailId]);
+
+      await registerMember({ email, firstName: 'Otra', lastName: 'Persona', dni });
+      const agentEmail = await loginAgent(email, password);
+      await joinGym(agentEmail);
+
+      const linkedByEmail = await agentEmail.get('/api/auth/me').expect(200);
+      expect(linkedByEmail.body.user).toMatchObject({
+        gymId: defaultGymId,
+        memberId: memberEmailId,
+      });
+      const profileEmail = await agentEmail.get('/api/me/profile').expect(200);
+      expect(profileEmail.body.profile.firstName).toBe('Valeria');
+      const reactivated = await db.queryOne<{ status: string }>(
+        'SELECT status FROM members WHERE id = $1',
+        [memberEmailId],
+      );
+      expect(reactivated?.status).toBe('active');
+      const foundEmail = await admin.get(`/api/members?q=${encodeURIComponent(dni)}`).expect(200);
+      expect(
+        foundEmail.body.members.filter((member: { id: number }) => member.id === memberEmailId),
+      ).toHaveLength(1);
+
+      const joinedAudit = await db.queryOne<{ metadata: unknown }>(
+        `SELECT metadata FROM audit_logs
+         WHERE action = 'member.joined_gym' AND entity_id = $1
+         ORDER BY id DESC LIMIT 1`,
+        [memberEmailId],
+      );
+      expect(joinedAudit?.metadata).toMatchObject({ reactivated: true });
+
+      const dni2 = `VDNI-${stamp}`;
+      const memberDni = await admin
+        .post('/api/members')
+        .send({
+          firstName: 'Bruno',
+          lastName: 'PorDni',
+          email: `ficha-dni-${stamp}@example.com`,
+          dni: dni2,
+        })
+        .expect(201);
+      const memberDniId = memberDni.body.member.id as number;
+
+      const email2 = `vinculo-dni-${stamp}@example.com`;
+      await registerMember({ email: email2, firstName: 'Bruno', lastName: 'Cuenta', dni: dni2 });
+      const agentDni = await loginAgent(email2, password);
+      await joinGym(agentDni);
+      const linkedByDni = await agentDni.get('/api/auth/me').expect(200);
+      expect(linkedByDni.body.user).toMatchObject({
+        gymId: defaultGymId,
+        memberId: memberDniId,
+      });
+      const foundDni = await admin.get(`/api/members?q=${encodeURIComponent(dni2)}`).expect(200);
+      expect(foundDni.body.members).toHaveLength(1);
+      expect(foundDni.body.members[0].id).toBe(memberDniId);
+    });
+
+    it('rechaza la unión si hay fichas ambiguas o la ficha ya tiene cuenta', async () => {
+      const db = await import('../src/server/infra/db/index');
+      const emailAmb = `ambiguo-${stamp}@example.com`;
+      await admin
+        .post('/api/members')
+        .send({
+          firstName: 'Uno',
+          lastName: 'Ambiguo',
+          email: emailAmb,
+          dni: `AMB1-${stamp}`,
+        })
+        .expect(201);
+      await db.execute(
+        `INSERT INTO members (gym_id, first_name, last_name, email, dni)
+         VALUES ($1, 'Dos', 'Ambiguo', $2, $3)`,
+        [defaultGymId, emailAmb, `AMB2-${stamp}`],
+      );
+      await registerMember({ email: emailAmb, firstName: 'Ambiguo', lastName: 'Cuenta' });
+      const agentAmb = await loginAgent(emailAmb, password);
+      const ambiguous = await agentAmb
+        .post('/api/me/join-gym')
+        .send({ gymId: defaultGymId, portalPassword: PORTAL_PASSWORD })
+        .expect(409);
+      expect(ambiguous.body.error.code).toBe('CONFLICT');
+      expect(ambiguous.body.error.message).toContain('más de un socio');
+
+      const dniTaken = `TAKEN-${stamp}`;
+      await admin
+        .post('/api/members')
+        .send({ firstName: 'Ficha', lastName: 'Tomada', dni: dniTaken })
+        .expect(201);
+      await registerAndJoin({
+        email: `dueno-ficha-${stamp}@example.com`,
+        firstName: 'Dueño',
+        lastName: 'Ficha',
+        dni: dniTaken,
+      });
+      await registerMember({
+        email: `otro-ficha-${stamp}@example.com`,
+        firstName: 'Otro',
+        lastName: 'Ficha',
+        dni: dniTaken,
+      });
+      const agentTaken = await loginAgent(`otro-ficha-${stamp}@example.com`, password);
+      const taken = await agentTaken
+        .post('/api/me/join-gym')
+        .send({ gymId: defaultGymId, portalPassword: PORTAL_PASSWORD })
+        .expect(409);
+      expect(taken.body.error.code).toBe('CONFLICT');
+      expect(taken.body.error.message).toContain('ya tiene una cuenta');
+    });
+
+    it('exige cuota vigente para la baja, archiva la ficha y mantiene la sesión', async () => {
+      const email = `baja-${stamp}@example.com`;
+      const agent = await registerAndJoin({
+        email,
+        firstName: 'Baja',
+        lastName: 'Socio',
+        dni: `BAJA-${stamp}`,
+      });
+      const me = await agent.get('/api/auth/me').expect(200);
+      const memberId = me.body.user.memberId as number;
+      const userId = me.body.user.id as number;
+
+      // Sin cuota no se puede dar de baja.
+      const noMembership = await agent.post('/api/me/leave-gym').expect(409);
+      expect(noMembership.body.error.code).toBe('CONFLICT');
+
+      // Cuota vencida tampoco habilita la baja.
+      await createMembership(admin, memberId, '2020-01-01', '2020-02-01');
+      await agent.post('/api/me/leave-gym').expect(409);
+
+      // Cuota vigente pero anulada tampoco.
+      await createMembership(admin, memberId, '2020-01-01', '2099-12-31');
+      const detail = await admin.get(`/api/members/${memberId}`).expect(200);
+      const current = detail.body.memberships.find(
+        (item: { status: string; endsOn: string }) =>
+          item.status === 'active' && item.endsOn === '2099-12-31',
+      );
+      expect(current).toBeTruthy();
+      await admin
+        .post(`/api/members/${memberId}/memberships/${current.id}/void`)
+        .send({ reason: 'Prueba de baja' })
+        .expect(200);
+      await agent.post('/api/me/leave-gym').expect(409);
+
+      // Con una cuota vigente no anulada, la baja procede.
+      await createMembership(admin, memberId, '2020-01-01', '2099-12-31');
+      const left = await agent.post('/api/me/leave-gym').expect(200);
+      expect(left.body).toEqual({ ok: true });
+
+      // La sesión sigue viva y la cuenta queda sin gimnasio.
+      const after = await agent.get('/api/auth/me').expect(200);
+      expect(after.body.user).toMatchObject({ gymId: null, memberId: null });
+      const gyms = await agent.get('/api/me/gyms').expect(200);
+      expect(gyms.body.gyms.map((gym: { id: number }) => gym.id)).toContain(defaultGymId);
+
+      const db = await import('../src/server/infra/db/index');
+      const memberRow = await db.queryOne<{ status: string }>(
+        'SELECT status FROM members WHERE id = $1',
+        [memberId],
+      );
+      expect(memberRow?.status).toBe('archived');
+      const userRow = await db.queryOne<{ gym_id: number | null; member_id: number | null }>(
+        'SELECT gym_id, member_id FROM users WHERE id = $1',
+        [userId],
+      );
+      expect(userRow).toEqual({ gym_id: null, member_id: null });
+      const audit = await db.queryOne<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_logs
+         WHERE action = 'member.left_gym' AND entity_id = $1`,
+        [memberId],
+      );
+      expect(audit?.count).toBeGreaterThanOrEqual(1);
+    });
+
+    it('cambia de gimnasio tras la baja y luego elimina la cuenta conservando historial', async () => {
+      const email = `cambio-${stamp}@example.com`;
+      const dni = `CAMBIO-${stamp}`;
+      const agent = await registerAndJoin({
+        email,
+        firstName: 'Cambio',
+        lastName: 'Socio',
+        dni,
+      });
+      const me = await agent.get('/api/auth/me').expect(200);
+      const userId = me.body.user.id as number;
+      const firstMemberId = me.body.user.memberId as number;
+
+      // Aún dentro del gimnasio no puede eliminar la cuenta.
+      await agent.delete('/api/me/account').send({ password }).expect(409);
+
+      // Baja del gimnasio actual con cuota vigente.
+      await createMembership(admin, firstMemberId, '2020-01-01', '2099-12-31');
+      await agent.post('/api/me/leave-gym').expect(200);
+
+      // El picker sigue ofreciendo el otro gimnasio y se une a él.
+      const gyms = await agent.get('/api/me/gyms').expect(200);
+      expect(gyms.body.gyms.map((gym: { id: number }) => gym.id)).toContain(gymBId);
+      await joinGym(agent, gymBId, portalBPassword);
+
+      const inB = await agent.get('/api/auth/me').expect(200);
+      expect(inB.body.user).toMatchObject({ gymId: gymBId });
+      expect(inB.body.gymName).toBe(gymBName);
+      const secondMemberId = inB.body.user.memberId as number;
+
+      // Conserva la ficha archivada en el gimnasio anterior.
+      const db = await import('../src/server/infra/db/index');
+      const firstRow = await db.queryOne<{ status: string; gym_id: number }>(
+        'SELECT status, gym_id FROM members WHERE id = $1',
+        [firstMemberId],
+      );
+      expect(firstRow).toEqual({ status: 'archived', gym_id: defaultGymId });
+
+      // Necesita baja también del segundo gimnasio antes de eliminar la cuenta.
+      await agent.delete('/api/me/account').send({ password }).expect(409);
+
+      await createMembership(adminB, secondMemberId, '2020-01-01', '2099-12-31');
+      await agent.post('/api/me/leave-gym').expect(200);
+
+      // Token de reseteo y dispositivo confiable para comprobar el borrado en cascada.
+      await db.execute(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + interval '1 hour')`,
+        [userId, createHash('sha256').update(`delete-token-${stamp}`).digest('hex')],
+      );
+      await db.execute(
+        `INSERT INTO trusted_devices (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + interval '1 hour')`,
+        [userId, createHash('sha256').update(`delete-device-${stamp}`).digest('hex')],
+      );
+
+      // Contraseña incorrecta no borra nada.
+      await agent.delete('/api/me/account').send({ password: 'incorrecta-123' }).expect(401);
+      await agent.get('/api/auth/me').expect(200);
+
+      // Contraseña correcta: borra la cuenta y su auth.
+      await agent.delete('/api/me/account').send({ password }).expect(200);
+      await agent.get('/api/auth/me').expect(401);
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email, password })
+        .expect(401);
+
+      const remainingUser = await db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE id = $1',
+        [userId],
+      );
+      expect(remainingUser).toBeUndefined();
+      const counts = await db.queryOne<{
+        sessions: number;
+        tokens: number;
+        devices: number;
+      }>(
+        `SELECT
+           (SELECT count(*)::int FROM sessions WHERE user_id = $1) AS sessions,
+           (SELECT count(*)::int FROM password_reset_tokens WHERE user_id = $1) AS tokens,
+           (SELECT count(*)::int FROM trusted_devices WHERE user_id = $1) AS devices`,
+        [userId],
+      );
+      expect(counts).toEqual({ sessions: 0, tokens: 0, devices: 0 });
+
+      // La ficha y el historial del segundo gimnasio quedan archivados.
+      const secondRow = await db.queryOne<{ status: string }>(
+        'SELECT status FROM members WHERE id = $1',
+        [secondMemberId],
+      );
+      expect(secondRow?.status).toBe('archived');
+      const history = await db.queryOne<{ count: number }>(
+        'SELECT count(*)::int AS count FROM memberships WHERE member_id = $1 AND gym_id = $2',
+        [secondMemberId, gymBId],
+      );
+      expect(history?.count).toBeGreaterThanOrEqual(1);
+
+      const deletedAudit = await db.queryOne<{ actor_id: number | null; metadata: unknown }>(
+        `SELECT actor_id, metadata FROM audit_logs
+         WHERE action = 'account.deleted' AND entity_id = $1`,
+        [userId],
+      );
+      expect(deletedAudit?.actor_id).toBeNull();
+      expect(JSON.stringify(deletedAudit?.metadata)).not.toContain(password);
+    });
+  });
+
   describe('registro de entrenamiento', () => {
     const memberPassword = 'clave-socio-123';
     const emailA = `entreno-a-${stamp}@example.com`;
@@ -1326,19 +1814,13 @@ describeApi('API con PostgreSQL', () => {
     }
 
     async function registerAndLogin(email: string, dni: string, firstName: string) {
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName,
-          lastName: 'Entreno',
-          email,
-          password: memberPassword,
-          portalPassword: PORTAL_PASSWORD,
-          dni,
-        })
-        .expect(201);
-      return loginAgent(email, memberPassword);
+      return registerAndJoin({
+        email,
+        password: memberPassword,
+        firstName,
+        lastName: 'Entreno',
+        dni,
+      });
     }
 
     it('registra una sesión, la lista y evita duplicados', async () => {
@@ -1430,18 +1912,12 @@ describeApi('API con PostgreSQL', () => {
     });
 
     async function registerAndLogin(email: string, firstName: string) {
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName,
-          lastName: 'Evento',
-          email,
-          password: memberPassword,
-          portalPassword: PORTAL_PASSWORD,
-        })
-        .expect(201);
-      return loginAgent(email, memberPassword);
+      return registerAndJoin({
+        email,
+        password: memberPassword,
+        firstName,
+        lastName: 'Evento',
+      });
     }
 
     async function createPublishedEvent(
@@ -1682,18 +2158,19 @@ describeApi('API con PostgreSQL', () => {
       const actions = await admin.get('/api/gym/audit-logs/actions').expect(200);
       expect(actions.body.actions).toContain('portal.updated');
 
-      const member = request.agent(app);
       const memberEmail = `audit-nope-${stamp}@example.com`;
-      await member.post('/api/auth/register').send({
-        gymSlug: 'default',
+      const member = request.agent(app);
+      await registerMember({
+        email: memberEmail,
         firstName: 'Audit',
         lastName: 'Nope',
-        email: memberEmail,
-        password: 'clave-socio-123',
-        portalPassword: PORTAL_PASSWORD,
-      }).expect(201);
-      const memberLogin = await member.post('/api/auth/login').send({ email: memberEmail, password: 'clave-socio-123' }).expect(200);
+      });
+      const memberLogin = await member
+        .post('/api/auth/login')
+        .send({ email: memberEmail, password: 'clave-socio-123' })
+        .expect(200);
       expect(memberLogin.body.verificationRequired).toBeUndefined();
+      await joinGym(member);
       await member.get('/api/gym/audit-logs').expect(403);
     });
   });
@@ -1809,18 +2286,13 @@ describeApi('API con PostgreSQL', () => {
 
     it('el admin resetea la contraseña, invalida sesiones y obliga el cambio', async () => {
       const email = `reset-admin-${stamp}@example.com`;
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Reset',
-          lastName: 'Socio',
-          email,
-          password: 'clave-vieja-123',
-          portalPassword: PORTAL_PASSWORD,
-          dni: `RESET-${stamp}`,
-        })
-        .expect(201);
+      await registerAndJoin({
+        email,
+        password: 'clave-vieja-123',
+        firstName: 'Reset',
+        lastName: 'Socio',
+        dni: `RESET-${stamp}`,
+      });
 
       const admin = await loginAgent();
       const list = await admin.get('/api/gym/users').expect(200);
@@ -1917,18 +2389,12 @@ describeApi('API con PostgreSQL', () => {
         .put('/api/gym/portal')
         .send({ enabled: true, password: PORTAL_PASSWORD })
         .expect(200);
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Pago',
-          lastName: 'Socio',
-          email: memberEmail,
-          password: memberPassword,
-          portalPassword: PORTAL_PASSWORD,
-        })
-        .expect(201);
-      memberAgent = await loginAgent(memberEmail, memberPassword);
+      memberAgent = await registerAndJoin({
+        email: memberEmail,
+        password: memberPassword,
+        firstName: 'Pago',
+        lastName: 'Socio',
+      });
     });
 
     it('guarda y lee los datos globales con auditoría', async () => {
@@ -2071,17 +2537,12 @@ describeApi('API con PostgreSQL', () => {
         .put('/api/gym/portal')
         .send({ enabled: true, password: PORTAL_PASSWORD })
         .expect(200);
-      await request(app)
-        .post('/api/auth/register')
-        .send({
-          gymSlug: 'default',
-          firstName: 'Cuenta',
-          lastName: `Paginada ${stamp}`,
-          email,
-          password: 'clave-socio-123',
-          portalPassword: PORTAL_PASSWORD,
-        })
-        .expect(201);
+      await registerAndJoin({
+        email,
+        password: 'clave-socio-123',
+        firstName: 'Cuenta',
+        lastName: `Paginada ${stamp}`,
+      });
 
       const usersFirst = await admin.get('/api/gym/users?limit=1&offset=0').expect(200);
       expect(usersFirst.body.users).toHaveLength(1);

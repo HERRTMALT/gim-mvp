@@ -22,6 +22,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MemberEventsPage } from './pages/MemberEventsPage';
 import { MemberFormPage } from './pages/MemberFormPage';
+import { MemberGymPickerPage } from './pages/MemberGymPickerPage';
 import { MemberPortalPage } from './pages/MemberPortalPage';
 import { MemberRoutinePage } from './pages/MemberRoutinePage';
 import { MemberTrainingPage } from './pages/MemberTrainingPage';
@@ -92,7 +93,18 @@ function RoleRoute({ allow }: { allow: Role[] }) {
   const { user } = useAuth();
 
   if (!user) return <Navigate to="/login" replace />;
-  if (!allow.includes(user.role)) return <Navigate to={homePathForRole(user.role)} replace />;
+  if (!allow.includes(user.role)) return <Navigate to={homePathForRole(user.role, user.gymId)} replace />;
+
+  return <Outlet />;
+}
+
+// Un socio sin gimnasio elige uno antes de ver rutinas, eventos o entrenamiento.
+function MemberGymGate() {
+  const { user } = useAuth();
+
+  if (user?.role === 'member' && user.gymId === null) {
+    return <Navigate to="/portal/elegir-gimnasio" replace />;
+  }
 
   return <Outlet />;
 }
@@ -139,11 +151,14 @@ export default function App() {
                 {/* Socio */}
                 <Route element={<RoleRoute allow={['member']} />}>
                   <Route element={<MemberLayout />}>
-                    <Route path="portal" element={<MemberPortalPage />} />
-                    <Route path="portal/entrenamiento" element={<MemberTrainingPage />} />
-                    <Route path="portal/eventos" element={<MemberEventsPage />} />
-                    <Route path="portal/rutinas/:id" element={<MemberRoutinePage />} />
+                    <Route path="portal/elegir-gimnasio" element={<MemberGymPickerPage />} />
                     <Route path="portal/ajustes" element={<SettingsPage />} />
+                    <Route element={<MemberGymGate />}>
+                      <Route path="portal" element={<MemberPortalPage />} />
+                      <Route path="portal/entrenamiento" element={<MemberTrainingPage />} />
+                      <Route path="portal/eventos" element={<MemberEventsPage />} />
+                      <Route path="portal/rutinas/:id" element={<MemberRoutinePage />} />
+                    </Route>
                   </Route>
                 </Route>
 

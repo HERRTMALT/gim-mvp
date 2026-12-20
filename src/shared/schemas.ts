@@ -36,18 +36,10 @@ export const loginVerifySchema = z.object({
 });
 
 export const registerSchema = z.object({
-  gymSlug: z
-    .string()
-    .trim()
-    .min(1, 'Ingresá el código del gimnasio')
-    .max(80)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i, 'El código del gimnasio no es válido'),
   firstName: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
   lastName: z.string().trim().min(1, 'El apellido es obligatorio').max(80),
   email: emailInput,
   password: passwordInput,
-  // Contraseña única que el gimnasio entrega a sus socios para validar el alta.
-  portalPassword: z.string().min(1, 'Ingresá la contraseña del gimnasio').max(200),
   dni: z.string().trim().max(30).optional().default(''),
   phone: z.string().trim().max(40).optional().default(''),
 });
@@ -183,9 +175,12 @@ export const profileUpdateSchema = z.object({
 });
 
 export const joinGymSchema = z.object({
-  gymSlug: z.string().trim().min(1, 'Ingresá el slug del gimnasio').max(60),
-  portalPassword: z.string().min(1, 'Ingresá la contraseña del gimnasio'),
-  dni: z.string().trim().min(1, 'Ingresá tu DNI').max(30),
+  gymId: z.number().int().positive('Elegí un gimnasio'),
+  portalPassword: z.string().min(1, 'Ingresá la contraseña del gimnasio').max(200),
+});
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Ingresá tu contraseña actual').max(200),
 });
 
 export const passwordResetRequestSchema = z.object({
@@ -460,6 +455,7 @@ export type PortalSettingsInput = z.infer<typeof portalSettingsSchema>;
 export type GymAppearanceInput = z.infer<typeof gymAppearanceSchema>;
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 export type JoinGymInput = z.infer<typeof joinGymSchema>;
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

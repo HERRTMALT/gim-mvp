@@ -453,6 +453,12 @@ export type PaymentInfo = {
   notes: string;
 };
 
+export type AvailableGym = {
+  id: number;
+  name: string;
+  themeAccent: ThemeAccent;
+};
+
 export const ROLES = ['super_admin', 'admin', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 

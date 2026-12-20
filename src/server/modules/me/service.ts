@@ -1,22 +1,69 @@
-import type { JoinGymInput, ProfileUpdateInput, TrainingLogInput, TrainingQueryInput } from '../../../shared/schemas';
-import type { AuthUser } from '../../../shared/types';
-import { firstDayOfMonth, today } from '../../shared/dates';
+import type {
+  DeleteAccountInput,
+  JoinGymInput,
+  ProfileUpdateInput,
+  TrainingLogInput,
+  TrainingQueryInput,
+} from '../../../shared/schemas';
+import type { AuthUser, AvailableGym, Member, ThemeAccent } from '../../../shared/types';
+import { firstDayOfMonth, toIso, today } from '../../shared/dates';
+import { gymAccessBlockedReason } from '../../shared/billing';
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../../shared/errors';
+import { findUserById } from '../auth/repository';
+import { verifyPassword } from '../auth/password';
+import { recordAudit } from '../audit/repository';
 import { getMemberDetails, listRoutinesForMember } from '../members/repository';
 import { getRoutine } from '../routines/repository';
-import { verifyPassword } from '../auth/password';
-import { deleteWorkoutLog, findGymBySlug, getGymPaymentInfoForMember, listWorkoutLogs, switchMemberGym, updateMemberProfile, upsertWorkoutLog } from './repository';
+import {
+  deleteUnlinkedUser,
+  deleteWorkoutLog,
+  findGymForJoin,
+  getGymPaymentInfoForMember,
+  joinGymForUser,
+  leaveGymForMember,
+  listPortalGyms,
+  listWorkoutLogs,
+  updateAccountProfile,
+  upsertWorkoutLog,
+} from './repository';
 
 function requireMemberId(actor: AuthUser): number {
   if (!actor.memberId) throw new NotFoundError('Socio no encontrado');
   return actor.memberId;
 }
 
-export async function getProfile(actor: AuthUser) {
-  if (!actor.memberId) throw new NotFoundError('Socio no encontrado');
-  const member = await getMemberDetails(actor.memberId);
-  if (!member) throw new NotFoundError('Socio no encontrado');
-  return member;
+/** Perfil de una cuenta que todavía no eligió gimnasio (o se dio de baja). */
+function accountProfile(user: NonNullable<Awaited<ReturnType<typeof findUserById>>>): Member {
+  return {
+    id: user.member_id ?? 0,
+    firstName: user.first_name,
+    lastName: user.last_name,
+    dni: user.dni || null,
+    birthDate: null,
+    phone: user.phone || null,
+    email: user.email,
+    address: null,
+    emergencyName: null,
+    emergencyPhone: null,
+    notes: null,
+    status: 'active',
+    createdAt: toIso(user.created_at),
+    updatedAt: toIso(user.updated_at),
+    health: null,
+    currentMembership: null,
+  };
+}
+
+export async function getProfile(actor: AuthUser): Promise<Member> {
+  if (actor.memberId && actor.gymId) {
+    const member = await getMemberDetails(actor.memberId);
+    if (!member) throw new NotFoundError('Socio no encontrado');
+    return member;
+  }
+
+  const user = await findUserById(actor.id);
+  if (!user) throw new NotFoundError('Cuenta no encontrada');
+  return accountProfile(user);
 }
 
 export function listMyRoutines(actor: AuthUser) {
@@ -73,10 +120,16 @@ export async function removeTraining(actor: AuthUser, id: number) {
 }
 
 export async function updateProfile(actor: AuthUser, input: ProfileUpdateInput) {
-  const memberId = requireMemberId(actor);
-  if (!actor.gymId) throw new ValidationError('La cuenta no tiene gimnasio asignado');
-  const row = await updateMemberProfile(memberId, actor.gymId, input);
-  if (!row) throw new NotFoundError('Socio no encontrado');
+  const updated = await updateAccountProfile({
+    userId: actor.id,
+    memberId: actor.memberId,
+    gymId: actor.gymId,
+    firstName: input.firstName,
+    lastName: input.lastName,
+    dni: input.dni,
+    phone: input.phone,
+  });
+  if (!updated) throw new NotFoundError('Cuenta no encontrada');
   return getProfile(actor);
 }
 
@@ -86,33 +139,153 @@ export async function getGymPaymentInfo(actor: AuthUser) {
   return row ? { alias: row.payment_alias, cbu: row.payment_cbu, holder: row.payment_holder, notes: row.payment_notes } : { alias: '', cbu: '', holder: '', notes: '' };
 }
 
+export async function listAvailableGyms(): Promise<AvailableGym[]> {
+  const todayIso = today();
+  const rows = await listPortalGyms();
+  return rows
+    .filter(
+      (gym) =>
+        gymAccessBlockedReason(
+          {
+            status: gym.status,
+            monthly_price_cents: gym.monthly_price_cents,
+            paid_until: gym.paid_until,
+            grace_days: gym.grace_days,
+          },
+          todayIso,
+        ) === null,
+    )
+    .map((gym) => ({
+      id: gym.id,
+      name: gym.name,
+      themeAccent: gym.theme_accent as ThemeAccent,
+    }));
+}
+
 export async function joinGym(actor: AuthUser, input: JoinGymInput) {
-  if (!actor.memberId || !actor.gymId) throw new ValidationError('Solo un socio puede cambiar de gimnasio');
-  const gym = await findGymBySlug(input.gymSlug);
+  if (actor.role !== 'member') {
+    throw new ValidationError('Solo un socio puede unirse a un gimnasio');
+  }
+  if (actor.gymId !== null || actor.memberId !== null) {
+    throw new ConflictError('Ya pertenecés a un gimnasio. Date de baja primero para cambiarte.');
+  }
+
+  const gym = await findGymForJoin(input.gymId);
   if (!gym) throw new NotFoundError('Gimnasio no encontrado');
-  if (gym.status === 'suspended') throw new UnauthorizedError('El gimnasio está suspendido');
+
+  const reason = gymAccessBlockedReason(
+    {
+      status: gym.status,
+      monthly_price_cents: gym.monthly_price_cents,
+      paid_until: gym.paid_until,
+      grace_days: gym.grace_days,
+    },
+    today(),
+  );
+  if (reason) throw new UnauthorizedError(reason);
   if (!gym.member_portal_enabled || !gym.member_portal_password_hash) {
     throw new ConflictError('El portal de socios de ese gimnasio no está habilitado');
   }
   if (!verifyPassword(input.portalPassword, gym.member_portal_password_hash)) {
     throw new UnauthorizedError('La contraseña del gimnasio es incorrecta');
   }
-  if (gym.id === actor.gymId) throw new ValidationError('Ya pertenecés a ese gimnasio');
 
-  const profile = await getProfile(actor);
-  const result = await switchMemberGym({
+  const user = await findUserById(actor.id);
+  if (!user) throw new NotFoundError('Cuenta no encontrada');
+
+  const result = await joinGymForUser({
     userId: actor.id,
-    fromGymId: actor.gymId,
-    toGymId: gym.id,
-    email: actor.email,
-    firstName: profile.firstName,
-    lastName: profile.lastName,
-    dni: input.dni.trim(),
-    phone: profile.phone ?? '',
+    gymId: gym.id,
+    email: user.email,
+    firstName: user.first_name,
+    lastName: user.last_name,
+    dni: user.dni.trim(),
+    phone: user.phone.trim(),
   });
-  if (result.conflict === 'taken') {
-    throw new ConflictError('Ese DNI ya tiene una cuenta en ese gimnasio. Ingresá con esa cuenta.');
+
+  if (result.conflict === 'ambiguous') {
+    throw new ConflictError(
+      'Hay más de un socio con esos datos en ese gimnasio. Pedile al gimnasio que revise tu ficha.',
+    );
   }
+  if (result.conflict === 'taken') {
+    throw new ConflictError('Ese socio ya tiene una cuenta en ese gimnasio. Ingresá con esa cuenta.');
+  }
+  if (result.conflict === 'already') {
+    throw new ConflictError('Ya pertenecés a un gimnasio. Date de baja primero para cambiarte.');
+  }
+  if (result.conflict === 'notfound') throw new NotFoundError('Cuenta no encontrada');
+
+  await recordAudit({
+    actorId: actor.id,
+    gymId: gym.id,
+    action: 'member.joined_gym',
+    entityType: 'member',
+    entityId: result.memberId ?? null,
+    metadata: { reactivated: Boolean(result.reactivated) },
+  });
+
   return { ok: true as const, gymName: gym.name };
 }
 
+export async function leaveGym(actor: AuthUser) {
+  if (actor.role !== 'member' || !actor.gymId || !actor.memberId) {
+    throw new ValidationError('No pertenecés a ningún gimnasio');
+  }
+
+  const result = await leaveGymForMember({
+    userId: actor.id,
+    memberId: actor.memberId,
+    gymId: actor.gymId,
+    today: today(),
+  });
+  if (result.conflict === 'not_linked') {
+    throw new ConflictError('La cuenta no está vinculada a ese gimnasio. Actualizá la página e intentá de nuevo.');
+  }
+  if (result.conflict === 'no_membership') {
+    throw new ConflictError(
+      'Para darte de baja necesitás tener una cuota vigente. Regularizá tu cuota con el gimnasio.',
+    );
+  }
+
+  await recordAudit({
+    actorId: actor.id,
+    gymId: actor.gymId,
+    action: 'member.left_gym',
+    entityType: 'member',
+    entityId: actor.memberId,
+  });
+
+  return { ok: true as const };
+}
+
+export async function deleteAccount(actor: AuthUser, input: DeleteAccountInput) {
+  if (actor.role !== 'member') {
+    throw new ValidationError('Solo un socio puede eliminar su cuenta desde el portal');
+  }
+  if (actor.gymId !== null || actor.memberId !== null) {
+    throw new ConflictError('Primero date de baja del gimnasio para eliminar tu cuenta.');
+  }
+
+  const user = await findUserById(actor.id);
+  if (!user) throw new NotFoundError('Cuenta no encontrada');
+  if (!verifyPassword(input.password, user.password_hash)) {
+    throw new UnauthorizedError('La contraseña actual es incorrecta');
+  }
+
+  const deleted = await deleteUnlinkedUser(actor.id);
+  if (!deleted) {
+    throw new ConflictError('La cuenta sigue vinculada a un gimnasio. Date de baja primero.');
+  }
+
+  // El usuario ya no existe: la auditoría queda sin actor y conserva el evento.
+  await recordAudit({
+    actorId: null,
+    gymId: null,
+    action: 'account.deleted',
+    entityType: 'user',
+    entityId: actor.id,
+  });
+
+  return { ok: true as const };
+}

@@ -65,79 +65,220 @@ export async function deleteWorkoutLog(memberId: number, id: number): Promise<bo
   return Boolean(row);
 }
 
+/** Actualiza el perfil de la cuenta (`users`) y, si tiene gimnasio, su ficha (`members`). */
+export async function updateAccountProfile(params: {
+  userId: number;
+  memberId: number | null;
+  gymId: number | null;
+  firstName: string;
+  lastName: string;
+  dni: string;
+  phone: string;
+}): Promise<boolean> {
+  return transaction(async () => {
+    const user = await queryOne<{ id: number }>(
+      `UPDATE users
+       SET first_name = $1, last_name = $2, dni = $3, phone = $4, updated_at = now()
+       WHERE id = $5
+       RETURNING id`,
+      [params.firstName, params.lastName, params.dni, params.phone, params.userId],
+    );
+    if (!user) return false;
 
-export function updateMemberProfile(
-  memberId: number,
-  gymId: number,
-  input: { firstName: string; lastName: string; phone: string; dni: string },
-) {
-  return queryOne<{ id: number }>(
-    `UPDATE members
-     SET first_name = $1, last_name = $2, phone = $3, dni = $4, updated_at = now()
-     WHERE id = $5 AND gym_id = $6
-     RETURNING id`,
-    [input.firstName, input.lastName, input.phone || null, input.dni || null, memberId, gymId],
-  );
+    if (params.memberId !== null && params.gymId !== null) {
+      await execute(
+        `UPDATE members
+         SET first_name = $1, last_name = $2, phone = $3, dni = $4, updated_at = now()
+         WHERE id = $5 AND gym_id = $6`,
+        [params.firstName, params.lastName, params.phone, params.dni, params.memberId, params.gymId],
+      );
+    }
+    return true;
+  });
 }
 
-export type GymPortalBySlugRow = {
+export type PortalGymRow = {
   id: number;
   name: string;
-  status: string;
+  theme_accent: string;
+  status: 'trial' | 'active' | 'suspended';
+  monthly_price_cents: number;
+  paid_until: string | Date | null;
+  grace_days: number;
   member_portal_enabled: boolean;
   member_portal_password_hash: string;
 };
 
-export function findGymBySlug(slug: string) {
-  return queryOne<GymPortalBySlugRow>(
-    `SELECT id, name, status, member_portal_enabled, member_portal_password_hash
-     FROM gyms WHERE lower(slug) = lower($1)`,
-    [slug],
+/** Gimnasios con portal de socios habilitado y contraseña configurada. */
+export function listPortalGyms(): Promise<PortalGymRow[]> {
+  return queryAll<PortalGymRow>(
+    `SELECT id, name, theme_accent, status, monthly_price_cents, paid_until, grace_days,
+            member_portal_enabled, member_portal_password_hash
+     FROM gyms
+     WHERE member_portal_enabled = true
+       AND btrim(member_portal_password_hash) <> ''
+     ORDER BY lower(name), id`,
   );
 }
 
-type SwitchResult = { conflict: 'taken' | 'notfound' | null; memberId?: number };
+export function findGymForJoin(id: number): Promise<PortalGymRow | undefined> {
+  return queryOne<PortalGymRow>(
+    `SELECT id, name, theme_accent, status, monthly_price_cents, paid_until, grace_days,
+            member_portal_enabled, member_portal_password_hash
+     FROM gyms
+     WHERE id = $1`,
+    [id],
+  );
+}
 
-export async function switchMemberGym(input: {
+export type JoinGymRepoResult = {
+  conflict: 'ambiguous' | 'taken' | 'already' | 'notfound' | null;
+  memberId?: number;
+  reactivated?: boolean;
+};
+
+/**
+ * Vincula una cuenta sin gimnasio al gimnasio elegido. Si el gimnasio ya tenía
+ * una ficha con el mismo email o DNI, la reactiva sin duplicarla; si no, la crea.
+ * Usa el `gymId` destino explícito (el actor todavía no tiene tenant).
+ */
+export async function joinGymForUser(params: {
   userId: number;
-  fromGymId: number;
-  toGymId: number;
+  gymId: number;
   email: string;
   firstName: string;
   lastName: string;
   dni: string;
   phone: string;
-}): Promise<SwitchResult> {
+}): Promise<JoinGymRepoResult> {
   return transaction(async () => {
-    let member = await queryOne<{ id: number }>(
-      `SELECT id FROM members WHERE gym_id = $1 AND dni IS NOT NULL AND lower(dni) = lower($2) LIMIT 1`,
-      [input.toGymId, input.dni],
+    const user = await queryOne<{ id: number; gym_id: number | null }>(
+      'SELECT id, gym_id FROM users WHERE id = $1 FOR UPDATE',
+      [params.userId],
     );
+    if (!user) return { conflict: 'notfound' };
+    if (user.gym_id !== null) return { conflict: 'already' };
 
-    if (!member) {
-      member = await queryOne<{ id: number }>(
-        `INSERT INTO members (gym_id, first_name, last_name, email, dni, phone)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id`,
-        [input.toGymId, input.firstName, input.lastName, input.email, input.dni, input.phone || null],
-      );
-    } else {
+    const candidates = await queryAll<{ id: number }>(
+      `SELECT id
+       FROM members
+       WHERE gym_id = $1
+         AND (
+           (email <> '' AND lower(email) = lower($2))
+           OR ($3 <> '' AND lower(dni) = lower($3))
+         )
+       ORDER BY id
+       LIMIT 2`,
+      [params.gymId, params.email, params.dni],
+    );
+    if (candidates.length > 1) return { conflict: 'ambiguous' };
+
+    let memberId: number;
+    let reactivated = false;
+
+    if (candidates.length === 1) {
+      memberId = candidates[0]!.id;
       const taken = await queryOne<{ id: number }>(
-        `SELECT id FROM users WHERE gym_id = $1 AND member_id = $2 AND role = 'member' AND id <> $3`,
-        [input.toGymId, member.id, input.userId],
+        `SELECT id FROM users
+         WHERE gym_id = $1 AND member_id = $2 AND role = 'member'
+         LIMIT 1`,
+        [params.gymId, memberId],
       );
       if (taken) return { conflict: 'taken' };
+
+      // La ficha precargada por el gimnasio conserva sus datos; solo se reactiva.
       await execute(
-        `UPDATE members SET first_name = $1, last_name = $2, phone = $3, email = $4, dni = $5, updated_at = now()
-         WHERE id = $6 AND gym_id = $7`,
-        [input.firstName, input.lastName, input.phone || null, input.email, input.dni, member.id, input.toGymId],
+        "UPDATE members SET status = 'active', updated_at = now() WHERE id = $1 AND gym_id = $2",
+        [memberId, params.gymId],
       );
+      reactivated = true;
+    } else {
+      const inserted = await queryOne<{ id: number }>(
+        `INSERT INTO members (gym_id, first_name, last_name, email, dni, phone, status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'active')
+         RETURNING id`,
+        [
+          params.gymId,
+          params.firstName,
+          params.lastName,
+          params.email,
+          params.dni,
+          params.phone,
+        ],
+      );
+      memberId = inserted!.id;
     }
 
-    if (!member) return { conflict: 'notfound' };
-    await execute(`UPDATE users SET gym_id = $1, member_id = $2 WHERE id = $3`, [input.toGymId, member.id, input.userId]);
-    await execute(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, [input.userId]);
-    return { conflict: null, memberId: member.id };
+    await execute(
+      'UPDATE users SET gym_id = $1, member_id = $2, updated_at = now() WHERE id = $3',
+      [params.gymId, memberId, params.userId],
+    );
+
+    return { conflict: null, memberId, reactivated };
+  });
+}
+
+/**
+ * Da de baja al socio si tiene una cuota no anulada vigente hoy. Archiva la
+ * ficha y desvincula la cuenta sin revocar la sesión.
+ */
+export async function leaveGymForMember(params: {
+  userId: number;
+  memberId: number;
+  gymId: number;
+  today: string;
+}): Promise<{ conflict: 'not_linked' | 'no_membership' | null }> {
+  return transaction(async () => {
+    const user = await queryOne<{ id: number; gym_id: number | null; member_id: number | null }>(
+      'SELECT id, gym_id, member_id FROM users WHERE id = $1 FOR UPDATE',
+      [params.userId],
+    );
+    if (
+      !user ||
+      user.gym_id !== params.gymId ||
+      user.member_id !== params.memberId
+    ) {
+      return { conflict: 'not_linked' };
+    }
+
+    const membership = await queryOne<{ ok: number }>(
+      `SELECT 1 AS ok
+       FROM memberships
+       WHERE gym_id = $1 AND member_id = $2
+         AND status <> 'cancelled'
+         AND starts_on <= $3 AND ends_on >= $3
+       LIMIT 1`,
+      [params.gymId, params.memberId, params.today],
+    );
+    if (!membership) return { conflict: 'no_membership' };
+
+    await execute(
+      "UPDATE members SET status = 'archived', updated_at = now() WHERE id = $1 AND gym_id = $2",
+      [params.memberId, params.gymId],
+    );
+    await execute(
+      'UPDATE users SET gym_id = NULL, member_id = NULL, updated_at = now() WHERE id = $1',
+      [params.userId],
+    );
+
+    return { conflict: null };
+  });
+}
+
+/**
+ * Elimina la cuenta de autenticación si ya no tiene gimnasio. Las sesiones,
+ * dispositivos y tokens caen por `ON DELETE CASCADE`; la ficha archivada del
+ * socio y su historial quedan intactos.
+ */
+export async function deleteUnlinkedUser(userId: number): Promise<boolean> {
+  return transaction(async () => {
+    const row = await queryOne<{ id: number }>(
+      `DELETE FROM users
+       WHERE id = $1 AND gym_id IS NULL AND member_id IS NULL
+       RETURNING id`,
+      [userId],
+    );
+    return Boolean(row);
   });
 }
 

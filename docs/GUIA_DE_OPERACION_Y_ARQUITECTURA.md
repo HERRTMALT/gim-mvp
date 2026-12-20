@@ -2,7 +2,7 @@
 
 Documentación de referencia para entender **qué hace cada parte del proyecto, por qué está ahí y cómo ejecutarlo/detenerlo en cada entorno**.
 
-- **Última actualización de esta guía:** 18 de diciembre de 2026.
+- **Última actualización de esta guía:** 19 de diciembre de 2026.
 - **Última verificación operativa (Brevo y backups):** 12 de diciembre de 2026.
 - **Código fuente:** `/home/herrtmalt/gimnasio-mvp`.
 - **Documentos relacionados (orden recomendado):**
@@ -46,7 +46,7 @@ Sistema de gestión para gimnasios con operación multi-gimnasio.
 **Incluye (implementado)**
 - Login por email+contraseña, sesiones en DB (`sessions`) con cookie `gym_session` httpOnly, lockout por intentos, recuperación/cambio de contraseña.
 - Verificación por email para `admin`/`super_admin` al entrar desde un navegador nuevo; el navegador donde se pidió el login queda confiable para futuros ingresos. `member` no verifica.
-- Registro público de socio por `gymSlug` + contraseña de portal del gimnasio (con vinculación anti-duplicado).
+- Registro público de socio «cuenta primero» (sin datos de gimnasio) y elección posterior del gimnasio con su contraseña de portal; vinculación anti-duplicado por email/DNI, baja con cuota vigente y eliminación de cuenta conservando el historial archivado.
 - Socios, salud con consentimiento versionado, cuotas con precio histórico/anulación, rutinas versionadas (auto/manual) + PDF.
 - Entrenamiento semanal/mensual del socio (`workout_logs`).
 - Eventos e inscripciones.
@@ -219,7 +219,8 @@ El esquema real está en `supabase/migrations/*.sql` (el bundle usa `migrations.
 - Logout revoca la sesión (`POST /api/auth/logout`).
 - `/api/auth/me` devuelve el usuario autenticado y datos del gimnasio (rol, gym, flags).
 - Recuperación de contraseña por token de un uso (`/forgot-password` / `/reset-password`) y cambio de contraseña autenticado (`/api/auth/password`).
-- Registro público de socio (`/api/auth/register`) exige `gymSlug` + contraseña de portal del gimnasio; vincula cuenta existente por DNI/email sin duplicar socio.
+- Registro público de socio (`/api/auth/register`) crea la cuenta sin `gymSlug` ni contraseña de portal, con el perfil en `users`. Luego `GET /api/me/gyms` lista solo gimnasios con portal habilitado y acceso vigente y `POST /api/me/join-gym` (`{ gymId, portalPassword }`) vincula la cuenta al gimnasio elegido: reactiva una ficha existente por DNI/email sin duplicar socio, o la crea. El flujo de UI es `/register` → `/portal/elegir-gimnasio` (o `/portal` si ya tiene gimnasio).
+- Baja de gimnasio (`POST /api/me/leave-gym`): solo con cuota no anulada vigente (`starts_on <= hoy <= ends_on`); archiva `members`, desvincula `users.gym_id/member_id` y mantiene la sesión. Después el socio puede elegir otro gimnasio o eliminar su cuenta (`DELETE /api/me/account`, con contraseña actual y sin gimnasio), que borra el usuario y su auth en cascada pero conserva la ficha archivada y el historial. Auditoría: `member.joined_gym`, `member.left_gym`, `account.deleted`.
 - Protección: rate limit compartido en PostgreSQL (login/register/reset) + lockout persistido por cuenta (`failed_attempts`/`locked_until`).
 - Frontend: `AuthProvider` carga `/auth/me`, maneja `auth:unauthorized` y enruta por rol (`/`, `/portal`, `/general`, `/cambiar-contrasena`).
 
@@ -339,7 +340,7 @@ Códigos comunes: `UNAUTHORIZED`, `FORBIDDEN`, `CSRF`, `NOT_FOUND`, `VALIDATION_
 
 **Grupos principales**
 - `/api/auth/*`: login/logout/me/register/password reset/change-password, más `POST /login/verify` (confirmar el correo) y `GET /login/pending` (polling del navegador que pidió el login).
-- `/api/me/*` (member): perfil, rutina, entrenamiento, eventos, portal.
+- `/api/me/*` (member): perfil, rutinas, entrenamiento, eventos, portal; elección de gimnasio (`GET /gyms`, `POST /join-gym`, `POST /leave-gym`) y eliminación de cuenta (`DELETE /account`).
 - `/api/members/*` (admin): socios, cuotas, archivo, salud export/delete, merge/duplicados, quick-day-pass.
 - `/api/routines/*`, `/api/members/:memberId/routines/*`, `/api/exercises`: rutinas/PDF.
 - `/api/plans/*`, `/api/dashboard`, `/api/data/*`: planes, métricas, import/export.

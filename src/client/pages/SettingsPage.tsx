@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Check, BellRing, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Wallet, Zap, Building2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, BellRing, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Wallet, Zap, Building2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { GymAppearance, GymReminderSettings, Member, PaymentInfo, ThemeAccent } from '../../shared/types';
 import { THEME_ACCENT_LABELS } from '../../shared/types';
@@ -55,7 +56,8 @@ const MOTION_OPTIONS: { value: Motion; label: string }[] = [
 ];
 
 export function SettingsPage() {
-  const { gymTheme, gymAdminName, applyGymAppearance, user, logout } = useAuth();
+  const { gymTheme, gymAdminName, gymName, applyGymAppearance, user, logout, retryAuth } = useAuth();
+  const navigate = useNavigate();
   const { mode, setMode, contrast, setContrast, fontSize, setFontSize, motion, setMotion } =
     usePreferences();
   const queryClient = useQueryClient();
@@ -116,12 +118,28 @@ export function SettingsPage() {
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
-  const [joinForm, setJoinForm] = useState({ gymSlug: '', portalPassword: '', dni: '' });
-  const joinMutation = useMutation({
-    mutationFn: (input: typeof joinForm) => api<{ ok: boolean; gymName: string }>('/me/join-gym', { method: 'POST', body: input }),
+  const leaveMutation = useMutation({
+    mutationFn: () => api<{ ok: true }>('/me/leave-gym', { method: 'POST' }),
     onSuccess: async () => {
-      toast.success('Gimnasio cambiado. Iniciá sesión de nuevo.');
+      toast.success('Te diste de baja del gimnasio.');
+      await retryAuth();
+      navigate('/portal/elegir-gimnasio', { replace: true });
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const deleteMutation = useMutation({
+    mutationFn: () =>
+      api<{ ok: true }>('/me/account', {
+        method: 'DELETE',
+        body: { password: deletePassword },
+      }),
+    onSuccess: async () => {
+      toast.success('Tu cuenta fue eliminada.');
       await logout();
+      navigate('/login', { replace: true });
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
@@ -320,23 +338,84 @@ export function SettingsPage() {
         </Card>
       )}
 
-      {isMember && (
+      {isMember && user?.gymId !== null && (
         <Card>
           <CardHeader className="flex-row items-center gap-2">
             <Building2 className="h-5 w-5 text-emerald-600" />
-            <CardTitle>Cambiar de gimnasio</CardTitle>
+            <CardTitle>Mi gimnasio</CardTitle>
           </CardHeader>
           <CardDescription className="px-5 pt-2 sm:px-6">
-            Te mueve a otro gimnasio con la misma cuenta. Necesitás el slug y la contraseña del portal del nuevo gimnasio, y tu DNI. Se cerrará la sesión.
+            Estás en {gymName}. Para cambiarte de gimnasio, primero date de baja y después elegí
+            otro. Necesitás tener la cuota vigente.
           </CardDescription>
           <CardContent className="space-y-4 pt-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Slug del gimnasio" htmlFor="j-slug" hint="Te lo da el nuevo gimnasio."><Input id="j-slug" value={joinForm.gymSlug} onChange={(e) => setJoinForm((c) => ({ ...c, gymSlug: e.target.value }))} /></Field>
-              <Field label="Tu DNI" htmlFor="j-dni"><Input id="j-dni" value={joinForm.dni} onChange={(e) => setJoinForm((c) => ({ ...c, dni: e.target.value }))} /></Field>
-              <Field label="Contraseña del portal" htmlFor="j-pass" className="sm:col-span-2"><Input id="j-pass" type="password" value={joinForm.portalPassword} onChange={(e) => setJoinForm((c) => ({ ...c, portalPassword: e.target.value }))} /></Field>
-            </div>
-            <Button variant="outline" onClick={() => joinMutation.mutate(joinForm)} disabled={joinMutation.isPending || !joinForm.gymSlug.trim() || !joinForm.dni.trim() || !joinForm.portalPassword}>
-              {joinMutation.isPending ? 'Cambiando…' : 'Cambiar de gimnasio'}
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (window.confirm('¿Darte de baja del gimnasio? Tu ficha queda archivada con el historial.')) {
+                  leaveMutation.mutate();
+                }
+              }}
+              disabled={leaveMutation.isPending}
+            >
+              {leaveMutation.isPending ? 'Dándote de baja…' : 'Darme de baja'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isMember && user?.gymId === null && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <Building2 className="h-5 w-5 text-emerald-600" />
+            <CardTitle>Elegí tu gimnasio</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Todavía no pertenecés a un gimnasio. Elegí uno para ver tus rutinas, eventos y
+            entrenamiento.
+          </CardDescription>
+          <CardContent className="pt-4">
+            <Button onClick={() => navigate('/portal/elegir-gimnasio')}>Elegir gimnasio</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isMember && user?.gymId === null && (
+        <Card>
+          <CardHeader className="flex-row items-center gap-2">
+            <Trash2 className="h-5 w-5 text-rose-600" />
+            <CardTitle>Eliminar mi cuenta</CardTitle>
+          </CardHeader>
+          <CardDescription className="px-5 pt-2 sm:px-6">
+            Borra tu acceso. La ficha archivada del gimnasio y su historial se conservan. Esta
+            acción no se puede deshacer.
+          </CardDescription>
+          <CardContent className="space-y-4 pt-4">
+            <Field label="Contraseña actual" htmlFor="delete-password">
+              <Input
+                id="delete-password"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+              />
+            </Field>
+            <label className="flex items-start gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={deleteConfirmed}
+                onChange={(event) => setDeleteConfirmed(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-rose-600"
+              />
+              Entiendo que elimino mi cuenta y no podré volver a ingresar con este email.
+            </label>
+            <Button
+              variant="danger"
+              onClick={() => deleteMutation.mutate()}
+              disabled={deleteMutation.isPending || !deletePassword || !deleteConfirmed}
+            >
+              <Trash2 className="h-4 w-4" />
+              {deleteMutation.isPending ? 'Eliminando…' : 'Eliminar cuenta'}
             </Button>
           </CardContent>
         </Card>

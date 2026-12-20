@@ -21,7 +21,13 @@ import {
 } from '../src/server/domain/routines/engine';
 import { EXERCISES } from '../src/server/domain/routines/exercises';
 import type { RoutineInput } from '../src/shared/types';
-import { membersQuerySchema, paginationSchema, registerSchema } from '../src/shared/schemas';
+import {
+  deleteAccountSchema,
+  joinGymSchema,
+  membersQuerySchema,
+  paginationSchema,
+  registerSchema,
+} from '../src/shared/schemas';
 
 const baseInput: RoutineInput = {
   goal: 'general_health',
@@ -232,18 +238,25 @@ describe('generador de rutinas', () => {
 
 describe('esquema de alta pública', () => {
   const valid = {
-    gymSlug: 'mi-gimnasio',
     firstName: 'Ana',
     lastName: 'Gómez',
     email: 'ana@example.com',
     password: 'clave-segura-123',
-    portalPassword: 'portal-clave',
   };
 
-  it('exige un gymSlug explícito y válido', () => {
+  it('crea la cuenta sin datos de gimnasio y exige nombre, email y contraseña', () => {
     expect(registerSchema.safeParse(valid).success).toBe(true);
-    expect(registerSchema.safeParse({ ...valid, gymSlug: undefined }).success).toBe(false);
-    expect(registerSchema.safeParse({ ...valid, gymSlug: 'con espacios' }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, firstName: '' }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, email: 'no-es-email' }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, password: 'corta' }).success).toBe(false);
+  });
+
+  it('valida la unión a un gimnasio y la eliminación de cuenta', () => {
+    expect(joinGymSchema.safeParse({ gymId: 3, portalPassword: 'x' }).success).toBe(true);
+    expect(joinGymSchema.safeParse({ gymId: 0, portalPassword: 'x' }).success).toBe(false);
+    expect(joinGymSchema.safeParse({ gymId: 3, portalPassword: '' }).success).toBe(false);
+    expect(deleteAccountSchema.safeParse({ password: 'actual' }).success).toBe(true);
+    expect(deleteAccountSchema.safeParse({ password: '' }).success).toBe(false);
   });
 });
 

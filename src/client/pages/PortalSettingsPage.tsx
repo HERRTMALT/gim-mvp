@@ -58,9 +58,7 @@ export function PortalSettingsPage() {
   }
 
   const settings = settingsQuery.data;
-  const registerUrl = settings.slug
-    ? `${window.location.origin}/register?gym=${encodeURIComponent(settings.slug)}`
-    : '';
+  const registerUrl = `${window.location.origin}/register`;
 
   async function copyRegisterUrl() {
     if (!registerUrl) return;
@@ -94,8 +92,8 @@ export function PortalSettingsPage() {
           </Alert>
         )}
         <CardDescription className="px-5 pt-2 sm:px-6">
-          Los socios crean su cuenta desde la pantalla pública y validan el alta con esta
-          contraseña. Cambiala sin afectar a las cuentas ya creadas.
+          Los socios crean su cuenta desde la pantalla pública y eligen este gimnasio ingresando
+          esta contraseña. Cambiala sin afectar a las cuentas ya creadas.
         </CardDescription>
         <CardContent className="space-y-4 pt-4">
           <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
@@ -139,22 +137,18 @@ export function PortalSettingsPage() {
             {mutation.isPending ? 'Guardando…' : 'Guardar cambios'}
           </Button>
 
-          {settings.slug && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium text-slate-900">
-                    Código del gimnasio: <code className="font-mono text-xs">{settings.slug}</code>
-                  </p>
-                  <p className="mt-1 break-all text-xs text-slate-500">{registerUrl}</p>
-                </div>
-                <Button type="button" variant="outline" size="sm" onClick={copyRegisterUrl}>
-                  <Copy className="h-4 w-4" />
-                  Copiar enlace
-                </Button>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-medium text-slate-900">Enlace de alta de socios</p>
+                <p className="mt-1 break-all text-xs text-slate-500">{registerUrl}</p>
               </div>
+              <Button type="button" variant="outline" size="sm" onClick={copyRegisterUrl}>
+                <Copy className="h-4 w-4" />
+                Copiar enlace
+              </Button>
             </div>
-          )}
+          </div>
         </CardContent>
       </Card>
     </div>

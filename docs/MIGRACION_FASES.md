@@ -2,7 +2,7 @@
 
 **Propósito:** dejar constancia del avance real de la migración multi-usuario y de las fases que faltan, para que cualquier sesión nueva sepa qué está hecho, qué no y con qué criterios continuar.
 
-**Última actualización:** 18 de diciembre de 2026.
+**Última actualización:** 19 de diciembre de 2026.
 
 > Este archivo manda sobre el estado de la migración. `docs/DOCUMENTACION_TECNICA.md` describe el diseño objetivo, pero algunas secciones quedaron desactualizadas (ver «Reglas de lectura»).
 
@@ -30,7 +30,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
   - `super_admin` (Admin general): panel `/general`, lista gimnasios y crea gim-admins. No accede a datos de socios.
   - `admin` (Admin de gimnasio): panel completo de su gimnasio.
   - `member` (Socio): portal con sus rutinas y cuota.
-- Registro público de socios validado con la contraseña única del gimnasio (`gyms.member_portal_password_hash`), configurable por el gim-admin en `/portal-socios`.
+- Registro público de socios «cuenta primero»: crea la cuenta sin gimnasio; después el socio elige un gimnasio con portal habilitado (`/portal/elegir-gimnasio`) e ingresa la contraseña única del gimnasio (`gyms.member_portal_password_hash`), configurable por el gim-admin en `/portal-socios`.
 - Scope por gimnasio con `AsyncLocalStorage` (`runWithTenant`). Los repositorios siguen llamando a `getDefaultGymId()`, que ahora resuelve el gimnasio del actor autenticado.
 - Seed idempotente: el dueño actual pasa a `admin` del gimnasio por defecto; `super_admin` opcional por entorno.
 - API: `/api/auth/*`, `/api/me/*`, `/api/general/*`, `/api/gym/portal`.
@@ -45,7 +45,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 
 ### Atajos conscientes / deuda de Fase 1
 
-- El alta de socio apuntaba al gimnasio por defecto (`GYM_SLUG`). **Resuelto el 11/12/2026 (B1):** `POST /api/auth/register` exige `gymSlug` explícito (`findGymPortalBySlug`), `RegisterPage` toma el slug (o `?gym=<slug>`), `PortalSettingsPage` muestra código y enlace compartible, y `tests/api.test.ts` verifica aislamiento entre dos gimnasios.
+- El alta de socio apuntaba al gimnasio por defecto (`GYM_SLUG`). **Resuelto el 11/12/2026 (B1)** con `gymSlug` explícito y **actualizado el 19/12/2026** a registro «cuenta primero» sin slug: la cuenta se crea sin gimnasio y el socio elige uno desde `/portal/elegir-gimnasio` con la contraseña del portal. `PortalSettingsPage` muestra el enlace público `/register` y la contraseña del portal; `tests/api.test.ts` verifica el flujo y el aislamiento entre dos gimnasios.
 - No hay reseteo de contraseña ni invitaciones.
 - `audit_logs` existe en el esquema pero todavía no se escribe.
 - El rate limit por IP usa un store compartido en PostgreSQL desde el 13/12/2026 (B4); antes era por instancia en serverless. El lockout por cuenta es persistente.
@@ -69,7 +69,10 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 
 ### Entregado
 
-- **Vinculación del alta.** Al registrarse se busca un socio del gimnasio por email o DNI. Si existe uno sin cuenta, se asocia el `user` sin duplicar `members`; si ya tiene cuenta o los datos coinciden con más de un socio, responde `CONFLICT` con mensaje claro.
+- **Cuenta independiente del gimnasio (19/12/2026).** `POST /api/auth/register` crea la cuenta sin gimnasio y sin `gymSlug`; el perfil vive en `users` (`first_name`, `last_name`, `dni`, `phone`). El socio inicia sesión, edita su perfil y elige un gimnasio en `/portal/elegir-gimnasio` (`GET /api/me/gyms`, `POST /api/me/join-gym` con `{ gymId, portalPassword }`). El picker solo lista gimnasios con portal habilitado y acceso vigente. Al unirse se reactiva/vincula una ficha existente por email o DNI sin duplicarla, o se crea; fichas ambiguas o ya vinculadas a otra cuenta dan `CONFLICT`.
+- **Baja y eliminación de cuenta (19/12/2026).** `POST /api/me/leave-gym` exige una cuota no anulada vigente (`starts_on <= hoy <= ends_on`), archiva la ficha del gimnasio y desvincula la cuenta sin revocar la sesión. `DELETE /api/me/account` exige contraseña actual y no pertenecer a un gimnasio; borra `users` (sesiones/dispositivos/tokens en cascada) y conserva las fichas archivadas y todo el historial. Audita `member.joined_gym`, `member.left_gym` y `account.deleted` sin contraseñas ni datos de salud.
+- **Migración** `supabase/migrations/20261219000000_member_account_independent.sql`.
+- **Vinculación al unirse a un gimnasio.** Se busca un socio del gimnasio destino por email o DNI. Si existe uno sin cuenta, se asocia el `user` y se reactiva sin duplicar `members`; si ya tiene cuenta o los datos coinciden con más de un socio, responde `CONFLICT` con mensaje claro.
 - **Reseteo de contraseña.**
   - Tabla `password_reset_tokens` (`user_id`, `token_hash` sha256, `expires_at` 1 h, `used_at`).
   - Endpoints `POST /api/auth/password-reset` (respuesta genérica, sin revelar si el email existe) y `POST /api/auth/password-reset/confirm` (token de un solo uso).
@@ -92,7 +95,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 
 ### Atajos conscientes / deuda de Fase 2
 
-- No hay flujo de invitación separado: crear cuenta sigue siendo por alta pública con la contraseña del gimnasio. El reseteo cubre la recuperación.
+- No hay flujo de invitación separado: crear cuenta es registro público «cuenta primero» y la unión al gimnasio usa la contraseña de su portal. El reseteo cubre la recuperación.
 - **Falta autenticar un dominio propio en Brevo.** Hoy el envío funciona con el dominio compartido de Brevo; el dominio propio es una mejora de entregabilidad/reputación, no un bloqueante funcional.
 - El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». En producción el proveedor de email es obligatorio, así que el enlace siempre puede salir.
 - El reseteo responde igual exista o no la cuenta, pero el tiempo de respuesta puede variar. Suficiente para el alcance actual.
@@ -109,6 +112,8 @@ npm test
 TEST_DATABASE_URL='postgres://.../gimnasio_test' npm test
 npm run build
 ```
+
+Verificación 19/12/2026 contra PostgreSQL de prueba: **94/94 tests OK** (62 de API), incluidos picker de gimnasios, unión/vinculación por email o DNI, conflictos, baja con cuota vigente, cambio de gimnasio, eliminación de cuenta con borrado en cascada y auditoría. `npm run typecheck` y `npm run build` OK.
 
 ---
 

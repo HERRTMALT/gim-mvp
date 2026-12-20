@@ -10,11 +10,17 @@ export type UserRow = {
   password_hash: string;
   role: Role;
   member_id: number | null;
+  first_name: string;
+  last_name: string;
+  dni: string;
+  phone: string;
   status: 'active' | 'disabled';
   must_change_password: boolean;
   failed_attempts: number;
   locked_until: string | Date | null;
   last_login_at: string | Date | null;
+  created_at: string | Date;
+  updated_at: string | Date;
   gym_name: string | null;
   gym_phone: string | null;
   gym_theme: ThemeAccent | null;
@@ -25,17 +31,6 @@ export type UserRow = {
   gym_monthly_price_cents: number | null;
   gym_paid_until: string | Date | null;
   gym_grace_days: number | null;
-};
-
-export type GymPortalRow = {
-  id: number;
-  status: 'trial' | 'active' | 'suspended';
-  plan: 'basic' | 'premium';
-  member_portal_enabled: boolean;
-  member_portal_password_hash: string;
-  monthly_price_cents: number;
-  paid_until: string | Date | null;
-  grace_days: number;
 };
 
 const USER_SELECT = `
@@ -109,75 +104,20 @@ export function registerFailedAttempt(
   );
 }
 
-export function findGymPortalBySlug(slug: string): Promise<GymPortalRow | undefined> {
-  return queryOne<GymPortalRow>(
-    `SELECT id, status, plan, member_portal_enabled, member_portal_password_hash,
-            monthly_price_cents, paid_until, grace_days
-     FROM gyms WHERE lower(slug) = lower($1)`,
-    [slug],
-  );
-}
-
-export async function createMemberAccount(
-  gymId: number,
+/** Crea la cuenta de socio sin gimnasio: el perfil queda en `users`. */
+export async function createMemberUser(
   input: RegisterInput,
   passwordHash: string,
 ): Promise<number> {
-  return transaction(async () => {
-    const member = await queryOne<{ id: number }>(
-      `INSERT INTO members (gym_id, first_name, last_name, email, dni, phone)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id`,
-      [gymId, input.firstName, input.lastName, input.email, input.dni, input.phone],
-    );
-
-    await queryOne(
-      `INSERT INTO users (gym_id, email, password_hash, role, member_id, status, must_change_password)
-       VALUES ($1, $2, $3, 'member', $4, 'active', false)
-       RETURNING id`,
-      [gymId, input.email, passwordHash, member!.id],
-    );
-
-    return member!.id;
-  });
-}
-
-/**
- * Socios del gimnasio que coinciden por email o DNI, con o sin cuenta.
- * Se limita a 2 filas: alcanza para detectar datos ambiguos sin traer de más.
- */
-export function findMemberAccountCandidates(
-  gymId: number,
-  email: string,
-  dni: string,
-): Promise<Array<{ id: number; has_account: boolean }>> {
-  return queryAll<{ id: number; has_account: boolean }>(
-    `SELECT m.id,
-            EXISTS (
-              SELECT 1 FROM users u WHERE u.gym_id = m.gym_id AND u.member_id = m.id
-            ) AS has_account
-     FROM members m
-     WHERE m.gym_id = $1
-       AND (
-         (m.email <> '' AND lower(m.email) = lower($2))
-         OR ($3 <> '' AND m.dni = $3)
-       )
-     LIMIT 2`,
-    [gymId, email, dni],
+  const row = await queryOne<{ id: number }>(
+    `INSERT INTO users (
+       email, password_hash, role, status, must_change_password,
+       first_name, last_name, dni, phone
+     ) VALUES ($1, $2, 'member', 'active', false, $3, $4, $5, $6)
+     RETURNING id`,
+    [input.email, passwordHash, input.firstName, input.lastName, input.dni, input.phone],
   );
-}
-
-export async function createAccountForMember(
-  gymId: number,
-  memberId: number,
-  email: string,
-  passwordHash: string,
-): Promise<void> {
-  await execute(
-    `INSERT INTO users (gym_id, email, password_hash, role, member_id, status, must_change_password)
-     VALUES ($1, $2, $3, 'member', $4, 'active', false)`,
-    [gymId, email, passwordHash, memberId],
-  );
+  return row!.id;
 }
 
 export function findUserById(id: number): Promise<UserRow | undefined> {

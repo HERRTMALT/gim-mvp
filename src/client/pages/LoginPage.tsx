@@ -58,7 +58,7 @@ export function LoginPage() {
         if (result.verified && result.user) {
           await retryAuth();
           toast.success('Bienvenido');
-          navigate(homePathForRole(result.user.role), { replace: true });
+          navigate(homePathForRole(result.user.role, result.user.gymId), { replace: true });
           return;
         }
       } catch {
@@ -93,7 +93,7 @@ export function LoginPage() {
         return;
       }
       toast.success('Bienvenido');
-      navigate(homePathForRole(authenticatedUser.role), { replace: true });
+      navigate(homePathForRole(authenticatedUser.role, authenticatedUser.gymId), { replace: true });
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 429) {
@@ -111,7 +111,7 @@ export function LoginPage() {
   });
 
   if (status === 'authenticated' && user) {
-    return <Navigate to={homePathForRole(user.role)} replace />;
+    return <Navigate to={homePathForRole(user.role, user.gymId)} replace />;
   }
 
   return (

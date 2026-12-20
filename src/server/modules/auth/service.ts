@@ -12,14 +12,11 @@ import {
   completePasswordReset,
   consumeLoginChallenge,
   consumePasswordResetToken,
-  createAccountForMember,
   createLoginChallenge,
-  createMemberAccount,
+  createMemberUser,
   createPasswordResetToken,
   createSession,
   createTrustedDevice,
-  findGymPortalBySlug,
-  findMemberAccountCandidates,
   findSessionUser,
   findTrustedDevice,
   findLoginChallengeByHash,
@@ -69,7 +66,12 @@ function waitSeconds(until: string | Date | null): number {
 
 function assertGymAccess(row: UserRow): void {
   if (row.role === 'super_admin') return;
-  if (!row.gym_id) throw new UnauthorizedError('La cuenta no tiene gimnasio asignado');
+  if (!row.gym_id) {
+    // Cuenta de socio creada antes de elegir gimnasio: puede iniciar sesión
+    // para ver su perfil, elegir gimnasio o eliminar su cuenta.
+    if (row.role === 'member' && row.member_id === null) return;
+    throw new UnauthorizedError('La cuenta no tiene gimnasio asignado');
+  }
   const reason = gymAccessBlockedReason(
     {
       status: row.gym_status ?? 'suspended',
@@ -275,6 +277,9 @@ export async function authenticate(token: string): Promise<AuthUser | null> {
   const row = await findSessionUser(hashToken(token));
   if (!row || row.status !== 'active') return null;
   if (row.role === 'super_admin') return toAuthUser(row);
+  if (row.role === 'member' && row.gym_id === null && row.member_id === null) {
+    return toAuthUser(row);
+  }
   if (!row.gym_id) return null;
   const reason = gymAccessBlockedReason(
     {
@@ -295,44 +300,14 @@ export async function logout(token: string): Promise<void> {
 }
 
 export async function registerMember(input: RegisterInput): Promise<void> {
-  const gym = await findGymPortalBySlug(input.gymSlug);
-  if (!gym) throw new NotFoundError('Gimnasio no encontrado');
-  const reason = gymAccessBlockedReason(
-    { status: gym.status, monthly_price_cents: gym.monthly_price_cents, paid_until: gym.paid_until, grace_days: gym.grace_days },
-    isoDate(new Date()),
-  );
-  if (reason) throw new UnauthorizedError(reason);
-  if (!gym.member_portal_enabled || !gym.member_portal_password_hash) {
-    throw new ConflictError('El alta de socios no está habilitada');
-  }
-  if (!verifyPassword(input.portalPassword, gym.member_portal_password_hash)) {
-    throw new UnauthorizedError('La contraseña del gimnasio es incorrecta');
-  }
   if (await findUserByEmail(input.email)) {
     throw new ConflictError('Ese email ya está registrado');
   }
 
-  const candidates = await findMemberAccountCandidates(gym.id, input.email, input.dni);
-  if (candidates.length > 1) {
-    throw new ConflictError(
-      'Hay más de un socio con esos datos. Pedile al gimnasio que revise tu ficha.',
-    );
-  }
-  if (candidates[0]?.has_account) {
-    throw new ConflictError(
-      'Ese socio ya tiene una cuenta. Ingresá con tu contraseña o recuperala.',
-    );
-  }
-
   try {
-    if (candidates.length === 1) {
-      // El gimnasio ya cargó al socio: se vincula la cuenta sin duplicarlo.
-      await createAccountForMember(gym.id, candidates[0].id, input.email, hashPassword(input.password));
-    } else {
-      await createMemberAccount(gym.id, input, hashPassword(input.password));
-    }
+    await createMemberUser(input, hashPassword(input.password));
   } catch (error) {
-    // Violación de un índice único (email o vínculo simultáneo).
+    // Violación del índice único de email (registro simultáneo).
     if ((error as { code?: string }).code === '23505') {
       throw new ConflictError('Ese email ya está registrado');
     }

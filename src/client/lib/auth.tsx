@@ -33,9 +33,9 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function homePathForRole(role: Role): string {
+export function homePathForRole(role: Role, gymId: number | null = null): string {
   if (role === 'super_admin') return '/general';
-  if (role === 'member') return '/portal';
+  if (role === 'member') return gymId === null ? '/portal/elegir-gimnasio' : '/portal';
   return '/';
 }
 

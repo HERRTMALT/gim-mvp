@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { CalendarCheck, CalendarDays, LayoutDashboard, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, CalendarDays, Building2, LayoutDashboard, LogOut, Settings } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { BrandLogo } from './Brand';
@@ -8,27 +8,38 @@ import { BrandLogo } from './Brand';
 export function MemberLayout() {
   const { gymName, user, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const hasGym = Boolean(user?.gymId);
 
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link to="/portal" className="flex min-w-0 items-center gap-3 text-slate-900">
+          <Link to={hasGym ? '/portal' : '/portal/elegir-gimnasio'} className="flex min-w-0 items-center gap-3 text-slate-900">
             <BrandLogo className="h-10 w-40 max-w-[200px] sm:h-11 sm:w-44" />
             <span className="hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
-            <p className="hidden truncate text-xs font-medium tracking-wide text-slate-500 sm:block">{gymName}</p>
+            <p className="hidden truncate text-xs font-medium tracking-wide text-slate-500 sm:block">
+              {hasGym ? gymName : 'Cuenta de socio'}
+            </p>
           </Link>
 
           <div className="flex items-center gap-1">
-            <NavLink to="/portal" end className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
-              <LayoutDashboard className="h-4 w-4" /> Mis rutinas
-            </NavLink>
-            <NavLink to="/portal/entrenamiento" className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
-              <CalendarCheck className="h-4 w-4" /> Entrenamiento
-            </NavLink>
-            <NavLink to="/portal/eventos" className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
-              <CalendarDays className="h-4 w-4" /> Eventos
-            </NavLink>
+            {hasGym ? (
+              <>
+                <NavLink to="/portal" end className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
+                  <LayoutDashboard className="h-4 w-4" /> Mis rutinas
+                </NavLink>
+                <NavLink to="/portal/entrenamiento" className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
+                  <CalendarCheck className="h-4 w-4" /> Entrenamiento
+                </NavLink>
+                <NavLink to="/portal/eventos" className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
+                  <CalendarDays className="h-4 w-4" /> Eventos
+                </NavLink>
+              </>
+            ) : (
+              <NavLink to="/portal/elegir-gimnasio" className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
+                <Building2 className="h-4 w-4" /> Elegir gimnasio
+              </NavLink>
+            )}
             <NavLink to="/portal/ajustes" className={({ isActive }) => cn('hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition sm:flex', isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
               <Settings className="h-4 w-4" /> Ajustes
             </NavLink>
@@ -40,9 +51,13 @@ export function MemberLayout() {
         </div>
         <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2 sm:hidden">
           {[
-            { to: '/portal', label: 'Rutinas', end: true, icon: LayoutDashboard },
-            { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false, icon: CalendarCheck },
-            { to: '/portal/eventos', label: 'Eventos', end: false, icon: CalendarDays },
+            ...(hasGym
+              ? [
+                  { to: '/portal', label: 'Rutinas', end: true, icon: LayoutDashboard },
+                  { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false, icon: CalendarCheck },
+                  { to: '/portal/eventos', label: 'Eventos', end: false, icon: CalendarDays },
+                ]
+              : [{ to: '/portal/elegir-gimnasio', label: 'Elegir gimnasio', end: false, icon: Building2 }]),
             { to: '/portal/ajustes', label: 'Ajustes', end: false, icon: Settings },
           ].map((item) => {
             const Icon = item.icon;

@@ -2,7 +2,7 @@
 
 **Propósito:** listar lo que falta implementar antes de ofrecer el panel a gimnasios reales, con criterio de terminado por ítem, para que cualquier sesión nueva sepa qué atacar y cómo verificarlo.
 
-**Última actualización:** 15 de diciembre de 2026 (B5 CI verde confirmado; verificación de ítems I).
+**Última actualización:** 19 de diciembre de 2026 (cuenta de socio independiente del gimnasio y verificación de B1 actualizada).
 
 > Este archivo cubre **implementación faltante de producto**, no el estado de la migración. El estado por fases y la deuda ya asumida están en `docs/MIGRACION_FASES.md`; la operación y el despliegue, en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`. Si un ítem choca con una decisión ya tomada, manda `MIGRACION_FASES.md`.
 
@@ -24,15 +24,20 @@ Todo lo que sigue es necesario; el orden está al final.
 
 ## Bloqueantes
 
-### B1 — Alta de socio atada a un solo gimnasio (HECHO)
+### B1 — Alta de socio y elección de gimnasio (HECHO)
 
-- **Problema:** el registro público resolvía el gimnasio con `GYM_SLUG` (`src/server/infra/db/tenant.ts`), así que un socio podía quedar en el gimnasio equivocado.
-- **Dónde:** `src/shared/schemas.ts`, `src/server/modules/auth/` (registro por `slug`), `src/server/modules/gym/` (`slug` en portal), `src/client/pages/RegisterPage.tsx`, `src/client/pages/PortalSettingsPage.tsx`.
+- **Problema:** el registro público dependía de un `gymSlug` y ataba la cuenta a un solo gimnasio.
+- **Dónde:** `src/shared/schemas.ts`, `src/server/modules/auth/`, `src/server/modules/me/`, `src/server/modules/gym/`, `src/client/pages/RegisterPage.tsx`, `src/client/pages/MemberGymPickerPage.tsx`, `src/client/pages/SettingsPage.tsx`, `src/client/pages/PortalSettingsPage.tsx`.
+- **Solución (19/12/2026):** registro público «cuenta primero» sin `gymSlug` ni contraseña de portal; después el socio elige un gimnasio con portal activo (`/portal/elegir-gimnasio`) e ingresa solo la contraseña de su portal. Al unirse se busca una ficha existente por email o DNI y se reactiva/vincula sin duplicar (o se crea si no existe); si hay datos ambiguos o la ficha ya tiene cuenta responde `CONFLICT`. La baja exige una cuota no anulada vigente (`starts_on <= hoy <= ends_on`), archiva la ficha y desvincula la cuenta sin revocar la sesión; la eliminación de cuenta exige contraseña actual y no tener gimnasio, y borra el usuario/sesiones mientras conserva la ficha archivada y su historial.
 - **Terminado cuando:**
-  - [x] El alta recibe gimnasio explícito (`gymSlug` obligatorio en `registerSchema`, prellenado opcional con `/register?gym=<slug>`) y no usa el default (`findGymPortalBySlug`). Hecho el 11/12/2026.
-  - [x] Si ya existe un socio con ese DNI/email en el gimnasio, el alta no duplica (`findMemberAccountCandidates` vincula la cuenta sin duplicar `members`). Verificado en `tests/api.test.ts`.
-  - [x] Test de integración: dos gimnasios, un alta cada uno, cada socio queda en el suyo (`aísla el alta pública entre dos gimnasios por slug` en `tests/api.test.ts`).
-- **Verificación 12/12/2026:** `npm run test:api` contra PostgreSQL de prueba: **55/55 tests OK**. Incluye alta por slug, rechazo de slug inexistente, vinculación sin duplicado y aislamiento entre dos gimnasios. No cubre el alta de un gimnasio nuevo: eso sigue siendo manual (B7).
+  - [x] El alta no usa el gimnasio por defecto ni exige slug/contraseña de gimnasio; la cuenta puede existir sin gimnasio y editar su perfil. Verificado en `tests/api.test.ts`.
+  - [x] El picker lista solo gimnasios con portal habilitado y acceso vigente (excluye suspendidos y licencia vencida). `join-gym` valida la contraseña del portal elegido.
+  - [x] La unión vincula/reactiva una ficha existente por email o DNI sin duplicar `members`; rechaza fichas ambiguas o con cuenta existente.
+  - [x] La baja exige cuota vigente no anulada, archiva `members`, desvincula `users` y mantiene la sesión; el flujo permite luego unirse a otro gimnasio o eliminar la cuenta.
+  - [x] Eliminar cuenta exige contraseña y ausencia de gimnasio; borra `users` (y en cascada sesiones/dispositivos/tokens) conservando ficha archivada e historial.
+  - [x] Auditoría `member.joined_gym`, `member.left_gym` y `account.deleted` sin contraseñas ni datos de salud.
+  - [x] Test de integración: aislamiento entre dos gimnasios, reagrupación por email/DNI, bloqueos y eliminación (`cuenta de socio independiente: elegir, cambiar de gimnasio y eliminar` en `tests/api.test.ts`).
+- **Verificación 19/12/2026:** `npm run test:api` contra PostgreSQL de prueba: **94/94 tests OK** (62 de API). `npm run typecheck` y `npm run build` OK. Migración `supabase/migrations/20261219000000_member_account_independent.sql` embebida con `npm run migrations:generate`. No cubre el alta de un gimnasio nuevo: eso sigue siendo manual (B7).
 
 ### B2 — Recuperación de contraseña con Brevo (FUNCIONAL; FALTA DOMINIO PROPIO)
 

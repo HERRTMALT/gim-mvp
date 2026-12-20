@@ -1,29 +1,25 @@
 import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, KeyRound, UserPlus } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
-import { useAuth } from '../lib/auth';
+import { homePathForRole, useAuth } from '../lib/auth';
 import { Alert, Button, Field, Input } from '../components/ui';
 import { BrandMark } from '../components/Brand';
 
 type RegisterValues = {
-  gymSlug: string;
   firstName: string;
   lastName: string;
   email: string;
   dni: string;
   phone: string;
-  portalPassword: string;
   password: string;
 };
 
 export function RegisterPage() {
-  const { gymName } = useAuth();
+  const { gymName, login } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const initialGymSlug = (searchParams.get('gym') ?? '').trim();
 
   const {
     register,
@@ -31,23 +27,28 @@ export function RegisterPage() {
     formState: { errors },
   } = useForm<RegisterValues>({
     defaultValues: {
-      gymSlug: initialGymSlug,
       firstName: '',
       lastName: '',
       email: '',
       dni: '',
       phone: '',
-      portalPassword: '',
       password: '',
     },
   });
 
   const mutation = useMutation({
-    mutationFn: (values: RegisterValues) =>
-      api('/auth/register', { method: 'POST', body: values }),
-    onSuccess: () => {
-      toast.success('Cuenta creada. Ya podés ingresar.');
-      navigate('/login', { replace: true });
+    mutationFn: async (values: RegisterValues) => {
+      await api('/auth/register', { method: 'POST', body: values });
+      return login(values.email, values.password);
+    },
+    onSuccess: (authenticatedUser) => {
+      if (!authenticatedUser) {
+        toast.success('Cuenta creada. Ya podés ingresar.');
+        navigate('/login', { replace: true });
+        return;
+      }
+      toast.success('Cuenta creada. Elegí tu gimnasio.');
+      navigate(homePathForRole(authenticatedUser.role, authenticatedUser.gymId), { replace: true });
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
@@ -78,14 +79,14 @@ export function RegisterPage() {
             <span className="block text-slate-300">con tu cuenta propia.</span>
           </h2>
           <p className="mt-6 text-base leading-relaxed text-slate-400">
-            Creá tu acceso para ver rutinas, eventos y seguimiento. El gimnasio valida tu alta con
-            una contraseña única.
+            Creá tu acceso para ver rutinas, eventos y seguimiento. Después elegís tu gimnasio con
+            la contraseña que te entregaron.
           </p>
           <div className="mt-10 space-y-4 text-sm text-slate-300">
             {[
-              'Usá el código del gimnasio que te entregaron.',
-              'Completá tus datos tal como están registrados.',
-              'Elegí una contraseña personal para ingresar.',
+              'Creá tu cuenta con tus datos personales.',
+              'Elegí tu gimnasio e ingresá su contraseña de alta.',
+              'Entrá a tus rutinas, eventos y seguimiento.',
             ].map((item, i) => (
               <div key={item} className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/10 text-[11px] font-semibold text-emerald-300 ring-1 ring-white/10">
@@ -121,8 +122,8 @@ export function RegisterPage() {
                 Crear cuenta de socio
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-slate-500">
-                Pedile al gimnasio la contraseña de alta. Con ese dato creás tu cuenta y accedés a
-                tus rutinas.
+                Creá tu cuenta. En el siguiente paso elegís tu gimnasio con la contraseña de alta
+                que te entregaron.
               </p>
             </div>
 
@@ -131,20 +132,6 @@ export function RegisterPage() {
               onSubmit={handleSubmit((values) => mutation.mutate(values))}
               noValidate
             >
-              <Field
-                label="Código del gimnasio (slug)"
-                htmlFor="gymSlug"
-                error={errors.gymSlug?.message}
-                hint="Te lo da el gimnasio o viene en tu enlace de alta."
-                required
-              >
-                <Input
-                  id="gymSlug"
-                  autoComplete="off"
-                  placeholder="ej. mi-gimnasio"
-                  {...register('gymSlug', { required: 'Ingresá el código del gimnasio' })}
-                />
-              </Field>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Nombre" htmlFor="firstName" error={errors.firstName?.message} required>
@@ -183,21 +170,6 @@ export function RegisterPage() {
               </div>
 
               <Field
-                label="Contraseña del gimnasio"
-                htmlFor="portalPassword"
-                error={errors.portalPassword?.message}
-                hint="Te la entrega el gimnasio para validar tu alta."
-                required
-              >
-                <Input
-                  id="portalPassword"
-                  type="password"
-                  autoComplete="off"
-                  {...register('portalPassword', { required: 'Ingresá la contraseña del gimnasio' })}
-                />
-              </Field>
-
-              <Field
                 label="Tu contraseña"
                 htmlFor="password"
                 error={errors.password?.message}
@@ -216,10 +188,7 @@ export function RegisterPage() {
               </Field>
 
               <Alert variant="info">
-                <span className="inline-flex items-center gap-1.5">
-                  <KeyRound className="h-4 w-4" />
-                  El gimnasio valida tu alta con su contraseña única.
-                </span>
+                Después de crear tu cuenta vas a elegir tu gimnasio.
               </Alert>
 
               <Button type="submit" size="lg" className="w-full" disabled={mutation.isPending}>
