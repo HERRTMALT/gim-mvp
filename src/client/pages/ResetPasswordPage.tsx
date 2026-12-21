@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import { Alert, Button, Card, Field, Input } from '../components/ui';
 import { BrandMark } from '../components/Brand';
+import { LegalLinks } from '../components/LegalLinks';
 
 type Values = { password: string; confirmPassword: string };
 
@@ -102,6 +103,9 @@ export function ResetPasswordPage() {
           </form>
         )}
         </Card>
+        <div className="mt-6 flex justify-center text-xs text-slate-300">
+          <LegalLinks audience="public" />
+        </div>
       </div>
     </div>
   );

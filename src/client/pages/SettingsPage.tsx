@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import { Check, BellRing, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Wallet, Zap, Building2, Trash2 } from 'lucide-react';
+import { Check, BellRing, FileText, LogOut, Monitor, Moon, Palette, Save, Sun, Type, User, Wallet, Zap, Building2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { GymAppearance, GymReminderSettings, Member, PaymentInfo, ThemeAccent } from '../../shared/types';
 import { THEME_ACCENT_LABELS } from '../../shared/types';
@@ -22,6 +22,7 @@ import {
   Input,
   PageHeader,
 } from '../components/ui';
+import { LegalLinks } from '../components/LegalLinks';
 import { LogoutConfirm } from '../components/LogoutConfirm';
 
 const ACCENT_SWATCHES: Record<ThemeAccent, string> = {
@@ -527,6 +528,26 @@ export function SettingsPage() {
             </div>
             <p className="text-xs text-slate-500">Reducidas desactiva transiciones y animaciones.</p>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center gap-2">
+          <FileText className="h-5 w-5 text-emerald-600" />
+          <CardTitle>Información legal</CardTitle>
+        </CardHeader>
+        <CardDescription className="px-5 pt-2 sm:px-6">
+          {isMember
+            ? 'Términos y privacidad del portal de socios.'
+            : isAdmin
+              ? 'Términos y privacidad del servicio para tu gimnasio.'
+              : 'Términos y privacidad de la plataforma y los gimnasios.'}
+        </CardDescription>
+        <CardContent className="pt-4">
+          <LegalLinks
+            audience={isMember ? 'socios' : 'gimnasios'}
+            className="text-sm text-slate-600"
+          />
         </CardContent>
       </Card>
 

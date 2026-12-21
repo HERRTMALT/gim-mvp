@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { BrandLogo } from './Brand';
+import { LegalLinks } from './LegalLinks';
 import { LogoutConfirm } from './LogoutConfirm';
 import { MemberSearch, NoticesBell, useAdminNotices } from './HeaderTools';
 
@@ -206,6 +207,7 @@ export function AppLayout() {
           </div>
         </div>
         <div className="border-t border-white/10 p-4">
+          <LegalLinks audience="gimnasios" className="mb-3 px-3 text-xs text-slate-400" />
           <button
             type="button"
             onClick={() => setLogoutOpen(true)}
@@ -243,6 +245,9 @@ export function AppLayout() {
           className={cn(pageWidth, pagePadding, 'py-6 sm:py-8 2xl:py-10')}
         >
           <Outlet />
+          <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-500 lg:hidden">
+            <LegalLinks audience="gimnasios" />
+          </footer>
         </main>
       </div>
 

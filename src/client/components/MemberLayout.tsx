@@ -4,6 +4,7 @@ import { CalendarCheck, CalendarDays, Building2, LayoutDashboard, LogOut, Settin
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { BrandLogo } from './Brand';
+import { LegalLinks } from './LegalLinks';
 
 export function MemberLayout() {
   const { gymName, user, logout } = useAuth();
@@ -81,6 +82,10 @@ export function MemberLayout() {
       <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+
+      <footer className="mx-auto w-full max-w-5xl px-4 pb-8 sm:px-6">
+        <LegalLinks audience="socios" className="text-xs text-slate-500" />
+      </footer>
     </div>
   );
 }

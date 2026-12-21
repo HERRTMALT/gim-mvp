@@ -27,6 +27,7 @@ Sistema de gestión para gimnasios. Incluye panel de administración por gimnasi
 - **Datos:** importación CSV/TSV de socios (vista previa) y exportación CSV/JSON (socios/cuotas/rutinas/eventos).
 - **Plataforma:** ABM de gimnasios, suspensión/reactivación, pagos de suscripción, métricas agregadas.
 - **Operación:** auditoría, rate limit compartido en PostgreSQL, backups cifrados de PostgreSQL, recordatorios por cron/email (Brevo).
+- **Legal:** centro público `/legal` con términos de uso y políticas de privacidad separados para gimnasios y socios; enlaces en login, registro, paneles y ajustes. Los datos del titular se completan en `src/client/content/legal/config.ts`.
 
 ## Stack
 
@@ -150,7 +151,7 @@ Antes de cerrar cambios de código: `npm run typecheck` y `npm test`. Si hubo ca
 - `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md` — operación/arquitectura.
 - `docs/DOCUMENTACION_TECNICA.md` — diseño objetivo histórico (no es estado actual literal).
 - `docs/IMPORTACION_DATOS.md` — formato de importación/exportación.
-- `docs/POLITICA_DATOS_SALUD.md` — tratamiento de datos de salud.
+- `docs/POLITICA_DATOS_SALUD.md` — tratamiento de datos de salud (resumen público en `/legal/socios/privacidad` y `/legal/gimnasios/privacidad`).
 
 ## Próximos pasos recomendados
 

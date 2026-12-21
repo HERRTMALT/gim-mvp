@@ -6,6 +6,7 @@ import { ArrowLeft, Mail } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { Alert, Button, Card, Field, Input } from '../components/ui';
 import { BrandMark } from '../components/Brand';
+import { LegalLinks } from '../components/LegalLinks';
 
 type Values = { email: string };
 
@@ -96,6 +97,9 @@ export function ForgotPasswordPage() {
             <ArrowLeft className="h-4 w-4" /> Volver al ingreso
           </Link>
         </p>
+        <div className="mt-3 flex justify-center text-xs text-slate-300">
+          <LegalLinks audience="public" />
+        </div>
       </div>
     </div>
   );

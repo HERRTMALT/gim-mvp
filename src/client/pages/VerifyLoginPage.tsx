@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage } from '../lib/api';
 import { Alert, Button, Card, Spinner } from '../components/ui';
 import { BrandMark } from '../components/Brand';
+import { LegalLinks } from '../components/LegalLinks';
 
 type VerifyState = 'verifying' | 'success' | 'error' | 'missing';
 
@@ -100,6 +101,9 @@ export function VerifyLoginPage() {
             </div>
           )}
         </Card>
+        <div className="mt-6 flex justify-center text-xs text-slate-300">
+          <LegalLinks audience="public" />
+        </div>
       </div>
     </div>
   );

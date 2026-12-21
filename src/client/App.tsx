@@ -17,6 +17,7 @@ import { EventsPage } from './pages/EventsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GeneralPage } from './pages/GeneralPage';
 import { GeneralLayout } from './components/GeneralLayout';
+import { LegalDocumentPage, LegalIndexPage } from './pages/LegalPage';
 import { LoginPage } from './pages/LoginPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
@@ -121,6 +122,8 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/recuperar-contrasena" element={<ForgotPasswordPage />} />
             <Route path="/restablecer-contrasena" element={<ResetPasswordPage />} />
+            <Route path="/legal" element={<LegalIndexPage />} />
+            <Route path="/legal/:audience/:doc" element={<LegalDocumentPage />} />
             <Route element={<ProtectedRoutes />}>
               <Route path="cambiar-contrasena" element={<ChangePasswordPage />} />
 

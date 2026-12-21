@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { cn } from '../lib/utils';
 import { BrandLogo } from './Brand';
+import { LegalLinks } from './LegalLinks';
 
 type Gym = { id: number; status: string };
 
@@ -92,6 +93,10 @@ export function GeneralLayout() {
       <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+
+      <footer className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
+        <LegalLinks audience="gimnasios" className="text-xs text-slate-500" />
+      </footer>
     </div>
   );
 }

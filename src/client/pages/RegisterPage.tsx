@@ -197,6 +197,24 @@ export function RegisterPage() {
               </Button>
             </form>
 
+            <p className="mt-4 text-center text-xs leading-relaxed text-slate-500">
+              Al crear tu cuenta aceptás los{' '}
+              <Link
+                to="/legal/socios/terminos"
+                className="font-medium text-slate-700 underline underline-offset-4 hover:text-slate-900"
+              >
+                Términos de uso
+              </Link>{' '}
+              y la{' '}
+              <Link
+                to="/legal/socios/privacidad"
+                className="font-medium text-slate-700 underline underline-offset-4 hover:text-slate-900"
+              >
+                Política de privacidad
+              </Link>
+              .
+            </p>
+
             <div className="mt-6 border-t border-slate-200 pt-5">
               <p className="text-center text-sm text-slate-500">
                 ¿Ya tenés cuenta?{' '}

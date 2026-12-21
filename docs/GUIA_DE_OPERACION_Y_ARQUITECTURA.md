@@ -223,6 +223,7 @@ El esquema real está en `supabase/migrations/*.sql` (el bundle usa `migrations.
 - Baja de gimnasio (`POST /api/me/leave-gym`): permitida con cuota no anulada vigente (`starts_on <= hoy <= ends_on`) o si la ficha todavía no tiene rutinas ni cuotas registradas (así una unión accidental no deja la cuenta atrapada). Archiva `members`, desvincula `users.gym_id/member_id` y mantiene la sesión. Después el socio puede elegir otro gimnasio o eliminar su cuenta (`DELETE /api/me/account`, con contraseña actual y sin gimnasio), que borra el usuario y su auth en cascada pero conserva la ficha archivada y el historial. Auditoría: `member.joined_gym`, `member.left_gym`, `account.deleted`.
 - Protección: rate limit compartido en PostgreSQL (login/register/reset) + lockout persistido por cuenta (`failed_attempts`/`locked_until`).
 - Frontend: `AuthProvider` carga `/auth/me`, maneja `auth:unauthorized` y enruta por rol (`/`, `/portal`, `/general`, `/cambiar-contrasena`).
+- **Documentos legales públicos:** rutas `/legal`, `/legal/gimnasios/terminos`, `/legal/gimnasios/privacidad`, `/legal/socios/terminos` y `/legal/socios/privacidad`, accesibles sin sesión. El contenido es estático en `src/client/content/legal/*.tsx` y los datos del titular se configuran en `src/client/content/legal/config.ts` (placeholders a completar antes de publicar). Hay enlaces según el tipo de usuario en login/registro/recuperación, `AppLayout`, `MemberLayout`, `GeneralLayout` y Ajustes.
 
 #### 5.1.1 Verificación por email en navegador nuevo
 

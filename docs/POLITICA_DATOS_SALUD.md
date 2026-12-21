@@ -4,6 +4,8 @@
 
 Datos sensibles de los socios: condiciones declaradas, lesiones, medicación, apto médico y notas de salud (`member_health`).
 
+> Resumen público para socios y gimnasios: `/legal/socios/privacidad` y `/legal/gimnasios/privacidad`. Este documento es la referencia interna de operación.
+
 ## Finalidad
 
 Se registran solo para adaptar el entrenamiento y resguardar la seguridad del socio. No se usan para publicidad, venta ni fines ajenos al gimnasio.
