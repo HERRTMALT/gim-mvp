@@ -62,6 +62,15 @@ export function addMonthsISO(value: string, months: number): string {
   return `${resultYear}-${resultMonth}-${resultDay}`;
 }
 
+export function addDaysISO(value: string, days: number): string {
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) return value;
+  const date = new Date(year, month - 1, day + days, 12);
+  const resultMonth = String(date.getMonth() + 1).padStart(2, '0');
+  const resultDay = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${resultMonth}-${resultDay}`;
+}
+
 export function daysBetween(from: string, to: string): number {
   const start = new Date(`${from.slice(0, 10)}T12:00:00`);
   const end = new Date(`${to.slice(0, 10)}T12:00:00`);

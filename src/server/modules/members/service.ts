@@ -1,6 +1,6 @@
 import type { MemberInput, MemberUpdateInput, MembershipInput, MembershipVoidInput } from '../../../shared/schemas';
 import type { AuthUser, MemberListItem } from '../../../shared/types';
-import { today as todayISO } from '../../shared/dates';
+import { plusDays, today as todayISO } from '../../shared/dates';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors';
 import { getPlanById, listPlans as listPlansRows } from '../plans/repository';
 import { recordAudit } from '../audit/repository';
@@ -205,6 +205,13 @@ export async function removeMemberHealth(id: number, actor: AuthUser) {
   });
 }
 
+async function getActiveDayPlan() {
+  const plans = (await listPlansRows()).filter((plan) => plan.active);
+  const dayPlan = plans.find((plan) => plan.daysPerWeek === 1);
+  if (!dayPlan) throw new NotFoundError('No hay un plan de pase por día activo');
+  return dayPlan;
+}
+
 export async function addMembership(id: number, input: MembershipInput) {
   const member = await getMemberRow(id);
   if (!member) throw new NotFoundError('Socio no encontrado');
@@ -212,13 +219,40 @@ export async function addMembership(id: number, input: MembershipInput) {
   const plan = await getPlanById(input.planId);
   if (!plan || !plan.active) throw new ValidationError('El plan seleccionado no está disponible');
 
+  // El pase por día siempre vence al día siguiente, sin importar lo que mande
+  // el cliente.
+  const endsOn = plan.days_per_week === 1 ? plusDays(input.startsOn, 1) : input.endsOn;
+
   await createMembership(
     id,
     plan.id,
     input.amountCents ?? plan.price_cents,
     input.startsOn,
-    input.endsOn,
+    endsOn,
     input.notes ?? '',
+  );
+
+  return getMemberWithHistory(id);
+}
+
+/** Registra un pase por día a un socio existente: cobro automático, sin rutina. */
+export async function addDayPassForMember(
+  id: number,
+  input: { date?: string; amountCents?: number; notes?: string },
+) {
+  const member = await getMemberRow(id);
+  if (!member) throw new NotFoundError('Socio no encontrado');
+
+  const dayPlan = await getActiveDayPlan();
+  const date = input.date ?? todayISO();
+
+  await createMembership(
+    id,
+    dayPlan.id,
+    input.amountCents ?? dayPlan.priceCents,
+    date,
+    plusDays(date, 1),
+    input.notes || 'Pase por día',
   );
 
   return getMemberWithHistory(id);
@@ -234,9 +268,7 @@ export async function addQuickDayPass(input: {
   notes?: string;
 }) {
   const date = input.date ?? todayISO();
-  const plans = (await listPlansRows()).filter((plan) => plan.active);
-  const dayPlan = plans.find((plan) => plan.daysPerWeek === 1);
-  if (!dayPlan) throw new NotFoundError('No hay un plan de pase por día activo');
+  const dayPlan = await getActiveDayPlan();
 
   let memberId: number | undefined;
   const dni = (input.dni ?? '').trim();
@@ -278,8 +310,8 @@ export async function addQuickDayPass(input: {
     dayPlan.id,
     input.amountCents ?? dayPlan.priceCents,
     date,
-    date,
-    input.notes ?? 'Pase por día',
+    plusDays(date, 1),
+    input.notes || 'Pase por día',
   );
 
   return getMemberWithHistory(memberId);

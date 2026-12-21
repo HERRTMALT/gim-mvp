@@ -341,7 +341,7 @@ Códigos comunes: `UNAUTHORIZED`, `FORBIDDEN`, `CSRF`, `NOT_FOUND`, `VALIDATION_
 **Grupos principales**
 - `/api/auth/*`: login/logout/me/register/password reset/change-password, más `POST /login/verify` (confirmar el correo) y `GET /login/pending` (polling del navegador que pidió el login).
 - `/api/me/*` (member): perfil, rutinas, entrenamiento, eventos, portal; elección de gimnasio (`GET /gyms`, `POST /join-gym`, `POST /leave-gym`) y eliminación de cuenta (`DELETE /account`).
-- `/api/members/*` (admin): socios, cuotas, archivo, salud export/delete, merge/duplicados, quick-day-pass.
+- `/api/members/*` (admin): socios, cuotas, archivo, salud export/delete, merge/duplicados, quick-day-pass y `POST /:id/day-pass` (pase por día para socio existente, cobro automático, vence al día siguiente y sin rutina).
 - `/api/routines/*`, `/api/members/:memberId/routines/*`, `/api/exercises`: rutinas/PDF.
 - `/api/plans/*`, `/api/dashboard`, `/api/data/*`: planes, métricas, import/export.
 - `/api/gym/*`: usuarios del gym, portal settings, branding, recordatorios y datos de transferencia (`GET/PUT /payment-info`, `GET /platform-payment-info`).

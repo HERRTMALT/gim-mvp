@@ -39,7 +39,7 @@ export function QuickDayPassPage() {
     <div className="space-y-6">
       <PageHeader
         title="Pase por día"
-        description="Registro rápido para quien paga una sola clase. Crea o reutiliza el socio por DNI y carga una cuota de 1 día."
+        description="Registro rápido para quien paga un solo día. Crea o reutiliza el socio por DNI, registra el cobro automático con el precio del plan y vence al día siguiente. No genera rutina."
         actions={<LinkButton to="/socios" variant="outline">Volver</LinkButton>}
       />
 
@@ -79,7 +79,7 @@ export function QuickDayPassPage() {
             </Field>
 
             {formError && <Alert variant="danger">{formError}</Alert>}
-            <Alert variant="info">Se registra como “Pase por día” con vigencia solo para la fecha elegida.</Alert>
+            <Alert variant="info">Se registra como “Pase por día” con vigencia hasta el día siguiente. No genera rutina.</Alert>
 
             <div className="flex justify-end gap-2">
               <LinkButton to="/socios" variant="outline">Cancelar</LinkButton>

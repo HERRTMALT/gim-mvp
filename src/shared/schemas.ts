@@ -277,6 +277,12 @@ export const quickDayPassSchema = z.object({
   notes: z.string().trim().max(500).optional().default(''),
 });
 
+export const memberDayPassSchema = z.object({
+  date: dateString.optional(),
+  amountCents: z.number().int().min(0).max(100_000_000).optional(),
+  notes: z.string().trim().max(500).optional().default(''),
+});
+
 export const membershipVoidSchema = z.object({
   reason: z.string().trim().min(3, 'Indicá el motivo').max(300),
 });

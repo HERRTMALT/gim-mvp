@@ -19,7 +19,7 @@ Sistema de gestión para gimnasios. Incluye panel de administración por gimnasi
 
 - **Panel admin:** métricas, socios activos, cuotas por vencer, distribución por plan, actividad reciente.
 - **Socios:** alta/edición/búsqueda/archivo, ficha de salud (consentimiento versionado), historial de cuotas y rutinas.
-- **Cuotas:** registro con precio histórico, anulación con motivo/auditoría, pase por día (quick day pass).
+- **Cuotas:** registro con precio histórico, anulación con motivo/auditoría, pase por día (cobro automático al precio del plan, vence al día siguiente y sin rutina).
 - **Rutinas:** generador determinístico, previsualización, guardado versionado, edición manual, regeneración y PDF.
 - **Portal socio:** cuenta independiente del gimnasio (registro sin slug; elige gimnasio con la contraseña de su portal), rutina actual/historial, cuota, registro de entrenamiento semanal/mensual, eventos; baja con cuota vigente y eliminación de cuenta.
 - **Eventos:** ABM admin, publicación/cierre/archivo, inscripción/cancelación de socios con reglas de ventana/cupo.

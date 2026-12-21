@@ -496,6 +496,57 @@ describeApi('API con PostgreSQL', () => {
       expect(response.body.error.code).toBe('VALIDATION_ERROR');
     });
 
+    it('registra pases por día con vencimiento al día siguiente, cobro automático y sin rutina', async () => {
+      const agent = await loginAgent();
+      const plans = await agent.get('/api/plans').expect(200);
+      const dayPlan = (plans.body.plans as Array<{ id: number; priceCents: number; daysPerWeek: number }>).find(
+        (item) => item.daysPerWeek === 1,
+      );
+      expect(dayPlan).toBeTruthy();
+
+      // Pase rápido para un socio nuevo por DNI.
+      const quick = await agent
+        .post('/api/members/quick-day-pass')
+        .send({ firstName: 'Pase', lastName: 'Rápido', dni: `PASE-${stamp}`, date: '2026-12-10' })
+        .expect(201);
+      expect(quick.body.memberships[0]).toMatchObject({
+        planId: dayPlan!.id,
+        priceCents: dayPlan!.priceCents,
+        startsOn: '2026-12-10',
+        endsOn: '2026-12-11',
+      });
+      expect(quick.body.routines).toHaveLength(0);
+
+      // Pase por día sobre un socio existente: un solo paso, sin rutina.
+      const created = await agent
+        .post('/api/members')
+        .send({ firstName: 'Pase', lastName: 'Existente', dni: `PASE2-${stamp}` })
+        .expect(201);
+      const memberId = created.body.member.id as number;
+      const dayPass = await agent
+        .post(`/api/members/${memberId}/day-pass`)
+        .send({ date: '2026-12-10', notes: 'Pago en efectivo' })
+        .expect(201);
+      expect(dayPass.body.memberships[0]).toMatchObject({
+        planId: dayPlan!.id,
+        priceCents: dayPlan!.priceCents,
+        startsOn: '2026-12-10',
+        endsOn: '2026-12-11',
+        notes: 'Pago en efectivo',
+      });
+      expect(dayPass.body.routines).toHaveLength(0);
+
+      // Aunque el cliente mande otra fecha de fin, el plan de 1 día vence al día siguiente.
+      const viaForm = await agent
+        .post(`/api/members/${memberId}/memberships`)
+        .send({ planId: dayPlan!.id, startsOn: '2026-12-12', endsOn: '2026-12-30' })
+        .expect(201);
+      const forced = viaForm.body.memberships.find(
+        (item: { startsOn: string }) => item.startsOn === '2026-12-12',
+      );
+      expect(forced).toMatchObject({ endsOn: '2026-12-13' });
+    });
+
     it('previsualiza, guarda y regenera una rutina', async () => {
       const agent = await loginAgent();
       const created = await agent
@@ -1326,10 +1377,12 @@ describeApi('API con PostgreSQL', () => {
       endsOn: string,
     ) {
       const plans = await gymAdmin.get('/api/plans').expect(200);
-      const plan = plans.body.plans[0] as { id: number };
+      const plan = (plans.body.plans as Array<{ id: number; daysPerWeek: number }>).find(
+        (item) => item.daysPerWeek === 3,
+      );
       await gymAdmin
         .post(`/api/members/${memberId}/memberships`)
-        .send({ planId: plan.id, startsOn, endsOn })
+        .send({ planId: plan!.id, startsOn, endsOn })
         .expect(201);
     }
 
@@ -2240,7 +2293,9 @@ describeApi('API con PostgreSQL', () => {
   describe('fusión de socios, anulación de cuotas, reset y recordatorios', () => {
     async function firstPlan(agent: Awaited<ReturnType<typeof loginAgent>>) {
       const plans = await agent.get('/api/plans').expect(200);
-      return plans.body.plans[0] as { id: number; priceCents: number };
+      return (plans.body.plans as Array<{ id: number; priceCents: number; daysPerWeek: number }>).find(
+        (item) => item.daysPerWeek === 3,
+      )!;
     }
 
     it('bloquea el alta duplicada y fusiona socios conservando cuotas', async () => {

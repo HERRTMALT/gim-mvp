@@ -71,7 +71,9 @@ export function MemberPortalPage() {
               <>
                 <p className="font-semibold text-slate-800">{membership.planName}</p>
                 <p className="text-sm text-slate-500">
-                  {membership.daysPerWeek} días / semana · vence {formatDate(membership.endsOn)}
+                  {membership.daysPerWeek === 1
+                    ? `Pase por día · vence ${formatDate(membership.endsOn)}`
+                    : `${membership.daysPerWeek} días / semana · vence ${formatDate(membership.endsOn)}`}
                 </p>
                 <Badge variant={membership.status === 'active' ? 'success' : 'warning'}>
                   {membership.status === 'active' ? 'Activa' : 'Vencida'}

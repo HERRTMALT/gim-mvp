@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import {
+  memberDayPassSchema,
   memberInputSchema,
   memberMergeSchema,
   memberUpdateSchema,
@@ -9,6 +10,7 @@ import {
 } from '../../../shared/schemas';
 import { parseBody, parseId, parseQuery } from '../../shared/validation';
 import {
+  addDayPassForMember,
   addMember,
   addMembership,
   addQuickDayPass,
@@ -65,6 +67,12 @@ export async function createMembership(request: Request, response: Response): Pr
 export async function createQuickDayPass(request: Request, response: Response): Promise<void> {
   const input = parseBody((await import('../../../shared/schemas')).quickDayPassSchema, request.body);
   response.status(201).json(await addQuickDayPass(input));
+}
+
+export async function createMemberDayPass(request: Request, response: Response): Promise<void> {
+  const id = parseId(request.params.id);
+  const input = parseBody(memberDayPassSchema, request.body);
+  response.status(201).json(await addDayPassForMember(id, input));
 }
 
 export async function exportHealth(request: Request, response: Response): Promise<void> {

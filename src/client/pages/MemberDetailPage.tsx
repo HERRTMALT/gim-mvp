@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Ban,
+  CalendarCheck2,
   CalendarDays,
   Contact,
   CreditCard,
@@ -33,6 +34,7 @@ import {
 import { api, getErrorMessage } from '../lib/api';
 import type { MemberDetail } from '../lib/types';
 import {
+  addDaysISO,
   addMonthsISO,
   ageFromBirthDate,
   daysBetween,
@@ -94,11 +96,12 @@ function MembershipForm({
   const [formError, setFormError] = useState('');
 
   const selectedPlan = plans.find((plan) => plan.id === planId);
+  const isDayPass = selectedPlan?.daysPerWeek === 1;
 
-  // Pase por día: vigencia de 1 día.
+  // Pase por día: arranca el día elegido y vence al día siguiente.
   useEffect(() => {
-    if (selectedPlan?.daysPerWeek === 1 && startsOn) setEndsOn(startsOn);
-  }, [selectedPlan?.daysPerWeek, startsOn]);
+    if (isDayPass && startsOn) setEndsOn(addDaysISO(startsOn, 1));
+  }, [isDayPass, startsOn]);
   const totalDays = daysBetween(startsOn, endsOn);
 
   const mutation = useMutation({
@@ -169,15 +172,21 @@ function MembershipForm({
                   onChange={(event) => {
                     const value = event.target.value;
                     setStartsOn(value);
-                    if (value) setEndsOn(selectedPlan?.daysPerWeek === 1 ? value : addMonthsISO(value, 1));
+                    if (value) setEndsOn(isDayPass ? addDaysISO(value, 1) : addMonthsISO(value, 1));
                   }}
                 />
               </Field>
-              <Field label="Fin" htmlFor="membership-end" required>
+              <Field
+                label="Fin"
+                htmlFor="membership-end"
+                required
+                hint={isDayPass ? 'El pase por día vence al día siguiente.' : undefined}
+              >
                 <Input
                   id="membership-end"
                   type="date"
                   value={endsOn}
+                  disabled={isDayPass}
                   onChange={(event) => setEndsOn(event.target.value)}
                 />
               </Field>
@@ -192,7 +201,9 @@ function MembershipForm({
               </div>
               <p className="mt-1 text-xs text-slate-500">
                 {selectedPlan
-                  ? `${selectedPlan.daysPerWeek === 1 ? 'Pase por día' : `${selectedPlan.daysPerWeek} días por semana`} · ${totalDays + 1} ${totalDays + 1 === 1 ? 'día' : 'días'} de vigencia`
+                  ? isDayPass
+                    ? 'Pase por día · vence al día siguiente · sin rutina'
+                    : `${selectedPlan.daysPerWeek} días por semana · ${totalDays + 1} ${totalDays + 1 === 1 ? 'día' : 'días'} de vigencia`
                   : 'Elegí un plan para ver el precio.'}
               </p>
             </div>
@@ -210,8 +221,9 @@ function MembershipForm({
             {formError && <Alert variant="danger">{formError}</Alert>}
 
             <Alert variant="info">
-              Al registrar una cuota nueva, la membresía activa anterior queda marcada como
-              finalizada. El precio se copia desde el plan y queda guardado en el historial.
+              {isDayPass
+                ? 'El pase por día registra automáticamente el cobro con el precio del plan, vence al día siguiente y no genera rutina.'
+                : 'Al registrar una cuota nueva, la membresía activa anterior queda marcada como finalizada. El precio se copia desde el plan y queda guardado en el historial.'}
             </Alert>
           </>
         )}
@@ -234,11 +246,105 @@ function MembershipForm({
   );
 }
 
+function DayPassForm({
+  memberId,
+  dayPlan,
+  onClose,
+}: {
+  memberId: number;
+  dayPlan: Plan | undefined;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [date, setDate] = useState(todayISO());
+  const [notes, setNotes] = useState('');
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      api<MemberDetail>(`/members/${memberId}/day-pass`, {
+        method: 'POST',
+        body: { date, notes },
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['member', String(memberId)], data);
+      queryClient.invalidateQueries({ queryKey: ['members'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      toast.success('Pase por día registrado');
+      onClose();
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+
+  return (
+    <>
+      <form
+        id="day-pass-form"
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          mutation.mutate();
+        }}
+      >
+        {!dayPlan ? (
+          <Alert variant="warning" title="No hay un pase por día activo">
+            Revisá la configuración de planes antes de registrar un pase por día.
+          </Alert>
+        ) : (
+          <>
+            <Field label="Fecha del pase" htmlFor="day-pass-date" required>
+              <Input
+                id="day-pass-date"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
+            </Field>
+            <div className="rounded-xl bg-slate-50 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-slate-500">{dayPlan.name}</span>
+                <span className="text-lg font-bold text-slate-900">
+                  {formatCurrency(dayPlan.priceCents)}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Vence {formatDate(date ? addDaysISO(date, 1) : '')} · sin rutina
+              </p>
+            </div>
+            <Field label="Nota" htmlFor="day-pass-notes">
+              <Textarea
+                id="day-pass-notes"
+                className="min-h-20"
+                placeholder="Opcional: forma de pago, observaciones…"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+            </Field>
+            <Alert variant="info">
+              Se registra el cobro de la cuota con el precio del plan de forma automática. El pase
+              vence al día siguiente y no incluye rutina.
+            </Alert>
+          </>
+        )}
+      </form>
+      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="outline" onClick={onClose}>
+          Cancelar
+        </Button>
+        <Button type="submit" form="day-pass-form" disabled={mutation.isPending || !dayPlan || !date}>
+          <CalendarCheck2 className="h-4 w-4" />
+          {mutation.isPending ? 'Registrando…' : 'Registrar pase por día'}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [membershipOpen, setMembershipOpen] = useState(false);
+  const [dayPassOpen, setDayPassOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [healthDeleteOpen, setHealthDeleteOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<Membership | null>(null);
@@ -257,6 +363,9 @@ export function MemberDetailPage() {
     queryKey: ['plans'],
     queryFn: () => api<{ plans: Plan[] }>('/plans'),
   });
+  const dayPlan = (plansQuery.data?.plans ?? []).find(
+    (plan) => plan.daysPerWeek === 1 && plan.active,
+  );
 
   const gymQuery = useQuery({
     queryKey: ['gym-portal'],
@@ -358,6 +467,7 @@ export function MemberDetailPage() {
   const age = ageFromBirthDate(member.birthDate);
   const health = member.health;
   const current = member.currentMembership;
+  const isDayPassMember = current?.daysPerWeek === 1;
   const expired = current ? current.endsOn < today : false;
   const remaining = current ? daysBetween(today, current.endsOn) : 0;
 
@@ -385,6 +495,9 @@ export function MemberDetailPage() {
               <LinkButton to={`/socios/${member.id}/editar`} variant="outline">
                 <Edit3 className="h-4 w-4" /> Editar
               </LinkButton>
+              <Button variant="outline" onClick={() => setDayPassOpen(true)}>
+                <CalendarCheck2 className="h-4 w-4" /> Pase por día
+              </Button>
               <Button onClick={() => setMembershipOpen(true)}>
                 <CreditCard className="h-4 w-4" /> Registrar cuota
               </Button>
@@ -423,7 +536,7 @@ export function MemberDetailPage() {
                         {current.planName}
                       </p>
                       <p className="text-sm text-slate-500">
-                        {current.daysPerWeek} días por semana
+                        {isDayPassMember ? 'Pase por día' : `${current.daysPerWeek} días por semana`}
                       </p>
                     </div>
                     <p className="text-xl font-semibold text-slate-800">
@@ -477,27 +590,37 @@ export function MemberDetailPage() {
                 <CardTitle>Rutinas</CardTitle>
                 <CardDescription>Planes de entrenamiento guardados del socio.</CardDescription>
               </div>
-              <div className="flex gap-2">
-                <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
-                  <Plus className="h-4 w-4" /> Manual
-                </LinkButton>
-                <Button size="sm" onClick={() => (canAutoRoutine ? navigate(`/socios/${member.id}/rutina/nueva`) : setAutoRoutineBlocked(true))}>
-                  <Sparkles className="h-4 w-4" /> Automática
-                </Button>
-              </div>
+              {!isDayPassMember && (
+                <div className="flex gap-2">
+                  <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
+                    <Plus className="h-4 w-4" /> Manual
+                  </LinkButton>
+                  <Button size="sm" onClick={() => (canAutoRoutine ? navigate(`/socios/${member.id}/rutina/nueva`) : setAutoRoutineBlocked(true))}>
+                    <Sparkles className="h-4 w-4" /> Automática
+                  </Button>
+                </div>
+              )}
             </CardHeader>
             <CardContent>
               {routines.length === 0 ? (
-                <EmptyState
-                  icon={Dumbbell}
-                  title="Todavía no hay rutinas"
-                  description="Creá una rutina manual o generá una automática (automática solo plan Premium)."
-                  action={
-                    <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
-                      <Plus className="h-4 w-4" /> Crear rutina manual
-                    </LinkButton>
-                  }
-                />
+                isDayPassMember ? (
+                  <EmptyState
+                    icon={Dumbbell}
+                    title="El pase por día no incluye rutina"
+                    description="Cuando el socio pase a un plan mensual, vas a poder crear una rutina."
+                  />
+                ) : (
+                  <EmptyState
+                    icon={Dumbbell}
+                    title="Todavía no hay rutinas"
+                    description="Creá una rutina manual o generá una automática (automática solo plan Premium)."
+                    action={
+                      <LinkButton to={`/socios/${member.id}/rutina/manual`} size="sm" variant="outline">
+                        <Plus className="h-4 w-4" /> Crear rutina manual
+                      </LinkButton>
+                    }
+                  />
+                )
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {routines.map((routine) => (
@@ -948,6 +1071,20 @@ export function MemberDetailPage() {
           memberId={member.id}
           plans={plansQuery.data?.plans ?? []}
           onClose={() => setMembershipOpen(false)}
+        />
+      </Modal>
+
+      <Modal
+        open={dayPassOpen}
+        onClose={() => setDayPassOpen(false)}
+        title="Pase por día"
+        description={<span className="block truncate">Cobro automático para {fullName(member)}.</span>}
+        size="sm"
+      >
+        <DayPassForm
+          memberId={member.id}
+          dayPlan={dayPlan}
+          onClose={() => setDayPassOpen(false)}
         />
       </Modal>
 
