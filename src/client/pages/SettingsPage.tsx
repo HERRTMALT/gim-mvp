@@ -346,7 +346,8 @@ export function SettingsPage() {
           </CardHeader>
           <CardDescription className="px-5 pt-2 sm:px-6">
             Estás en {gymName}. Para cambiarte de gimnasio, primero date de baja y después elegí
-            otro. Necesitás tener la cuota vigente.
+            otro. Si todavía no tenés cuota ni rutinas registradas, podés salir sin más; si ya
+            tenés, necesitás la cuota vigente.
           </CardDescription>
           <CardContent className="space-y-4 pt-4">
             <Button

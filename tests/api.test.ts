@@ -394,7 +394,7 @@ describeApi('API con PostgreSQL', () => {
         .send({
           firstName: 'Ana',
           lastName: 'Pérez',
-          dni: '30111222',
+          dni: `ANA-${stamp}`,
           birthDate: '1990-04-12',
           phone: '11 5555-5555',
           health: {
@@ -1586,7 +1586,44 @@ describeApi('API con PostgreSQL', () => {
       expect(taken.body.error.message).toContain('ya tiene una cuenta');
     });
 
-    it('exige cuota vigente para la baja, archiva la ficha y mantiene la sesión', async () => {
+    it('permite salir sin cuota ni rutinas registradas (unión accidental)', async () => {
+      const email = `baja-libre-${stamp}@example.com`;
+      const agent = await registerAndJoin({
+        email,
+        firstName: 'Libre',
+        lastName: 'Socio',
+        dni: `LIBRE-${stamp}`,
+      });
+      const me = await agent.get('/api/auth/me').expect(200);
+      const memberId = me.body.user.memberId as number;
+      const userId = me.body.user.id as number;
+
+      // Sin cuota ni rutinas registradas, la baja es libre.
+      const left = await agent.post('/api/me/leave-gym').expect(200);
+      expect(left.body).toEqual({ ok: true });
+
+      const after = await agent.get('/api/auth/me').expect(200);
+      expect(after.body.user).toMatchObject({ gymId: null, memberId: null });
+
+      const db = await import('../src/server/infra/db/index');
+      const memberRow = await db.queryOne<{ status: string }>(
+        'SELECT status FROM members WHERE id = $1',
+        [memberId],
+      );
+      expect(memberRow?.status).toBe('archived');
+      const userRow = await db.queryOne<{ gym_id: number | null; member_id: number | null }>(
+        'SELECT gym_id, member_id FROM users WHERE id = $1',
+        [userId],
+      );
+      expect(userRow).toEqual({ gym_id: null, member_id: null });
+
+      // Puede volver a entrar al mismo gimnasio reactivando la ficha archivada.
+      await joinGym(agent);
+      const rejoined = await agent.get('/api/auth/me').expect(200);
+      expect(rejoined.body.user).toMatchObject({ gymId: defaultGymId, memberId });
+    });
+
+    it('exige cuota vigente para la baja si ya hay rutinas o cuotas registradas', async () => {
       const email = `baja-${stamp}@example.com`;
       const agent = await registerAndJoin({
         email,
@@ -1597,10 +1634,16 @@ describeApi('API con PostgreSQL', () => {
       const me = await agent.get('/api/auth/me').expect(200);
       const memberId = me.body.user.memberId as number;
       const userId = me.body.user.id as number;
+      const db = await import('../src/server/infra/db/index');
 
-      // Sin cuota no se puede dar de baja.
-      const noMembership = await agent.post('/api/me/leave-gym').expect(409);
-      expect(noMembership.body.error.code).toBe('CONFLICT');
+      // Con una rutina registrada (aunque no haya cuota) ya no es baja libre.
+      await db.execute(
+        `INSERT INTO routines (gym_id, member_id, version, rules_version, input, plan)
+         VALUES ($1, $2, 1, 'test', '{}'::jsonb, '{"summary":{"goalLabel":"Test","daysPerWeek":3}}'::jsonb)`,
+        [defaultGymId, memberId],
+      );
+      const withRoutine = await agent.post('/api/me/leave-gym').expect(409);
+      expect(withRoutine.body.error.code).toBe('CONFLICT');
 
       // Cuota vencida tampoco habilita la baja.
       await createMembership(admin, memberId, '2020-01-01', '2020-02-01');
@@ -1631,7 +1674,6 @@ describeApi('API con PostgreSQL', () => {
       const gyms = await agent.get('/api/me/gyms').expect(200);
       expect(gyms.body.gyms.map((gym: { id: number }) => gym.id)).toContain(defaultGymId);
 
-      const db = await import('../src/server/infra/db/index');
       const memberRow = await db.queryOne<{ status: string }>(
         'SELECT status FROM members WHERE id = $1',
         [memberId],
@@ -2136,27 +2178,47 @@ describeApi('API con PostgreSQL', () => {
   });
 
   describe('auditoría', () => {
-    it('lista logs paginados y filtra por acción (solo admin)', async () => {
+    it('lista logs de todos los gimnasios para super_admin y no para admin', async () => {
       const admin = await loginAgent();
       await admin.put('/api/gym/portal').send({ enabled: true, password: PORTAL_PASSWORD }).expect(200);
+      const superAgent = await loginAgent('super@plataforma.com', 'clave-super-admin');
 
-      const response = await admin.get('/api/gym/audit-logs?limit=10&offset=0').expect(200);
+      const response = await superAgent.get('/api/general/audit-logs?limit=10&offset=0').expect(200);
       expect(typeof response.body.total).toBe('number');
       expect(Array.isArray(response.body.items)).toBe(true);
       expect(response.body.limit).toBe(10);
-      const beyond = await admin.get('/api/gym/audit-logs?limit=10&offset=9999').expect(200);
+      const beyond = await superAgent.get('/api/general/audit-logs?limit=10&offset=9999').expect(200);
       expect(beyond.body.items).toEqual([]);
       expect(beyond.body.total).toBe(response.body.total);
       const portalLog = response.body.items.find((item: { action: string }) => item.action === 'portal.updated');
       expect(portalLog).toBeTruthy();
       expect(portalLog.actorEmail).toBe(OWNER_EMAIL);
+      expect(portalLog.gymId).toEqual(expect.any(Number));
+      expect(portalLog.gymName).toBeTruthy();
 
-      const filtered = await admin.get('/api/gym/audit-logs?action=portal.updated&limit=5&offset=0').expect(200);
+      const filtered = await superAgent
+        .get('/api/general/audit-logs?action=portal.updated&limit=5&offset=0')
+        .expect(200);
       expect(filtered.body.items.length).toBeGreaterThan(0);
       expect(filtered.body.items.every((item: { action: string }) => item.action === 'portal.updated')).toBe(true);
 
-      const actions = await admin.get('/api/gym/audit-logs/actions').expect(200);
+      const byGym = await superAgent
+        .get(`/api/general/audit-logs?gymId=${portalLog.gymId}&limit=50&offset=0`)
+        .expect(200);
+      expect(byGym.body.items.length).toBeGreaterThan(0);
+      expect(byGym.body.items.every((item: { gymId: number }) => item.gymId === portalLog.gymId)).toBe(true);
+
+      const actions = await superAgent
+        .get(`/api/general/audit-logs/actions?gymId=${portalLog.gymId}`)
+        .expect(200);
       expect(actions.body.actions).toContain('portal.updated');
+
+      const actors = await superAgent.get('/api/general/audit-logs/actors').expect(200);
+      expect(actors.body.actors.some((actor: { email: string }) => actor.email === OWNER_EMAIL)).toBe(true);
+
+      // La auditoría es de plataforma: el admin del gimnasio ya no la ve.
+      await admin.get('/api/general/audit-logs').expect(403);
+      await admin.get('/api/gym/audit-logs').expect(404);
 
       const memberEmail = `audit-nope-${stamp}@example.com`;
       const member = request.agent(app);
@@ -2171,7 +2233,7 @@ describeApi('API con PostgreSQL', () => {
         .expect(200);
       expect(memberLogin.body.verificationRequired).toBeUndefined();
       await joinGym(member);
-      await member.get('/api/gym/audit-logs').expect(403);
+      await member.get('/api/general/audit-logs').expect(403);
     });
   });
 
@@ -2295,12 +2357,18 @@ describeApi('API con PostgreSQL', () => {
       });
 
       const admin = await loginAgent();
-      const list = await admin.get('/api/gym/users').expect(200);
-      const account = list.body.users.find((item: { email: string }) => item.email === email);
+      let account: { id: number } | undefined;
+      let offset = 0;
+      while (!account) {
+        const list = await admin.get(`/api/gym/users?limit=100&offset=${offset}`).expect(200);
+        account = list.body.users.find((item: { email: string }) => item.email === email);
+        if (account || offset + 100 >= list.body.total) break;
+        offset += 100;
+      }
       expect(account).toBeTruthy();
 
       await admin
-        .post(`/api/gym/users/${account.id}/reset-password`)
+        .post(`/api/gym/users/${account!.id}/reset-password`)
         .send({ password: 'nueva-temporal-123' })
         .expect(200);
 
@@ -2312,7 +2380,7 @@ describeApi('API con PostgreSQL', () => {
       const audit = await db.queryOne<{ metadata: unknown }>(
         `SELECT metadata FROM audit_logs
          WHERE action = 'user.password_reset' AND entity_id = $1`,
-        [account.id],
+        [account!.id],
       );
       expect(audit).toBeTruthy();
       expect(JSON.stringify(audit?.metadata)).not.toContain('nueva-temporal-123');

@@ -244,7 +244,7 @@ export async function leaveGym(actor: AuthUser) {
   }
   if (result.conflict === 'no_membership') {
     throw new ConflictError(
-      'Para darte de baja necesitás tener una cuota vigente. Regularizá tu cuota con el gimnasio.',
+      'Para darte de baja necesitás tener una cuota vigente: ya tenés cuota o rutinas registradas en este gimnasio. Regularizá tu cuota con el gimnasio.',
     );
   }
 

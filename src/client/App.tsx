@@ -142,7 +142,6 @@ export default function App() {
                     <Route path="eventos" element={<EventsPage />} />
                     <Route path="datos" element={<DataPage />} />
                     <Route path="cuentas" element={<AccountsPage />} />
-                    <Route path="auditoria" element={<AuditPage />} />
                     <Route path="portal-socios" element={<PortalSettingsPage />} />
                     <Route path="ajustes" element={<SettingsPage />} />
                   </Route>
@@ -166,6 +165,7 @@ export default function App() {
                 <Route element={<RoleRoute allow={['super_admin']} />}>
                   <Route element={<GeneralLayout />}>
                     <Route path="general" element={<GeneralPage />} />
+                    <Route path="general/auditoria" element={<AuditPage />} />
                     <Route path="general/ajustes" element={<SettingsPage />} />
                   </Route>
                 </Route>

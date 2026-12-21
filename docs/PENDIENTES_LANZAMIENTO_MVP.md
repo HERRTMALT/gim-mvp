@@ -198,12 +198,12 @@ Primeros pedidos de un gimnasio que ya opera.
 
 ### I16 — Ver auditoría desde la UI
 
-- **Estado:** implementado. `GET /api/gym/audit-logs` (paginado, filtros acción/actor/fecha) + vista read-only en `/auditoria`.
+- **Estado:** implementado. `GET /api/general/audit-logs` (solo `super_admin`, paginado, filtros gimnasio/acción/actor/fecha) + vista read-only en `/general/auditoria`.
 - **Problema:** `audit_logs` solo se escribe (`src/server/modules/audit/repository.ts`); no hay consulta ni pantalla.
 - **Dónde:** `src/server/modules/audit/`, panel.
 - **Terminado cuando:**
-  - [x] Endpoint paginado con filtros por actor, acción y fecha.
-  - [x] Vista de solo lectura para admin.
+  - [x] Endpoint paginado con filtros por gimnasio, actor, acción y fecha.
+  - [x] Vista de solo lectura para `super_admin` (la auditoría es de plataforma).
 
 ### I17 — Paginación
 

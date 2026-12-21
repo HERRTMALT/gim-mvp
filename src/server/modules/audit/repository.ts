@@ -1,4 +1,4 @@
-import type { AuditLogListItem } from '../../../shared/types';
+import type { AuditActor, AuditLogListItem } from '../../../shared/types';
 import type { SqlValue } from '../../infra/db';
 import { execute, queryAll, queryOne } from '../../infra/db';
 
@@ -33,6 +33,8 @@ type AuditRow = {
   id: number;
   actor_id: number | null;
   actor_email: string | null;
+  gym_id: number | null;
+  gym_name: string | null;
   action: string;
   entity_type: string;
   entity_id: number | null;
@@ -43,6 +45,7 @@ type AuditRow = {
 export type AuditListFilters = {
   action?: string;
   actorId?: number;
+  gymId?: number;
   from?: string;
   to?: string;
 };
@@ -56,6 +59,8 @@ function mapRow(row: AuditRow): AuditLogListItem {
     id: row.id,
     actorId: row.actor_id,
     actorEmail: row.actor_email,
+    gymId: row.gym_id,
+    gymName: row.gym_name,
     action: row.action,
     entityType: row.entity_type,
     entityId: row.entity_id,
@@ -64,60 +69,80 @@ function mapRow(row: AuditRow): AuditLogListItem {
   };
 }
 
-export async function listAuditLogs(
-  gymId: number,
-  filters: AuditListFilters & { limit: number; offset: number },
-): Promise<{ items: AuditLogListItem[]; total: number }> {
-  const conditions = ['a.gym_id = $1'];
-  const params: SqlValue[] = [gymId];
-  let p = 2;
+// La vista es de plataforma: sin gymId recorre todos los gimnasios y los
+// eventos sin gimnasio (por ejemplo, cambios de datos de cobro).
+function buildWhere(filters: AuditListFilters): { clause: string; params: SqlValue[] } {
+  const conditions: string[] = [];
+  const params: SqlValue[] = [];
 
+  if (filters.gymId) {
+    params.push(filters.gymId);
+    conditions.push(`a.gym_id = $${params.length}`);
+  }
   if (filters.action) {
-    conditions.push(`a.action = $${p++}`);
     params.push(filters.action);
+    conditions.push(`a.action = $${params.length}`);
   }
   if (filters.actorId) {
-    conditions.push(`a.actor_id = $${p++}`);
     params.push(filters.actorId);
+    conditions.push(`a.actor_id = $${params.length}`);
   }
   if (filters.from) {
-    conditions.push(`a.created_at >= $${p++}::date`);
     params.push(filters.from);
+    conditions.push(`a.created_at >= $${params.length}::date`);
   }
   if (filters.to) {
-    conditions.push(`a.created_at < ($${p++}::date + interval '1 day')`);
     params.push(filters.to);
+    conditions.push(`a.created_at < ($${params.length}::date + interval '1 day')`);
   }
+
+  return { clause: conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '', params };
+}
+
+export async function listAuditLogs(
+  filters: AuditListFilters & { limit: number; offset: number },
+): Promise<{ items: AuditLogListItem[]; total: number }> {
+  const { clause, params } = buildWhere(filters);
 
   const totalRow = await queryOne<{ total: number }>(
     `SELECT COUNT(*)::int AS total
      FROM audit_logs a
-     WHERE ${conditions.join(' AND ')}`,
+     ${clause}`,
     params,
   );
 
-  params.push(filters.limit, filters.offset);
-  const limitPos = p++;
-  const offsetPos = p++;
-
   const rows = await queryAll<AuditRow>(
-    `SELECT a.id, a.actor_id, u.email AS actor_email, a.action, a.entity_type, a.entity_id,
-            a.metadata, a.created_at
+    `SELECT a.id, a.actor_id, u.email AS actor_email, a.gym_id, g.name AS gym_name,
+            a.action, a.entity_type, a.entity_id, a.metadata, a.created_at
      FROM audit_logs a
      LEFT JOIN users u ON u.id = a.actor_id
-     WHERE ${conditions.join(' AND ')}
+     LEFT JOIN gyms g ON g.id = a.gym_id
+     ${clause}
      ORDER BY a.created_at DESC, a.id DESC
-     LIMIT $${limitPos} OFFSET $${offsetPos}`,
-    params,
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, filters.limit, filters.offset],
   );
 
   return { items: rows.map(mapRow), total: totalRow?.total ?? 0 };
 }
 
-export async function listAuditActions(gymId: number): Promise<string[]> {
+export async function listAuditActions(filters: AuditListFilters): Promise<string[]> {
+  const { clause, params } = buildWhere(filters);
   const rows = await queryAll<{ action: string }>(
-    `SELECT DISTINCT action FROM audit_logs WHERE gym_id = $1 ORDER BY action`,
-    [gymId],
+    `SELECT DISTINCT a.action FROM audit_logs a ${clause} ORDER BY a.action`,
+    params,
   );
   return rows.map((row) => row.action);
+}
+
+export async function listAuditActors(filters: AuditListFilters): Promise<AuditActor[]> {
+  const { clause, params } = buildWhere(filters);
+  return queryAll<AuditActor>(
+    `SELECT DISTINCT u.id, u.email
+     FROM audit_logs a
+     JOIN users u ON u.id = a.actor_id
+     ${clause}
+     ORDER BY u.email`,
+    params,
+  );
 }

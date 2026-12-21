@@ -219,8 +219,10 @@ export async function joinGymForUser(params: {
 }
 
 /**
- * Da de baja al socio si tiene una cuota no anulada vigente hoy. Archiva la
- * ficha y desvincula la cuenta sin revocar la sesión.
+ * Da de baja al socio si tiene una cuota no anulada vigente hoy o si todavía no
+ * tiene rutinas ni cuotas registradas en el gimnasio (una unión accidental no
+ * deja la cuenta atrapada). Archiva la ficha y desvincula la cuenta sin revocar
+ * la sesión.
  */
 export async function leaveGymForMember(params: {
   userId: number;
@@ -250,7 +252,16 @@ export async function leaveGymForMember(params: {
        LIMIT 1`,
       [params.gymId, params.memberId, params.today],
     );
-    if (!membership) return { conflict: 'no_membership' };
+    if (!membership) {
+      const registered = await queryOne<{ has_history: boolean }>(
+        `SELECT (
+           EXISTS (SELECT 1 FROM memberships WHERE gym_id = $1 AND member_id = $2)
+           OR EXISTS (SELECT 1 FROM routines WHERE gym_id = $1 AND member_id = $2)
+         ) AS has_history`,
+        [params.gymId, params.memberId],
+      );
+      if (registered?.has_history) return { conflict: 'no_membership' };
+    }
 
     await execute(
       "UPDATE members SET status = 'archived', updated_at = now() WHERE id = $1 AND gym_id = $2",

@@ -397,7 +397,11 @@ export const membersQuerySchema = paginationSchema.extend({
   membership: z.enum(['missing']).optional(),
 });
 
-export const auditQuerySchema = z.object({
+export const auditScopeSchema = z.object({
+  gymId: z.coerce.number().int().positive().optional(),
+});
+
+export const auditQuerySchema = auditScopeSchema.extend({
   action: z.string().trim().min(1).max(120).optional(),
   actorId: z.coerce.number().int().positive().optional(),
   from: dateString.optional(),

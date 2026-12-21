@@ -70,7 +70,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 ### Entregado
 
 - **Cuenta independiente del gimnasio (19/12/2026).** `POST /api/auth/register` crea la cuenta sin gimnasio y sin `gymSlug`; el perfil vive en `users` (`first_name`, `last_name`, `dni`, `phone`). El socio inicia sesión, edita su perfil y elige un gimnasio en `/portal/elegir-gimnasio` (`GET /api/me/gyms`, `POST /api/me/join-gym` con `{ gymId, portalPassword }`). El picker solo lista gimnasios con portal habilitado y acceso vigente. Al unirse se reactiva/vincula una ficha existente por email o DNI sin duplicarla, o se crea; fichas ambiguas o ya vinculadas a otra cuenta dan `CONFLICT`.
-- **Baja y eliminación de cuenta (19/12/2026).** `POST /api/me/leave-gym` exige una cuota no anulada vigente (`starts_on <= hoy <= ends_on`), archiva la ficha del gimnasio y desvincula la cuenta sin revocar la sesión. `DELETE /api/me/account` exige contraseña actual y no pertenecer a un gimnasio; borra `users` (sesiones/dispositivos/tokens en cascada) y conserva las fichas archivadas y todo el historial. Audita `member.joined_gym`, `member.left_gym` y `account.deleted` sin contraseñas ni datos de salud.
+- **Baja y eliminación de cuenta (19/12/2026).** `POST /api/me/leave-gym` exige una cuota no anulada vigente (`starts_on <= hoy <= ends_on`) salvo que la ficha todavía no tenga rutinas ni cuotas registradas (baja libre ante una unión accidental); archiva la ficha del gimnasio y desvincula la cuenta sin revocar la sesión. `DELETE /api/me/account` exige contraseña actual y no pertenecer a un gimnasio; borra `users` (sesiones/dispositivos/tokens en cascada) y conserva las fichas archivadas y todo el historial. Audita `member.joined_gym`, `member.left_gym` y `account.deleted` sin contraseñas ni datos de salud.
 - **Migración** `supabase/migrations/20261219000000_member_account_independent.sql`.
 - **Vinculación al unirse a un gimnasio.** Se busca un socio del gimnasio destino por email o DNI. Si existe uno sin cuenta, se asocia el `user` y se reactiva sin duplicar `members`; si ya tiene cuenta o los datos coinciden con más de un socio, responde `CONFLICT` con mensaje claro.
 - **Reseteo de contraseña.**
@@ -99,7 +99,7 @@ Estado: implementada en el árbol de trabajo, **sin commit al cierre de esta ses
 - **Falta autenticar un dominio propio en Brevo.** Hoy el envío funciona con el dominio compartido de Brevo; el dominio propio es una mejora de entregabilidad/reputación, no un bloqueante funcional.
 - El gim-admin no puede resetear la contraseña de un socio desde el panel; el socio usa «olvidé mi contraseña». En producción el proveedor de email es obligatorio, así que el enlace siempre puede salir.
 - El reseteo responde igual exista o no la cuenta, pero el tiempo de respuesta puede variar. Suficiente para el alcance actual.
-- Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; visibles en el panel de auditoría (`/auditoria`, I16).
+- Los rebotes de Brevo (`hard_bounce`, `invalid_email`, `blocked`, `spam`, `error`) se registran en `audit_logs` con `email.delivery_failed`; visibles en el panel de auditoría de plataforma (`/general/auditoria`, I16).
 - Los tokens vencidos no se purgan aún; Fase 7 incluye limpieza periódica.
 - No se puede cambiar el email de la cuenta desde el portal.
 - Rate limit por IP con store compartido en PostgreSQL desde el 13/12/2026 (B4).

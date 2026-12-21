@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
-import { Bell, LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Bell, Building2, LogOut, ScrollText, Settings, ShieldCheck } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { cn } from '../lib/utils';
 import { BrandLogo } from './Brand';
 
 type Gym = { id: number; status: string };
@@ -57,6 +58,37 @@ export function GeneralLayout() {
           </div>
         </div>
       </header>
+      <nav className="border-b border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 sm:px-6">
+          <NavLink
+            to="/general"
+            end
+            className={({ isActive }) =>
+              cn(
+                'inline-flex h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium transition',
+                isActive
+                  ? 'border-emerald-500 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900',
+              )
+            }
+          >
+            <Building2 className="h-4 w-4" /> Gimnasios
+          </NavLink>
+          <NavLink
+            to="/general/auditoria"
+            className={({ isActive }) =>
+              cn(
+                'inline-flex h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium transition',
+                isActive
+                  ? 'border-emerald-500 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900',
+              )
+            }
+          >
+            <ScrollText className="h-4 w-4" /> Auditoría
+          </NavLink>
+        </div>
+      </nav>
       <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>

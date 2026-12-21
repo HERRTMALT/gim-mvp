@@ -11,6 +11,7 @@ import {
 import { hashPassword, safeCompare, verifyPassword } from '../src/server/modules/auth/password';
 import { LoginThrottle } from '../src/server/modules/auth/throttle';
 import { displayDate, plusDays, plusMonths } from '../src/server/shared/dates';
+import { isSessionUnauthorized } from '../src/client/lib/api';
 import { parseCsv, toCsv } from '../src/server/domain/csv';
 import { normalizeImportDate, parseMemberImport } from '../src/server/domain/member-import';
 import { billingState } from '../src/server/modules/billing/service';
@@ -257,6 +258,16 @@ describe('esquema de alta pública', () => {
     expect(joinGymSchema.safeParse({ gymId: 3, portalPassword: '' }).success).toBe(false);
     expect(deleteAccountSchema.safeParse({ password: 'actual' }).success).toBe(true);
     expect(deleteAccountSchema.safeParse({ password: '' }).success).toBe(false);
+  });
+
+  it('solo cierra la sesión ante un 401 de sesión vencida', () => {
+    expect(isSessionUnauthorized('/me/profile', 401)).toBe(true);
+    expect(isSessionUnauthorized('/auth/me', 401)).toBe(true);
+    expect(isSessionUnauthorized('/auth/login', 401)).toBe(false);
+    expect(isSessionUnauthorized('/me/join-gym', 401)).toBe(false);
+    expect(isSessionUnauthorized('/me/account', 401)).toBe(false);
+    expect(isSessionUnauthorized('/auth/password', 401)).toBe(false);
+    expect(isSessionUnauthorized('/me/profile', 403)).toBe(false);
   });
 });
 

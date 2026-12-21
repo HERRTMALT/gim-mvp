@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ScrollText } from 'lucide-react';
-import type { AuditLogListItem, GymUserAccount } from '../../shared/types';
+import type { AuditActor, AuditLogListItem } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import {
   Alert,
@@ -21,6 +21,7 @@ import {
 } from '../components/ui';
 
 type AuditResponse = { items: AuditLogListItem[]; total: number; limit: number; offset: number };
+type Gym = { id: number; name: string };
 
 function formatWhen(value: string): string {
   const date = new Date(value);
@@ -35,6 +36,7 @@ function metaSummary(metadata: Record<string, unknown>): string {
 }
 
 export function AuditPage() {
+  const [gymId, setGymId] = useState('');
   const [action, setAction] = useState('');
   const [actorId, setActorId] = useState('');
   const [from, setFrom] = useState('');
@@ -42,8 +44,16 @@ export function AuditPage() {
   const [offset, setOffset] = useState(0);
   const [limit, setLimit] = useState(50);
 
+  // El filtro de gimnasio también acota las opciones de acción y actor.
+  const scope = useMemo(() => {
+    const search = new URLSearchParams();
+    if (gymId) search.set('gymId', gymId);
+    return search.toString();
+  }, [gymId]);
+
   const params = useMemo(() => {
     const search = new URLSearchParams();
+    if (gymId) search.set('gymId', gymId);
     if (action) search.set('action', action);
     if (actorId) search.set('actorId', actorId);
     if (from) search.set('from', from);
@@ -51,19 +61,24 @@ export function AuditPage() {
     search.set('limit', String(limit));
     search.set('offset', String(offset));
     return search.toString();
-  }, [action, actorId, from, to, limit, offset]);
+  }, [gymId, action, actorId, from, to, limit, offset]);
 
   const query = useQuery({
     queryKey: ['audit-logs', params],
-    queryFn: () => api<AuditResponse>(`/gym/audit-logs?${params}`),
+    queryFn: () => api<AuditResponse>(`/general/audit-logs?${params}`),
   });
   const actionsQuery = useQuery({
-    queryKey: ['audit-actions'],
-    queryFn: () => api<{ actions: string[] }>('/gym/audit-logs/actions'),
+    queryKey: ['audit-actions', scope],
+    queryFn: () => api<{ actions: string[] }>(`/general/audit-logs/actions?${scope}`),
   });
-  const usersQuery = useQuery({
-    queryKey: ['gym-users'],
-    queryFn: () => api<{ users: GymUserAccount[] }>('/gym/users?limit=100&offset=0'),
+  const actorsQuery = useQuery({
+    queryKey: ['audit-actors', scope],
+    queryFn: () => api<{ actors: AuditActor[] }>(`/general/audit-logs/actors?${scope}`),
+  });
+  const gymsQuery = useQuery({
+    queryKey: ['general-gyms'],
+    queryFn: () => api<{ gyms: Gym[] }>('/general/gyms'),
+    staleTime: 30_000,
   });
 
   const data = query.data;
@@ -71,6 +86,7 @@ export function AuditPage() {
   const total = data?.total ?? 0;
 
   function resetFilters() {
+    setGymId('');
     setAction('');
     setActorId('');
     setFrom('');
@@ -82,7 +98,7 @@ export function AuditPage() {
     <div className="space-y-6">
       <PageHeader
         title="Auditoría"
-        description="Registro de acciones administrativas del gimnasio. Solo lectura."
+        description="Registro de acciones de la plataforma y de todos los gimnasios. Solo lectura."
       />
 
       {query.error && (
@@ -96,7 +112,15 @@ export function AuditPage() {
           <CardTitle>Filtros</CardTitle>
         </CardHeader>
         <CardContent className="pt-4">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Field label="Gimnasio">
+              <Select value={gymId} onChange={(e) => { setGymId(e.target.value); setAction(''); setActorId(''); setOffset(0); }}>
+                <option value="">Todos</option>
+                {(gymsQuery.data?.gyms ?? []).map((gym) => (
+                  <option key={gym.id} value={gym.id}>{gym.name}</option>
+                ))}
+              </Select>
+            </Field>
             <Field label="Acción">
               <Select value={action} onChange={(e) => { setAction(e.target.value); setOffset(0); }}>
                 <option value="">Todas</option>
@@ -108,8 +132,8 @@ export function AuditPage() {
             <Field label="Actor">
               <Select value={actorId} onChange={(e) => { setActorId(e.target.value); setOffset(0); }}>
                 <option value="">Todos</option>
-                {(usersQuery.data?.users ?? []).map((user) => (
-                  <option key={user.id} value={user.id}>{user.lastName}, {user.firstName}</option>
+                {(actorsQuery.data?.actors ?? []).map((actor) => (
+                  <option key={actor.id} value={actor.id}>{actor.email}</option>
                 ))}
               </Select>
             </Field>
@@ -145,10 +169,11 @@ export function AuditPage() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
+              <table className="w-full min-w-[900px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                     <th className="py-2 pr-3">Fecha</th>
+                    <th className="py-2 pr-3">Gimnasio</th>
                     <th className="py-2 pr-3">Acción</th>
                     <th className="py-2 pr-3">Actor</th>
                     <th className="py-2 pr-3">Entidad</th>
@@ -159,6 +184,7 @@ export function AuditPage() {
                   {items.map((item) => (
                     <tr key={item.id} className="align-top">
                       <td className="whitespace-nowrap py-3 pr-3 text-slate-600">{formatWhen(item.createdAt)}</td>
+                      <td className="py-3 pr-3 text-slate-700">{item.gymName ?? 'Plataforma'}</td>
                       <td className="py-3 pr-3">
                         <span className="rounded bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700">{item.action}</span>
                       </td>

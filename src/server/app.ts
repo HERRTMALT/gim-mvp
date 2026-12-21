@@ -82,10 +82,10 @@ export function createApp() {
   app.use('/api', requirePasswordChanged);
   app.use('/api/me', requireRole('member'), meRouter);
   app.use('/api/me/events', requireRole('member'), memberEventsRouter);
+  app.use('/api/general/audit-logs', requireRole('super_admin'), auditRouter);
   app.use('/api/general', requireRole('super_admin'), generalRouter);
   app.use('/api/gym', requireRole('admin'), gymRouter);
   app.use('/api/gym/events', requireRole('admin'), adminEventsRouter);
-  app.use('/api/gym/audit-logs', requireRole('admin'), auditRouter);
 
   // Desde acá solo el admin del gimnasio; el super_admin no ve datos de socios.
   app.use('/api', requireRole('admin'));

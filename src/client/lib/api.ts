@@ -19,6 +19,18 @@ type RequestOptions = {
   timeoutMs?: number;
 };
 
+// Estos endpoints devuelven 401 por contraseña incorrecta o gimnasio bloqueado,
+// no por sesión vencida: no deben cerrar la sesión del usuario.
+const AUTH_CHECK_PATHS = new Set(['/auth/password', '/me/join-gym', '/me/account']);
+
+export function isSessionUnauthorized(path: string, status: number): boolean {
+  return (
+    status === 401 &&
+    !path.startsWith('/auth/login') &&
+    !AUTH_CHECK_PATHS.has(path)
+  );
+}
+
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, signal, timeoutMs = 15000 } = options;
 
@@ -62,7 +74,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   const payload = isJson ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/auth/login')) {
+    if (isSessionUnauthorized(path, response.status)) {
       window.dispatchEvent(new Event('auth:unauthorized'));
     }
     const error = (payload as { error?: { code?: string; message?: string; details?: unknown } } | null)

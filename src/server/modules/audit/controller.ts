@@ -1,16 +1,19 @@
 import type { Request, Response } from 'express';
-import { auditQuerySchema } from '../../../shared/schemas';
+import { auditQuerySchema, auditScopeSchema } from '../../../shared/schemas';
 import { parseQuery } from '../../shared/validation';
-import { getDefaultGymId } from '../../infra/db/tenant';
-import { listAuditActions } from './repository';
-import { getAuditLogs } from './service';
+import { getAuditActions, getAuditActors, getAuditLogs } from './service';
 
 export async function listAuditLogsHandler(request: Request, response: Response): Promise<void> {
   const query = parseQuery(auditQuerySchema, request.query);
   response.json(await getAuditLogs(query));
 }
 
-export async function listAuditActionsHandler(_request: Request, response: Response): Promise<void> {
-  const gymId = await getDefaultGymId();
-  response.json({ actions: await listAuditActions(gymId) });
+export async function listAuditActionsHandler(request: Request, response: Response): Promise<void> {
+  const query = parseQuery(auditScopeSchema, request.query);
+  response.json({ actions: await getAuditActions(query) });
+}
+
+export async function listAuditActorsHandler(request: Request, response: Response): Promise<void> {
+  const query = parseQuery(auditScopeSchema, request.query);
+  response.json({ actors: await getAuditActors(query) });
 }

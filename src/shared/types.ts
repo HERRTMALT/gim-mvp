@@ -506,9 +506,16 @@ export type AuditLogListItem = {
   id: number;
   actorId: number | null;
   actorEmail: string | null;
+  gymId: number | null;
+  gymName: string | null;
   action: string;
   entityType: string;
   entityId: number | null;
   metadata: Record<string, unknown>;
   createdAt: string;
+};
+
+export type AuditActor = {
+  id: number;
+  email: string;
 };
