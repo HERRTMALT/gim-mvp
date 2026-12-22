@@ -28,14 +28,10 @@ import {
 
 /** Origen real de la request, para que el correo vuelva al mismo dominio. */
 function requestOrigin(request: Request): string {
-  const forwardedHost = request.headers['x-forwarded-host'];
-  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
-    ?.split(',')[0]
-    ?.trim() || request.headers.host;
-  const forwardedProto = request.headers['x-forwarded-proto'];
-  const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)
-    ?.split(',')[0]
-    ?.trim() || request.protocol;
+  // Se usa `Host` en lugar de `X-Forwarded-Host` para no aceptar un host
+  // inyectado por el cliente en el enlace del correo.
+  const host = request.headers.host;
+  const proto = request.protocol;
   if (!host || !/^https?$/.test(proto) || !/^[\w.-]+(?::\d+)?$/.test(host)) {
     return env.APP_URL;
   }

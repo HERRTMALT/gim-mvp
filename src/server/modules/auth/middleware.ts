@@ -77,20 +77,13 @@ function isAllowedOrigin(request: Request, origin: string): boolean {
 
   // Permite el mismo origen real de la request (útil cuando se accede por
   // otra URL/host, por ejemplo Vercel preview, IP local o un dominio nuevo).
+  // Solo se compara contra `Host` (no `X-Forwarded-Host`, que un cliente
+  // podría falsificar junto con `Origin` para saltarse el CSRF).
   try {
     const parsed = new URL(origin);
-    const forwardedProto = request.headers['x-forwarded-proto'];
-    const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)
-      ?.split(',')[0]
-      ?.trim()
-      || request.protocol;
-    const forwardedHost = request.headers['x-forwarded-host'];
-    const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
-      ?.split(',')[0]
-      ?.trim()
-      || request.headers.host;
+    const host = request.headers.host;
     if (!host) return false;
-    return parsed.host === host && parsed.protocol === `${proto}:`;
+    return parsed.host === host && parsed.protocol === `${request.protocol}:`;
   } catch {
     return false;
   }

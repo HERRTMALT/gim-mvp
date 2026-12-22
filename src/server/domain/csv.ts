@@ -80,8 +80,21 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((row) => row.some((cell) => cell.trim() !== ''));
 }
 
-function escapeCell(value: string | number | null | undefined): string {
+/**
+ * Evita inyección de fórmulas al abrir el CSV en Excel/LibreOffice: un valor de
+ * texto que empieza con =, +, -, @ (o tab/CR) se neutraliza con un apóstrofe.
+ * Los números no se tocan porque un guion inicial es un signo válido.
+ */
+function neutralizeFormula(value: string | number | null | undefined): string {
   const text = value === null || value === undefined ? '' : String(value);
+  if (typeof value === 'string' && /^[\t\r ]*[=+\-@]/.test(text)) {
+    return `'${text}`;
+  }
+  return text;
+}
+
+function escapeCell(value: string | number | null | undefined): string {
+  const text = neutralizeFormula(value);
   return `"${text.replace(/"/g, '""')}"`;
 }
 

@@ -118,12 +118,8 @@ export async function login(
         lockSeconds,
       );
     }
-    const remaining = Math.max(0, MAX_ATTEMPTS - (failed?.failed_attempts ?? 0));
-    throw new UnauthorizedError(
-      remaining > 0
-        ? `Email o contraseña incorrectos. Te quedan ${remaining} ${remaining === 1 ? 'intento' : 'intentos'}.`
-        : 'Email o contraseña incorrectos',
-    );
+    // Mismo mensaje que para un email inexistente: no revelar cuentas.
+    throw new UnauthorizedError('Email o contraseña incorrectos');
   }
 
   assertGymAccess(row);

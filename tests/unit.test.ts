@@ -315,6 +315,20 @@ describe('importación y exportación CSV', () => {
     expect(csv).toBe('"nombre","notas"\r\n"Ana","Dice ""hola"", chau"\r\n');
   });
 
+  it('neutraliza fórmulas al exportar CSV', () => {
+    const csv = toCsv(
+      ['a', 'b', 'c', 'd', 'e', 'f'],
+      [['=1+1', '+SUM(A1:A2)', '-2+3', '@SUM(1)', ' =cmd', -5]],
+    );
+    expect(csv).toContain(`"'=1+1"`);
+    expect(csv).toContain(`"'+SUM(A1:A2)"`);
+    expect(csv).toContain(`"'-2+3"`);
+    expect(csv).toContain(`"'@SUM(1)"`);
+    expect(csv).toContain(`"' =cmd"`);
+    // Los números (aunque sean negativos) no se neutralizan.
+    expect(csv).toContain(',"-5"\r\n');
+  });
+
   it('normaliza fechas ISO, DD/MM/AAAA y serial de Excel', () => {
     expect(normalizeImportDate('2026-12-12')).toBe('2026-12-12');
     expect(normalizeImportDate('12/12/2026')).toBe('2026-12-12');

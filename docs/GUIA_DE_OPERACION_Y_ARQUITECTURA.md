@@ -368,10 +368,11 @@ Para endpoints exactos, revisar `src/server/modules/*/routes.ts` (fuente de verd
 | Password hashing `scrypt` | `modules/auth/password.ts` | Contraseñas no se guardan en texto plano. |
 | `timingSafeEqual` | auth/password | Comparaciones seguras para hashes/tokens. |
 | Lockout por cuenta | auth service/repository | Bloqueo temporal por intentos fallidos (`failed_attempts`/`locked_until`). |
-| Rate limit compartido | `infra/rate-limit-store.ts`, rutas auth | Contadores en PostgreSQL (sirve con múltiples instancias). |
+| Rate limit compartido | `infra/rate-limit-store.ts`, rutas auth y `/api/me/join-gym` | Contadores en PostgreSQL (sirve con múltiples instancias); también frena la fuerza bruta de la contraseña del portal. |
 | RBAC por rol | `modules/auth/middleware.ts`, `app.ts` | `requireAuth`, `requireRole`, `requirePasswordChanged`; separación `super_admin` / `admin` / `member`. |
 | Scope por gimnasio | `infra/db/tenant.ts` | `AsyncLocalStorage`/tenant; repos usan `getGymId()`/scope del request. |
-| CSRF same-origin | `auth/middleware.ts` | Rechaza escrituras cross-site según `Origin`/host permitido. |
+| CSRF same-origin | `auth/middleware.ts` | Rechaza escrituras cross-site comparando `Origin` contra `Host`/`request.protocol` reales (no confía en `X-Forwarded-Host`). |
+| Export CSV seguro | `domain/csv.ts` | Neutraliza con `'` textos que empiezan con `= + - @` para evitar inyección de fórmulas en planillas. |
 | Helmet + CSP | `app.ts` | Cabeceras de seguridad. |
 | Zod + SQL parametrizado | `shared/schemas.ts`, repos | Validación de entrada y prevención de inyección SQL. |
 | Auditoría | `modules/audit` | Registra acciones sensibles sin datos de salud ni secretos. |
@@ -380,6 +381,7 @@ Para endpoints exactos, revisar `src/server/modules/*/routes.ts` (fuente de verd
 **Notas**
 - Ya no es “usuario único sin roles”: hay RBAC y cuentas reales.
 - Revisar CORS/CSRF al cambiar dominio (`APP_URL`) y `trust proxy` detrás de proxy real.
+- Todas las tablas de aplicación (incluida `platform_settings` desde `20261222000000_platform_settings_rls.sql`) tienen RLS activado. Suite adversarial en `tests/security.test.ts`; documentación completa en `docs/SEGURIDAD.md` y detalle de auditoría en `docs/AUDITORIA_SEGURIDAD.md`.
 
 
 ---
