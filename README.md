@@ -152,6 +152,8 @@ Antes de cerrar cambios de código: `npm run typecheck` y `npm test`. Si hubo ca
 - `docs/DOCUMENTACION_TECNICA.md` — diseño objetivo histórico (no es estado actual literal).
 - `docs/IMPORTACION_DATOS.md` — formato de importación/exportación.
 - `docs/POLITICA_DATOS_SALUD.md` — tratamiento de datos de salud (resumen público en `/legal/socios/privacidad` y `/legal/gimnasios/privacidad`).
+- `docs/MOTOR_DE_RUTINAS.md` — funcionamiento detallado del generador de rutinas, catálogo y versionado.
+- `docs/SEGURIDAD.md` — documentación completa de seguridad.
 
 ## Próximos pasos recomendados
 

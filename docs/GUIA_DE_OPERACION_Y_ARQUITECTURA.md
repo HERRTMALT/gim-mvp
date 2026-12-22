@@ -10,6 +10,8 @@ Documentación de referencia para entender **qué hace cada parte del proyecto, 
   - `docs/PENDIENTES_LANZAMIENTO_MVP.md`: pendientes priorizados y criterio de terminado.
   - `README.md`: arranque rápido.
   - `docs/DOCUMENTACION_TECNICA.md`: diseño objetivo histórico; puede tener partes desactualizadas (no usar literal).
+  - `docs/MOTOR_DE_RUTINAS.md`: funcionamiento detallado del generador de rutinas, catálogo y versionado.
+  - `docs/SEGURIDAD.md`: documentación completa de seguridad.
 
 > **Importante (estado actual):** el código ya no es el MVP single-user original. Hoy es multi-usuario/multi-gimnasio con PostgreSQL (`DATABASE_URL`), roles (`super_admin`, `admin`, `member`), portal de socio, eventos, importación/exportación, auditoría y backups. Algunas secciones viejas de esta guía pueden quedar atrás: ante duda, mandar `MIGRACION_FASES.md` + código.
 - **Convención:** las rutas de archivo se indican relativas a la raíz del repositorio. Los comandos se ejecutan desde esa raíz.
