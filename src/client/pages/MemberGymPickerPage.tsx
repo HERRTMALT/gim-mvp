@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import type { AvailableGym } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useOfflineMode } from '../lib/use-offline';
 import { cn } from '../lib/utils';
 import {
   Alert,
@@ -23,6 +24,7 @@ import {
 
 export function MemberGymPickerPage() {
   const { user, retryAuth } = useAuth();
+  const offline = useOfflineMode();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<number | null>(null);
   const [password, setPassword] = useState('');
@@ -50,9 +52,23 @@ export function MemberGymPickerPage() {
     return <Navigate to="/portal" replace />;
   }
 
-  if (gymsQuery.isLoading) return <LoadingBlock label="Buscando gimnasios…" />;
+  if (offline) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Elegí tu gimnasio"
+          description="Tu cuenta ya existe. Elegí el gimnasio al que pertenecés e ingresá la contraseña que te dieron."
+        />
+        <Alert variant="warning" title="Sin conexión">
+          Necesitás internet para elegir o cambiar de gimnasio.
+        </Alert>
+      </div>
+    );
+  }
 
-  if (gymsQuery.error) {
+  if (!gymsQuery.data && gymsQuery.isLoading) return <LoadingBlock label="Buscando gimnasios…" />;
+
+  if (gymsQuery.error && !gymsQuery.data) {
     return (
       <Alert variant="danger" title="No pudimos cargar los gimnasios">
         {getErrorMessage(gymsQuery.error)}
@@ -123,7 +139,7 @@ export function MemberGymPickerPage() {
 
             <Button
               onClick={() => joinMutation.mutate()}
-              disabled={joinMutation.isPending || selected === null || !password}
+              disabled={offline || joinMutation.isPending || selected === null || !password}
             >
               <ArrowRight className="h-4 w-4" />
               {joinMutation.isPending ? 'Uniéndome…' : 'Unirme al gimnasio'}

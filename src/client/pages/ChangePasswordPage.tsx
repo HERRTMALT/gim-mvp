@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useOfflineMode } from '../lib/use-offline';
 import { Alert, Button, Card, Field, Input } from '../components/ui';
 import { BrandMark } from '../components/Brand';
 
@@ -11,6 +12,7 @@ type Values = { currentPassword: string; newPassword: string; confirmPassword: s
 
 export function ChangePasswordPage() {
   const { user, logout } = useAuth();
+  const offline = useOfflineMode();
   const navigate = useNavigate();
 
   const {
@@ -58,6 +60,12 @@ export function ChangePasswordPage() {
         {user?.mustChangePassword && (
           <Alert variant="warning" className="mt-4" title="Cambio obligatorio">
             El gimnasio pidió que cambies tu contraseña antes de seguir usando el panel.
+          </Alert>
+        )}
+
+        {offline && (
+          <Alert variant="warning" className="mt-4" title="Sin conexión">
+            Necesitás internet para cambiar tu contraseña.
           </Alert>
         )}
 
@@ -113,7 +121,7 @@ export function ChangePasswordPage() {
             />
           </Field>
 
-          <Button type="submit" className="w-full" disabled={mutation.isPending}>
+          <Button type="submit" className="w-full" disabled={offline || mutation.isPending}>
             {mutation.isPending ? 'Guardando…' : 'Guardar contraseña'}
           </Button>
           <Button

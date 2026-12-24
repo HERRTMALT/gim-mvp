@@ -9,8 +9,10 @@ import { THEME_ACCENT_LABELS } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { usePreferences, type ColorMode, type FontSize, type Motion } from '../lib/preferences';
+import { useOfflineMode } from '../lib/use-offline';
 import { cn } from '../lib/utils';
 import {
+  Alert,
   Button,
   Card,
   CardContent,
@@ -66,6 +68,7 @@ export function SettingsPage() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const isAdmin = user?.role === 'admin';
   const isMember = user?.role === 'member';
+  const offline = useOfflineMode();
 
   useEffect(() => {
     setAdminName(gymAdminName);
@@ -169,6 +172,13 @@ export function SettingsPage() {
         title="Ajustes"
         description={isAdmin ? 'Personalizá cómo se ve el panel y el portal de tus socios.' : 'Preferencias de tu cuenta y de este dispositivo.'}
       />
+
+      {isMember && offline && (
+        <Alert variant="warning" title="Sin conexión">
+          Podés consultar tus datos guardados, pero no editarlos, cambiar de gimnasio ni eliminar tu
+          cuenta hasta recuperar internet.
+        </Alert>
+      )}
 
       {isAdmin && (
         <Card>
@@ -332,7 +342,7 @@ export function SettingsPage() {
               <Field label="Teléfono" htmlFor="p-phone"><Input id="p-phone" value={profileForm.phone} onChange={(e) => setProfileForm((c) => ({ ...c, phone: e.target.value }))} /></Field>
               <Field label="DNI" htmlFor="p-dni"><Input id="p-dni" value={profileForm.dni} onChange={(e) => setProfileForm((c) => ({ ...c, dni: e.target.value }))} /></Field>
             </div>
-            <Button onClick={() => profileMutation.mutate(profileForm)} disabled={profileMutation.isPending || !profileForm.firstName.trim() || !profileForm.lastName.trim()}>
+            <Button onClick={() => profileMutation.mutate(profileForm)} disabled={offline || profileMutation.isPending || !profileForm.firstName.trim() || !profileForm.lastName.trim()}>
               <Save className="h-4 w-4" />{profileMutation.isPending ? 'Guardando…' : 'Guardar datos'}
             </Button>
           </CardContent>
@@ -358,7 +368,7 @@ export function SettingsPage() {
                   leaveMutation.mutate();
                 }
               }}
-              disabled={leaveMutation.isPending}
+              disabled={offline || leaveMutation.isPending}
             >
               {leaveMutation.isPending ? 'Dándote de baja…' : 'Darme de baja'}
             </Button>
@@ -414,7 +424,7 @@ export function SettingsPage() {
             <Button
               variant="danger"
               onClick={() => deleteMutation.mutate()}
-              disabled={deleteMutation.isPending || !deletePassword || !deleteConfirmed}
+              disabled={offline || deleteMutation.isPending || !deletePassword || !deleteConfirmed}
             >
               <Trash2 className="h-4 w-4" />
               {deleteMutation.isPending ? 'Eliminando…' : 'Eliminar cuenta'}

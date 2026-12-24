@@ -104,6 +104,16 @@ export function isOfflineQueryKey(key: readonly unknown[]): boolean {
   return typeof key[0] === 'string' && OFFLINE_QUERY_ROOTS.has(key[0]);
 }
 
+export function getLastMemberUpdateAt(queryClient: QueryClient): number | null {
+  let latest = 0;
+  for (const query of queryClient.getQueryCache().getAll()) {
+    if (isOfflineQueryKey(query.queryKey) && query.state.dataUpdatedAt > latest) {
+      latest = query.state.dataUpdatedAt;
+    }
+  }
+  return latest || null;
+}
+
 function isPersistedCache(value: unknown): value is PersistedCache {
   if (!value || typeof value !== 'object') return false;
   const cache = value as Partial<PersistedCache>;

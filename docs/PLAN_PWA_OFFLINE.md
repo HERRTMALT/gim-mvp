@@ -1,6 +1,6 @@
 # Plan PWA y uso offline — fases
 
-**Estado:** Fases 1–2 implementadas; fases 3–5 pendientes.
+**Estado:** Fases 1–3 implementadas; fases 4–5 pendientes.
 
 ## Decisiones acordadas
 
@@ -32,7 +32,7 @@
 - Excluir explícitamente claves de admin, super_admin y autenticación.
 - Entregable: sesión y datos del socio sobreviven sin conexión con vencimiento y limpieza correctos.
 
-### Fase 3 — Portal del socio offline (solo lectura)
+### Fase 3 — Portal del socio offline (solo lectura) (HECHA)
 
 - Precarga al iniciar sesión o entrar online al portal: perfil, lista de rutinas y rutina actual.
 - Banner “Sin conexión · mostrando datos guardados del [fecha y hora]” y etiqueta de última actualización.

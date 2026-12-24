@@ -5,6 +5,7 @@ import { CalendarCheck, Check, ChevronLeft, ChevronRight, Dumbbell, Undo2 } from
 import { toast } from 'sonner';
 import type { Routine, RoutineListItem, WorkoutLog } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
+import { useOfflineMode } from '../lib/use-offline';
 import { todayISO } from '../lib/utils';
 import {
   Alert,
@@ -50,6 +51,7 @@ function monthBounds(value: string): { first: string; last: string } {
 
 export function MemberTrainingPage() {
   const [selectedDate, setSelectedDate] = useState(todayISO);
+  const offline = useOfflineMode();
   const queryClient = useQueryClient();
 
   const routinesQuery = useQuery({
@@ -103,7 +105,10 @@ export function MemberTrainingPage() {
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 
-  if (routinesQuery.isLoading || routineQuery.isLoading) {
+  if (
+    (!routinesQuery.data && routinesQuery.isLoading) ||
+    (currentRoutine?.id && !routineQuery.data && routineQuery.isLoading)
+  ) {
     return <LoadingBlock label="Cargando tu entrenamiento…" />;
   }
 
@@ -160,27 +165,43 @@ export function MemberTrainingPage() {
         }
       />
 
-      {routinesQuery.error && (
+      {routinesQuery.error && !routinesQuery.data && (
         <Alert variant="danger" title="No pudimos cargar tus rutinas">
-          {getErrorMessage(routinesQuery.error)}
+          {offline
+            ? 'Sin conexión y no hay rutinas guardadas en este dispositivo.'
+            : getErrorMessage(routinesQuery.error)}
         </Alert>
       )}
-      {logsQuery.error && (
+      {logsQuery.error && !logsQuery.data && (
         <Alert variant="danger" title="No pudimos cargar tus registros">
-          {getErrorMessage(logsQuery.error)}
+          {offline
+            ? 'Sin conexión y no hay registros guardados para este período.'
+            : getErrorMessage(logsQuery.error)}
+        </Alert>
+      )}
+      {offline && (
+        <Alert variant="warning" title="Sin conexión">
+          Podés consultar tu rutina y los registros guardados, pero no registrar ni quitar sesiones
+          hasta recuperar internet.
         </Alert>
       )}
 
       {!routine ? (
-        <Card>
-          <CardContent className="pt-6">
-            <EmptyState
-              icon={Dumbbell}
-              title="Todavía no tenés una rutina"
-              description="Cuando el gimnasio te asigne una rutina, vas a poder registrar tus sesiones acá."
-            />
-          </CardContent>
-        </Card>
+        offline && !routinesQuery.data ? (
+          <Alert variant="warning" title="Sin conexión">
+            No hay rutinas guardadas en este dispositivo.
+          </Alert>
+        ) : (
+          <Card>
+            <CardContent className="pt-6">
+              <EmptyState
+                icon={Dumbbell}
+                title="Todavía no tenés una rutina"
+                description="Cuando el gimnasio te asigne una rutina, vas a poder registrar tus sesiones acá."
+              />
+            </CardContent>
+          </Card>
+        )
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -306,7 +327,7 @@ export function MemberTrainingPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={busy}
+                            disabled={offline || busy}
                             onClick={() => deleteMutation.mutate(log.id)}
                           >
                             <Undo2 className="h-4 w-4" /> Quitar
@@ -315,7 +336,7 @@ export function MemberTrainingPage() {
                       ) : (
                         <Button
                           size="sm"
-                          disabled={busy}
+                          disabled={offline || busy}
                           onClick={() => createMutation.mutate(index)}
                         >
                           <Check className="h-4 w-4" /> Registrar

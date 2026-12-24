@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronRight, Copy, CreditCard, Dumbbell, Landmark } from 'lucide-react';
 import type { Member, PaymentInfo, RoutineListItem } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
+import { useOfflineMode } from '../lib/use-offline';
 import { toast } from 'sonner';
 import { formatDate } from '../lib/utils';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../components/ui';
 
 export function MemberPortalPage() {
+  const offline = useOfflineMode();
   const profileQuery = useQuery({
     queryKey: ['me-profile'],
     queryFn: () => api<{ profile: Member }>('/me/profile'),
@@ -31,14 +33,16 @@ export function MemberPortalPage() {
     queryFn: () => api<PaymentInfo>('/me/payment-info'),
   });
 
-  if (profileQuery.isLoading || routinesQuery.isLoading) {
+  if (!profileQuery.data && (profileQuery.isLoading || routinesQuery.isLoading)) {
     return <LoadingBlock label="Cargando tu portal…" />;
   }
 
-  if (profileQuery.error || !profileQuery.data) {
+  if (!profileQuery.data) {
     return (
       <Alert variant="danger" title="No pudimos cargar tus datos">
-        {getErrorMessage(profileQuery.error)}
+        {offline
+          ? 'Sin conexión y no hay datos guardados en este dispositivo.'
+          : getErrorMessage(profileQuery.error)}
       </Alert>
     );
   }
@@ -99,6 +103,8 @@ export function MemberPortalPage() {
                 {paymentInfo.holder && <div><span className="text-slate-500">Titular</span><p className="font-medium text-slate-800">{paymentInfo.holder}</p></div>}
                 {paymentInfo.notes && <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{paymentInfo.notes}</p>}
               </>
+            ) : offline ? (
+              <p className="text-slate-500">No hay datos de pago guardados en este dispositivo.</p>
             ) : (
               <p className="text-slate-500">El gimnasio todavía no cargó datos para transferir. Preguntale en el mostrador.</p>
             )}

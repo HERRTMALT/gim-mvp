@@ -3,28 +3,32 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays } from 'lucide-react';
 import type { Routine } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
+import { useOfflineMode } from '../lib/use-offline';
 import { formatDate } from '../lib/utils';
 import { RoutinePlanView, RoutineSummary } from '../components/RoutinePlanView';
 import { Alert, Badge, LoadingBlock, PageHeader } from '../components/ui';
 
 export function MemberRoutinePage() {
   const { id } = useParams<{ id: string }>();
+  const offline = useOfflineMode();
   const routineQuery = useQuery({
     queryKey: ['me-routine', id],
     queryFn: () => api<{ routine: Routine }>(`/me/routines/${id}`),
     enabled: Boolean(id),
   });
 
-  if (routineQuery.isLoading) return <LoadingBlock label="Cargando rutina…" />;
+  if (!routineQuery.data && routineQuery.isLoading) return <LoadingBlock label="Cargando rutina…" />;
 
-  if (routineQuery.error || !routineQuery.data) {
+  if (!routineQuery.data) {
     return (
       <div className="space-y-4">
         <Link to="/portal" className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800">
           <ArrowLeft className="h-4 w-4" /> Volver al portal
         </Link>
         <Alert variant="danger" title="No pudimos cargar la rutina">
-          {getErrorMessage(routineQuery.error)}
+          {offline
+            ? 'Sin conexión y esta rutina no está guardada en este dispositivo.'
+            : getErrorMessage(routineQuery.error)}
         </Alert>
       </div>
     );

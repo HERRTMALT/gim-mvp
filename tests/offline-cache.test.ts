@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import type { AuthMe } from '../src/shared/types';
 import {
   OFFLINE_TTL_MS,
+  getLastMemberUpdateAt,
   isFreshTimestamp,
   isOfflineQueryKey,
   parseAuthSnapshot,
@@ -78,5 +80,14 @@ describe('caché de consultas offline', () => {
     const cache = { userId: 7, savedAt: now, queries: [fresh, expired] };
     expect(selectFreshQueries(cache, 7, now)).toEqual([fresh]);
     expect(selectFreshQueries(cache, 8, now)).toEqual([]);
+  });
+
+  it('informa la última actualización solo de consultas del socio', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['members'], { members: [] }, { updatedAt: 9_000 });
+    expect(getLastMemberUpdateAt(queryClient)).toBeNull();
+    queryClient.setQueryData(['me-profile'], { profile: null }, { updatedAt: 5_000 });
+    queryClient.setQueryData(['me-routine', 1], { routine: null }, { updatedAt: 8_000 });
+    expect(getLastMemberUpdateAt(queryClient)).toBe(8_000);
   });
 });

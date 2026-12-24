@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { Member, MemberEvent } from '../../shared/types';
 import { api, getErrorMessage } from '../lib/api';
+import { useOfflineMode } from '../lib/use-offline';
 import { formatDateTime } from '../lib/utils';
 import {
   Alert,
@@ -32,6 +33,7 @@ type InscriptionForm = {
 const EMPTY_FORM: InscriptionForm = { firstName: '', lastName: '', email: '', phone: '' };
 
 export function MemberEventsPage() {
+  const offline = useOfflineMode();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState<InscriptionForm>(EMPTY_FORM);
@@ -91,11 +93,23 @@ export function MemberEventsPage() {
         description="Inscribite a las actividades del gimnasio y cancelá tu lugar si no podés asistir."
       />
 
-      {eventsQuery.isLoading ? (
+      {offline && (
+        <Alert variant="warning" title="Sin conexión">
+          Podés ver los eventos guardados, pero no inscribirte ni cancelar hasta recuperar internet.
+        </Alert>
+      )}
+
+      {!eventsQuery.data && eventsQuery.isLoading ? (
         <LoadingBlock label="Cargando eventos…" />
-      ) : eventsQuery.error ? (
+      ) : eventsQuery.error && !eventsQuery.data ? (
         <Alert variant="danger" title="No pudimos cargar los eventos">
-          {getErrorMessage(eventsQuery.error)}
+          {offline
+            ? 'Sin conexión y no hay eventos guardados en este dispositivo.'
+            : getErrorMessage(eventsQuery.error)}
+        </Alert>
+      ) : offline && !eventsQuery.data ? (
+        <Alert variant="warning" title="Sin conexión">
+          No hay eventos guardados en este dispositivo.
         </Alert>
       ) : events.length === 0 ? (
         <Card>
@@ -154,7 +168,7 @@ export function MemberEventsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={cancellationClosed || cancelMutation.isPending}
+                        disabled={offline || cancellationClosed || cancelMutation.isPending}
                         onClick={() => cancelMutation.mutate(event.id)}
                       >
                         <X className="h-4 w-4" /> Cancelar inscripción
@@ -218,7 +232,7 @@ export function MemberEventsPage() {
                         </Field>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Button type="submit" disabled={createMutation.isPending}>
+                        <Button type="submit" disabled={offline || createMutation.isPending}>
                           <Check className="h-4 w-4" /> Confirmar inscripción
                         </Button>
                         <Button variant="outline" onClick={() => setSelectedId(null)}>
@@ -233,11 +247,11 @@ export function MemberEventsPage() {
                       </p>
                       <Button
                         size="sm"
-                        disabled={full}
+                        disabled={offline || full}
                         onClick={() => openForm(event)}
                       >
                         <Check className="h-4 w-4" />
-                        {full ? 'Sin cupo' : 'Inscribirme'}
+                        {offline ? 'Requiere conexión' : full ? 'Sin cupo' : 'Inscribirme'}
                       </Button>
                     </div>
                   )}

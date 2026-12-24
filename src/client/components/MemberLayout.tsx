@@ -1,15 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { CalendarCheck, CalendarDays, Building2, LayoutDashboard, LogOut, Settings } from 'lucide-react';
+import type { Member, Routine, RoutineListItem } from '../../shared/types';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useOnlineStatus } from '../lib/use-offline';
 import { cn } from '../lib/utils';
 import { BrandLogo } from './Brand';
 import { LegalLinks } from './LegalLinks';
+import { OfflineBanner } from './OfflineBanner';
+
+function useMemberOfflinePrefetch() {
+  const { user, offline } = useAuth();
+  const online = useOnlineStatus();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (user?.role !== 'member' || user.gymId === null || offline || !online) return;
+    void (async () => {
+      try {
+        const [, routines] = await Promise.all([
+          queryClient.fetchQuery({
+            queryKey: ['me-profile'],
+            queryFn: () => api<{ profile: Member }>('/me/profile'),
+          }),
+          queryClient.fetchQuery({
+            queryKey: ['me-routines'],
+            queryFn: () => api<{ routines: RoutineListItem[] }>('/me/routines'),
+          }),
+        ]);
+        const current = routines.routines[0];
+        if (current) {
+          await queryClient.fetchQuery({
+            queryKey: ['me-routine', current.id],
+            queryFn: () => api<{ routine: Routine }>(`/me/routines/${current.id}`),
+          });
+        }
+      } catch {
+        // Sin red: se conserva lo que ya esté guardado.
+      }
+    })();
+  }, [user?.id, user?.role, user?.gymId, offline, online, queryClient]);
+}
 
 export function MemberLayout() {
   const { gymName, user, logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const hasGym = Boolean(user?.gymId);
+  useMemberOfflinePrefetch();
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -70,6 +109,8 @@ export function MemberLayout() {
           })}
         </nav>
       </header>
+
+      <OfflineBanner />
 
       {user?.email && (
         <div className="border-b border-slate-200 bg-white/60">
