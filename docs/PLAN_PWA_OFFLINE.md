@@ -1,6 +1,6 @@
 # Plan PWA y uso offline — fases
 
-**Estado:** Fase 1 implementada; fases 2–5 pendientes.
+**Estado:** Fases 1–2 implementadas; fases 3–5 pendientes.
 
 ## Decisiones acordadas
 
@@ -22,7 +22,7 @@
 - Metas PWA/iOS en `index.html`.
 - Entregable: la app se instala y el login carga sin conexión, todavía sin datos del portal offline.
 
-### Fase 2 — Sesión offline y persistencia de datos
+### Fase 2 — Sesión offline y persistencia de datos (HECHA)
 
 - Snapshot de sesión en IndexedDB/localStorage con datos mínimos de `AuthMe`/usuario y `cachedAt`; sin contraseña ni token de sesión.
 - `AuthProvider`: si `/auth/me` falla por red y el snapshot tiene menos de 7 días, entra en modo offline autenticado; sin snapshot o vencido, muestra pantalla de “necesitás conexión”.

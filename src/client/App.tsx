@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import type { Role } from '../shared/types';
 import { AuthProvider, homePathForRole, useAuth } from './lib/auth';
 import { PreferencesProvider } from './lib/preferences';
+import { queryClient } from './lib/query-client';
 import { AppLayout } from './components/AppLayout';
 import { MemberLayout } from './components/MemberLayout';
 import { Alert, Button, Card, SplashScreen } from './components/ui';
@@ -40,16 +41,6 @@ import { SettingsPage } from './pages/SettingsPage';
 import { VerifyLoginPage } from './pages/VerifyLoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 20_000,
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
 
 function ProtectedRoutes() {
   const { status, authError, retryAuth } = useAuth();

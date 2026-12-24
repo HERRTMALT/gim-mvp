@@ -10,6 +10,12 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import type { AuthMe, AuthUser, Role, ThemeAccent } from '../../shared/types';
 import { ApiError, api, getErrorMessage } from './api';
+import {
+  clearAuthSnapshot,
+  clearPersistedQueries,
+  readAuthSnapshot,
+  saveAuthSnapshot,
+} from './offline-cache';
 import { usePreferences } from './preferences';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
@@ -21,6 +27,7 @@ type AuthContextValue = {
   gymPhone: string;
   gymTheme: ThemeAccent;
   gymAdminName: string;
+  offline: boolean;
   authError: string | null;
   retryAuth: () => Promise<void>;
   login: (email: string, password: string) => Promise<AuthUser | null>;
@@ -46,21 +53,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [gymPhone, setGymPhone] = useState('');
   const [gymTheme, setGymTheme] = useState<ThemeAccent>('emerald');
   const [gymAdminName, setGymAdminName] = useState('');
+  const [offline, setOffline] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { setAccent } = usePreferences();
 
   const applySession = useCallback(
-    (me: AuthMe) => {
+    (me: AuthMe, isOffline = false) => {
       setUser(me.user);
       setGymName(me.gymName);
       setGymPhone(me.gymPhone);
       setGymTheme(me.gymTheme);
       setGymAdminName(me.gymAdminName);
       setAccent(me.gymTheme);
+      setOffline(isOffline);
+      setAuthError(null);
       setStatus('authenticated');
     },
     [setAccent],
+  );
+
+  const clearLocalSession = useCallback(() => {
+    clearAuthSnapshot();
+    queryClient.clear();
+    void clearPersistedQueries();
+    setUser(null);
+    setOffline(false);
+  }, [queryClient]);
+
+  const acceptOnlineSession = useCallback(
+    (me: AuthMe) => {
+      const stored = readAuthSnapshot();
+      if (stored && stored.me.user.id !== me.user.id) {
+        queryClient.clear();
+        void clearPersistedQueries();
+      }
+      saveAuthSnapshot(me);
+      applySession(me);
+    },
+    [applySession, queryClient],
   );
 
   const checkSession = useCallback(
@@ -70,19 +101,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const me = await api<AuthMe>('/auth/me', { timeoutMs: 8000 });
         if (active && !active()) return;
-        applySession(me);
+        acceptOnlineSession(me);
       } catch (error) {
         if (active && !active()) return;
         if (error instanceof ApiError && error.status === 401) {
-          setUser(null);
+          clearLocalSession();
           setStatus('unauthenticated');
+          return;
+        }
+        if (error instanceof ApiError && error.status === 0) {
+          const snapshot = readAuthSnapshot();
+          if (snapshot) {
+            applySession(snapshot.me, true);
+            return;
+          }
+          clearLocalSession();
+          setAuthError('Sin conexión. Necesitás internet para validar tu cuenta.');
+          setStatus('error');
           return;
         }
         setAuthError(getErrorMessage(error));
         setStatus('error');
       }
     },
-    [applySession],
+    [acceptOnlineSession, applySession, clearLocalSession],
   );
 
   useEffect(() => {
@@ -94,14 +136,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [checkSession]);
 
   useEffect(() => {
+    const handleOnline = () => {
+      void checkSession();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [checkSession]);
+
+  useEffect(() => {
     const handleUnauthorized = () => {
-      queryClient.clear();
-      setUser(null);
+      clearLocalSession();
       setStatus('unauthenticated');
     };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
-  }, [queryClient]);
+  }, [clearLocalSession]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -111,21 +160,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (result.verificationRequired) return null;
       const me = await api<AuthMe>('/auth/me');
-      applySession(me);
+      acceptOnlineSession(me);
       return me.user;
     },
-    [applySession],
+    [acceptOnlineSession],
   );
 
   const logout = useCallback(async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
     } finally {
-      queryClient.clear();
-      setUser(null);
+      clearLocalSession();
       setStatus('unauthenticated');
     }
-  }, [queryClient]);
+  }, [clearLocalSession]);
 
   const applyGymAppearance = useCallback(
     (appearance: { themeAccent: ThemeAccent; adminDisplayName: string }) => {
@@ -144,6 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       gymPhone,
       gymTheme,
       gymAdminName,
+      offline,
       authError,
       retryAuth: checkSession,
       login,
@@ -157,6 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       gymPhone,
       gymTheme,
       gymAdminName,
+      offline,
       authError,
       checkSession,
       login,
