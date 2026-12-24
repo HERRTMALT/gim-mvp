@@ -9,6 +9,7 @@ import { api, ApiError, getErrorMessage } from '../lib/api';
 import type { AuthUser } from '../../shared/types';
 import { Alert, Button, Field, Input, Spinner } from '../components/ui';
 import { BrandMark } from '../components/Brand';
+import { InstallAppButton } from '../components/InstallAppButton';
 import { LegalLinks } from '../components/LegalLinks';
 
 type LoginValues = { email: string; password: string };
@@ -315,6 +316,8 @@ export function LoginPage() {
                 intentos fallidos.
               </p>
             </div>
+
+            <InstallAppButton className="mt-4 w-full" />
           </div>
 
           <p className="mt-6 text-center text-[11px] font-medium uppercase tracking-[0.16em] text-slate-400">

@@ -2,7 +2,7 @@
 
 Documentación de referencia para entender **qué hace cada parte del proyecto, por qué está ahí y cómo ejecutarlo/detenerlo en cada entorno**.
 
-- **Última actualización de esta guía:** 19 de diciembre de 2026.
+- **Última actualización de esta guía:** 24 de diciembre de 2026.
 - **Última verificación operativa (Brevo y backups):** 12 de diciembre de 2026.
 - **Código fuente:** `/home/herrtmalt/gimnasio-mvp`.
 - **Documentos relacionados (orden recomendado):**
@@ -55,6 +55,7 @@ Sistema de gestión para gimnasios con operación multi-gimnasio.
 - Auditoría (`audit_logs`), importación/exportación CSV/JSON.
 - Rate limit compartido en PostgreSQL; cron de recordatorios (protegido por `CRON_SECRET`).
 - Backups cifrados de PostgreSQL y restore drill.
+- PWA instalable (manifest, service worker, botón «Instalar app» en login y ajustes) y portal del socio en modo offline de solo lectura con vigencia de 7 días.
 
 **Sigue fuera de alcance / parcial**
 - Cobro online de cuotas (pasarela), autoservicio completo de onboarding, paginación en todos los listados, vista de auditoría en UI, cambio de email verificado, automatización completa de operación VPS.
@@ -122,8 +123,10 @@ gimnasio-mvp/
 │       ├── App.tsx               Providers, rutas y protección de sesión
 │       ├── index.css             Tailwind 4 + estilos globales y print
 │       ├── components/           Layout, vistas de rutina y UI reutilizable
-│       ├── lib/                  Cliente HTTP, contexto de auth y utilidades
-│       └── pages/                Login, panel, socios, planes y rutinas
+│       ├── lib/                  Cliente HTTP, auth, utilidades y PWA/offline
+│       ├── pages/                Login, panel, socios, planes y rutinas
+│       └── pwa/service-worker.js Plantilla del service worker (el build genera public/sw.js)
+├── pwa/                          Fuente de assets PWA: manifest.webmanifest e icons/ (publicDir de Vite)
 ├── tests/                        Unitarios + API (Vitest y Supertest)
 ├── public/                       Salida del build del cliente (generado, ignorado por git)
 ├── dist/                         Salida del build del servidor (generado)
@@ -332,6 +335,16 @@ El asistente (`RoutineWizardPage.tsx`) tiene 3 pasos (objetivo/nivel/deporte/eda
 - `RoutinePlanView.tsx` es la misma vista usada en la previsualización y en la rutina guardada: resumen, tarjetas por día con calentamiento, bloques (principal / accesorios / cardio), vuelta a la calma, notas, progresión y aviso importante. Es responsive: tabla en pantallas grandes, tarjetas en el celular.
 - `GET /api/routines/:id/pdf` genera el documento en el servidor con `@react-pdf/renderer` (`RoutineDocument.tsx`): A4 multipágina, encabezado con nombre del gimnasio, datos del socio, tablas de ejercicios, progresión, `disclaimer` y pie con "Página X de Y". El nombre del archivo se normaliza (sin acentos ni caracteres raros): `rutina-<apellido>-<nombre>-v<versión>.pdf`.
 
+### 5.8 PWA y uso offline
+
+- **Instalación:** manifest en `pwa/manifest.webmanifest` (`display: standalone`, `start_url: /`, `scope: /`) e íconos en `pwa/icons/`; Vite copia `pwa/` a `public/`. En producción se registra `/sw.js` (`src/client/lib/pwa.ts`), con aviso de actualización disponible (`PwaUpdatePrompt`).
+- **Botón «Instalar app»:** en login y en Ajustes (todos los roles); se oculta si la app ya corre en modo standalone. En Chrome/Edge/Android/escritorio captura `beforeinstallprompt` y abre el diálogo nativo; en iOS muestra las instrucciones «Compartir → Agregar a pantalla de inicio». Si el navegador no ofrece instalación, no se muestra.
+- **Service worker:** precachea shell (HTML, JS/CSS con hash, íconos) y nunca cachea `/api/**`; navegación red primero con fallback a `index.html`; assets con hash cache primero; limpia cachés viejas. `sw.js` y `manifest.webmanifest` se sirven con `Cache-Control: no-cache`.
+- **Sesión offline (solo `member`):** snapshot mínimo de sesión en localStorage (sin token ni contraseña) y consultas permitidas en IndexedDB (`herrt-fit-offline`), con lista blanca (`me-profile`, `me-routines`, `me-routine`, `me-payment-info`, `me-events`, `me-training`) y TTL de 7 días. Admin y `super_admin` no se guardan offline.
+- **Portal offline de solo lectura:** al entrar online a `/portal` se precargan perfil, rutinas y rutina actual. Sin conexión se muestra `OfflineBanner` con la última actualización y las páginas leen los datos guardados; las escrituras (registrar/quitar entrenamiento, inscribirse/cancelarse a eventos, editar perfil, baja/eliminación de cuenta, cambiar gimnasio o contraseña) quedan deshabilitadas con aviso.
+- **Reconexión y seguridad:** al volver online se revalida `/auth/me`; si la sesión venció o fue revocada se cierra sesión y se borra snapshot, caché de TanStack Query e IndexedDB. Logout y 401 también limpian todo. En dispositivos compartidos el socio debe cerrar sesión al terminar.
+- **Detalle y fases:** `docs/PLAN_PWA_OFFLINE.md`.
+
 ---
 
 ## 6. API HTTP (resumen)
@@ -375,7 +388,8 @@ Para endpoints exactos, revisar `src/server/modules/*/routes.ts` (fuente de verd
 | Scope por gimnasio | `infra/db/tenant.ts` | `AsyncLocalStorage`/tenant; repos usan `getGymId()`/scope del request. |
 | CSRF same-origin | `auth/middleware.ts` | Rechaza escrituras cross-site comparando `Origin` contra `Host`/`request.protocol` reales (no confía en `X-Forwarded-Host`). |
 | Export CSV seguro | `domain/csv.ts` | Neutraliza con `'` textos que empiezan con `= + - @` para evitar inyección de fórmulas en planillas. |
-| Helmet + CSP | `app.ts` | Cabeceras de seguridad. |
+| Helmet + CSP | `app.ts` | Cabeceras de seguridad; incluye `worker-src 'self'` y `manifest-src 'self'` para el service worker y el manifest PWA. |
+| PWA / service worker | `pwa/`, `vite.config.ts`, `client/lib/pwa.ts`, `client/pwa/service-worker.js` | Precachea solo shell/assets, nunca `/api/**`; `sw.js` y manifest sin caché larga; datos offline solo para `member` con lista blanca, TTL de 7 días y limpieza en logout/401. |
 | Zod + SQL parametrizado | `shared/schemas.ts`, repos | Validación de entrada y prevención de inyección SQL. |
 | Auditoría | `modules/audit` | Registra acciones sensibles sin datos de salud ni secretos. |
 | Webhook/cron protegidos | `webhooks`, `cron` | Bearer tokens (`BREVO_WEBHOOK_TOKEN`, `CRON_SECRET`). |

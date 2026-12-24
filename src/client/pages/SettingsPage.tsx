@@ -24,6 +24,7 @@ import {
   Input,
   PageHeader,
 } from '../components/ui';
+import { InstallAppCard } from '../components/InstallAppButton';
 import { LegalLinks } from '../components/LegalLinks';
 import { LogoutConfirm } from '../components/LogoutConfirm';
 
@@ -432,6 +433,8 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <InstallAppCard />
 
       <Card>
         <CardHeader className="flex-row items-center gap-2">

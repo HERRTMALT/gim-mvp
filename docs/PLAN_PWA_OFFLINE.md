@@ -1,6 +1,6 @@
 # Plan PWA y uso offline — fases
 
-**Estado:** Fases 1–3 implementadas; fases 4–5 pendientes.
+**Estado:** Fases 1–4 implementadas; fase 5 pendiente.
 
 ## Decisiones acordadas
 
@@ -41,7 +41,7 @@
 - Login y rutas legales siguen disponibles desde el shell cacheado.
 - Entregable: un socio puede consultar su rutina, cuota, datos de pago y eventos sin internet.
 
-### Fase 4 — Instalación guiada y pulido
+### Fase 4 — Instalación guiada y pulido (HECHA)
 
 - Botón “Instalar app” en login y ajustes/encabezado, sin ser invasivo; oculto en modo standalone.
 - Android/Chrome/Edge/escritorio: capturar `beforeinstallprompt` y abrir el diálogo nativo.
