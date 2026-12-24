@@ -39,6 +39,7 @@ import { RoutineWizardPage } from './pages/RoutineWizardPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { VerifyLoginPage } from './pages/VerifyLoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -183,6 +184,7 @@ export default function App() {
             closeButton
             toastOptions={{ duration: 4000 }}
           />
+          <PwaUpdatePrompt />
           </AuthProvider>
         </BrowserRouter>
       </PreferencesProvider>

@@ -17,6 +17,8 @@ beforeAll(async () => {
     join(tempDir, 'public', 'index.html'),
     '<!doctype html><html><body><div id="root"></div></body></html>',
   );
+  writeFileSync(join(tempDir, 'public', 'sw.js'), 'self.addEventListener("fetch", () => {});');
+  writeFileSync(join(tempDir, 'public', 'manifest.webmanifest'), '{"name":"Herrt Fit"}');
   process.chdir(tempDir);
   const { createApp } = await import('../src/server/app');
   app = createApp();
@@ -47,5 +49,13 @@ describe('fallback SPA', () => {
     const response = await request(app).get('/planes').set('Accept', 'application/json');
 
     expect(response.status).toBe(404);
+  });
+
+  it('sirve service worker y manifest sin cache larga', async () => {
+    const sw = await request(app).get('/sw.js').expect(200);
+    expect(sw.headers['cache-control']).toBe('no-cache');
+
+    const manifest = await request(app).get('/manifest.webmanifest').expect(200);
+    expect(manifest.headers['cache-control']).toBe('no-cache');
   });
 });

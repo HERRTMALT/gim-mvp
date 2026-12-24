@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import pino from 'pino';
@@ -55,6 +55,8 @@ export function createApp() {
           imgSrc: ["'self'", 'data:'],
           fontSrc: ["'self'", 'data:'],
           connectSrc: ["'self'"],
+          workerSrc: ["'self'"],
+          manifestSrc: ["'self'"],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
         },
@@ -118,8 +120,11 @@ export function createApp() {
       express.static(clientDir, {
         index: false,
         setHeaders: (response, filePath) => {
+          const fileName = basename(filePath);
           if (extname(filePath) === '.html') {
             response.setHeader('Cache-Control', 'no-store, must-revalidate');
+          } else if (fileName === 'sw.js' || fileName === 'manifest.webmanifest') {
+            response.setHeader('Cache-Control', 'no-cache');
           }
         },
       }),

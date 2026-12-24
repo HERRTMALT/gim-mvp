@@ -256,6 +256,8 @@ describeSecurity('auditoría de seguridad (API + DB)', () => {
       expect(response.headers['x-powered-by']).toBeUndefined();
       expect(response.headers['x-content-type-options']).toBe('nosniff');
       expect(response.headers['content-security-policy']).toContain("default-src 'self'");
+      expect(response.headers['content-security-policy']).toContain("worker-src 'self'");
+      expect(response.headers['content-security-policy']).toContain("manifest-src 'self'");
       expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     });
 
