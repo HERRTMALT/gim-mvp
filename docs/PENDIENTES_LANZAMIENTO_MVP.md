@@ -2,7 +2,7 @@
 
 **Propósito:** listar lo que falta implementar antes de ofrecer el panel a gimnasios reales, con criterio de terminado por ítem, para que cualquier sesión nueva sepa qué atacar y cómo verificarlo.
 
-**Última actualización:** 24 de diciembre de 2026 (PWA instalable y portal del socio offline solo lectura en deseables).
+**Última actualización:** 25 de diciembre de 2026 (verificación automática de fase 5 PWA; faltan pruebas manuales en dispositivos).
 
 > Este archivo cubre **implementación faltante de producto**, no el estado de la migración. El estado por fases y la deuda ya asumida están en `docs/MIGRACION_FASES.md`; la operación y el despliegue, en `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md`. Si un ítem choca con una decisión ya tomada, manda `MIGRACION_FASES.md`.
 
@@ -246,7 +246,7 @@ Primeros pedidos de un gimnasio que ya opera.
 - [ ] Roles/permisos granulares (hoy `super_admin`, `admin`, `member`).
 - [ ] Multi-sucursal.
 - [ ] Recibo/comprobante imprimible.
-- [ ] Offline de escritura y para el panel `admin`/`super_admin`. La PWA instalable (todos los roles) y el portal del socio offline de solo lectura ya están implementados; falta la verificación manual/E2E de la fase 5 (`docs/PLAN_PWA_OFFLINE.md`).
+- [ ] Offline de escritura y para el panel `admin`/`super_admin`. La PWA instalable (todos los roles), el portal del socio offline de solo lectura y la verificación automática de la fase 5 ya están implementados; faltan las pruebas manuales en dispositivos (`docs/PLAN_PWA_OFFLINE.md`).
 
 ---
 

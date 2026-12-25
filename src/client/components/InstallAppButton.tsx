@@ -127,7 +127,7 @@ function guideContent(guide: PwaGuide): {
             pantalla completa.
           </>,
         ],
-        note: 'Si la página se abrió desde otra app (WhatsApp, Instagram, etc.), primero abrila en Chrome.',
+        note: 'Si no ves «Instalar app» en el menú, interactuá con la página unos segundos y recargá; revisá también que Herrt Fit no esté ya agregada a la pantalla principal o instalada.',
       };
     case 'in-app':
       return {

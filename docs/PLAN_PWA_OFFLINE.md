@@ -1,6 +1,6 @@
 # Plan PWA y uso offline — fases
 
-**Estado:** Fases 1–4 implementadas; fase 5 pendiente.
+**Estado:** Fases 1–4 implementadas; fase 5 con verificación automática completa y pruebas manuales en dispositivos pendientes.
 
 ## Decisiones acordadas
 
@@ -50,19 +50,21 @@
 - Actualizar `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md` y `docs/PENDIENTES_LANZAMIENTO_MVP.md`.
 - Entregable: instalación clara en Android, iOS y computadoras, con documentación al día.
 
-### Fase 5 — Pruebas y verificación
+### Fase 5 — Pruebas y verificación (AUTOMÁTICO HECHO; MANUAL PENDIENTE)
 
-- `npm run typecheck`, `npm test`, `npm run build`.
-- Tests unitarios de filtro de claves persistidas, vencimiento a 7 días, limpieza en logout/401 y transición offline→online.
-- Pruebas manuales con build servido por Express:
-  - Lighthouse/Chrome: cumple criterios de instalabilidad.
-  - Android Chrome y escritorio Chrome/Edge: instalar, abrir sin red, ver rutina guardada y confirmar que las escrituras están deshabilitadas.
-  - iOS Safari: agregar a pantalla de inicio y abrir sin red.
-  - Logout: no quedan datos del socio en IndexedDB/localStorage.
-  - Sesión vencida en servidor y reconexión: cierra sesión y borra caché.
-  - El service worker no cachea respuestas `/api`.
-  - Actualización de versión del service worker.
-- Entregable: checklist de verificación ejecutado y documentado.
+- [x] `npm run typecheck`, `npm test` y `npm run build`.
+- [x] Tests unitarios de filtro de claves persistidas, vencimiento a 7 días, limpieza en logout/401, recarga de snapshot al reconectar y cierre con limpieza ante 401.
+- [x] Tests del service worker: precache, limpieza de versiones viejas, `SKIP_WAITING`, no cachear `/api/**` ni orígenes externos, navegación red primero con fallback offline y assets caché primero.
+- [x] Tests de la guía de instalación PWA por plataforma y navegador embebido.
+- [ ] Pruebas manuales con build servido por Express en dispositivos reales:
+  - [ ] Lighthouse/Chrome: cumple criterios de instalabilidad.
+  - [ ] Android Chrome y escritorio Chrome/Edge: instalar, abrir sin red, ver rutina guardada y confirmar que las escrituras están deshabilitadas.
+  - [ ] iOS Safari: agregar a pantalla de inicio y abrir sin red.
+  - [ ] Logout: no quedan datos del socio en IndexedDB/localStorage (verificado en tests unitarios; falta dispositivo real).
+  - [ ] Sesión vencida en servidor y reconexión: cierra sesión y borra caché (verificado en tests unitarios; falta dispositivo real).
+  - [ ] El service worker no cachea respuestas `/api` (verificado en tests unitarios; falta dispositivo real).
+  - [ ] Actualización de versión del service worker (verificado en tests unitarios; falta dispositivo real).
+- Entregable: checklist de verificación ejecutado y documentado (automático completo; manual pendiente de dispositivos).
 
 ## Fuera de alcance de la v1
 

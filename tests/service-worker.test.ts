@@ -10,13 +10,16 @@ type FetchListener = (event: {
 
 type LifecycleListener = (event: { waitUntil: (promise: Promise<unknown>) => void }) => void;
 
+type MessageListener = (event: { data?: { type?: string } }) => void;
+
 function createServiceWorkerHarness() {
   const source = readFileSync('src/client/pwa/service-worker.js', 'utf8')
     .replace('__CACHE_VERSION__', 'test')
     .replace('__PRECACHE__', JSON.stringify(['/index.html', '/assets/app.js']));
 
   const cacheStores = new Map<string, Map<string, Response>>();
-  const listeners = new Map<string, FetchListener | LifecycleListener>();
+  const listeners = new Map<string, FetchListener | LifecycleListener | MessageListener>();
+  const skipWaiting = vi.fn(async () => undefined);
   const fetchMock = vi.fn(async (input: string | { url: string }) => {
     const url = typeof input === 'string' ? input : input.url;
     return new Response(`network:${url}`, { status: 200 });
@@ -61,11 +64,14 @@ function createServiceWorkerHarness() {
 
   const self = {
     location: { origin: 'https://app.test' },
-    addEventListener: (type: string, listener: FetchListener | LifecycleListener) => {
+    addEventListener: (
+      type: string,
+      listener: FetchListener | LifecycleListener | MessageListener,
+    ) => {
       listeners.set(type, listener);
     },
     clients: { claim: async () => undefined },
-    skipWaiting: async () => undefined,
+    skipWaiting,
   };
 
   runInNewContext(source, { self, caches, fetch: fetchMock, Response, URL });
@@ -96,7 +102,11 @@ function createServiceWorkerHarness() {
     await work;
   };
 
-  return { dispatchFetch, runLifecycle, fetchMock, cacheStores };
+  const sendMessage = (data: { type?: string }) => {
+    (listeners.get('message') as MessageListener)({ data });
+  };
+
+  return { dispatchFetch, runLifecycle, sendMessage, skipWaiting, fetchMock, cacheStores };
 }
 
 describe('service worker', () => {
@@ -109,6 +119,14 @@ describe('service worker', () => {
     expect(cacheStores.has('herrt-fit-shell-old')).toBe(false);
     expect(cacheStores.get('herrt-fit-shell-test')?.has('/index.html')).toBe(true);
     expect(cacheStores.get('herrt-fit-shell-test')?.has('/assets/app.js')).toBe(true);
+  });
+
+  it('activa la versión nueva al recibir SKIP_WAITING', () => {
+    const { sendMessage, skipWaiting } = createServiceWorkerHarness();
+    sendMessage({ type: 'SKIP_WAITING' });
+    expect(skipWaiting).toHaveBeenCalledOnce();
+    sendMessage({ type: 'OTRO' });
+    expect(skipWaiting).toHaveBeenCalledOnce();
   });
 
   it('no intercepta ni cachea peticiones /api', async () => {

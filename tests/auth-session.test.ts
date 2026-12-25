@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import type { AuthMe } from '../src/shared/types';
 import { ApiError } from '../src/client/lib/api';
 import { resolveAuthCheckFailure } from '../src/client/lib/auth-session';
-import { OFFLINE_TTL_MS, saveAuthSnapshot } from '../src/client/lib/offline-cache';
+import {
+  OFFLINE_TTL_MS,
+  clearOfflineSessionData,
+  readAuthSnapshot,
+  saveAuthSnapshot,
+} from '../src/client/lib/offline-cache';
 
 function makeMe(overrides: Partial<AuthMe['user']> = {}): AuthMe {
   return {
@@ -100,5 +106,26 @@ describe('resolución de fallos al validar sesión', () => {
     expect(
       resolveAuthCheckFailure(new ApiError(500, 'INTERNAL_ERROR', 'Error del servidor')),
     ).toEqual({ kind: 'error', message: 'Error del servidor' });
+  });
+
+  it('al reconectar renueva snapshot o cierra sesión y limpia caché si el servidor da 401', async () => {
+    const storage = stubStorage();
+    saveAuthSnapshot(makeMe({ gymName: 'Viejo' }));
+    expect(
+      resolveAuthCheckFailure(new ApiError(0, 'NETWORK_ERROR', 'Sin red')).kind,
+    ).toBe('offline');
+
+    saveAuthSnapshot(makeMe({ email: 'nuevo@example.com' }));
+    expect(readAuthSnapshot()?.me.user.email).toBe('nuevo@example.com');
+
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['me-profile'], { profile: { id: 1 } });
+    expect(
+      resolveAuthCheckFailure(new ApiError(401, 'UNAUTHORIZED', 'Sesión vencida')),
+    ).toEqual({ kind: 'unauthorized' });
+    await clearOfflineSessionData(queryClient);
+    expect(readAuthSnapshot()).toBeNull();
+    expect(queryClient.getQueryData(['me-profile'])).toBeUndefined();
+    expect(storage.length).toBe(0);
   });
 });
