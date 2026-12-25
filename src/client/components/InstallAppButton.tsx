@@ -1,14 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, Plus, Share, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   getPwaGuide,
   getPwaInstallMode,
+  markPwaInstalled,
   promptPwaInstall,
   subscribePwaInstall,
+  supportsInstallElement,
   type PwaGuide,
   type PwaInstallMode,
 } from '../lib/pwa';
+import { cn } from '../lib/utils';
 import {
   Button,
   Card,
@@ -119,15 +122,16 @@ function guideContent(guide: PwaGuide): {
             superior.
           </>,
           <>
-            Tocá <strong className="text-slate-800">Instalar app</strong> o{' '}
-            <strong className="text-slate-800">Agregar a pantalla principal</strong>.
+            Tocá <strong className="text-slate-800">Instalar app</strong>,{' '}
+            <strong className="text-slate-800">Instalar y crear acceso directo</strong> o{' '}
+            <strong className="text-slate-800">Añadir a pantalla de inicio</strong>.
           </>,
           <>
             Confirmá con <strong className="text-slate-800">Instalar</strong>. La app se abrirá a
             pantalla completa.
           </>,
         ],
-        note: 'Si no ves «Instalar app» en el menú, interactuá con la página unos segundos y recargá; revisá también que Herrt Fit no esté ya agregada a la pantalla principal o instalada.',
+        note: 'Si no ves nada de esto en el menú, asegurate de estar en una pestaña normal de Chrome (no dentro de otra app) y abrí el enlace directamente. También probá actualizar Chrome desde Play Store.',
       };
     case 'in-app':
       return {
@@ -209,6 +213,34 @@ function InstallGuideModal({
   );
 }
 
+function NativeInstallButton({ className }: { className?: string }) {
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const handleResult = (event: Event) => {
+      if ('result' in event && event.result === 'success') markPwaInstalled();
+    };
+    const handlePromptAction = () => markPwaInstalled();
+    element.addEventListener('installresult', handleResult);
+    element.addEventListener('promptaction', handlePromptAction);
+    return () => {
+      element.removeEventListener('installresult', handleResult);
+      element.removeEventListener('promptaction', handlePromptAction);
+    };
+  }, []);
+
+  return (
+    <div className={cn('flex justify-center', className)}>
+      {createElement('install', {
+        ref,
+        className:
+          'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-400 hover:bg-slate-50',
+      })}
+    </div>
+  );
+}
+
 export function InstallAppButton({
   className,
   variant = 'outline',
@@ -221,6 +253,7 @@ export function InstallAppButton({
   const mode = usePwaInstallMode();
   const { guideOpen, closeGuide, install } = useInstallAction(mode);
   if (mode === 'installed') return null;
+  if (supportsInstallElement()) return <NativeInstallButton className={className} />;
 
   return (
     <>
@@ -256,10 +289,14 @@ export function InstallAppCard() {
           sin conexión.
         </CardDescription>
         <CardContent className="space-y-3 pt-4">
-          <Button type="button" onClick={() => void install()}>
-            <Download className="h-4 w-4" />
-            Instalar app
-          </Button>
+          {supportsInstallElement() ? (
+            <NativeInstallButton />
+          ) : (
+            <Button type="button" onClick={() => void install()}>
+              <Download className="h-4 w-4" />
+              Instalar app
+            </Button>
+          )}
           <p className="text-xs leading-relaxed text-slate-500">
             Se instala en este dispositivo sin pasar por una tienda. En dispositivos compartidos,
             cerrá sesión al terminar para borrar los datos guardados del socio.

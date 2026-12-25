@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   detectPwaGuide,
   getPwaInstallMode,
+  isAndroidAppReferrer,
   isInAppBrowser,
   promptPwaInstall,
+  supportsInstallElement,
   supportsWebInstall,
   type PwaClientInfo,
 } from '../src/client/lib/pwa';
@@ -82,17 +84,28 @@ describe('guía de instalación PWA', () => {
     expect(getPwaInstallMode()).toBe('guide');
   });
 
-  it('trata como cancelación un AbortError de la Web Install API', async () => {
+  it('trata como no disponible un AbortError de la Web Install API y abre la guía', async () => {
     vi.stubGlobal('navigator', {
       install: vi.fn(async () => {
         throw { name: 'AbortError' };
       }),
     });
     try {
-      expect(await promptPwaInstall()).toBe('dismissed');
+      expect(await promptPwaInstall()).toBe('unavailable');
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('detecta el elemento nativo <install> y referrers de Android', () => {
+    vi.stubGlobal('window', { HTMLInstallElement: function HTMLInstallElement() {} });
+    try {
+      expect(supportsInstallElement()).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(isAndroidAppReferrer('android-app://com.whatsapp/')).toBe(true);
+    expect(isAndroidAppReferrer('https://gim-mvp-kla6.vercel.app/')).toBe(false);
   });
 
   it('usa la Web Install API como prompt nativo cuando existe', async () => {

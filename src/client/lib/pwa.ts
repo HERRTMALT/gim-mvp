@@ -16,6 +16,16 @@ export function supportsWebInstall(): boolean {
   return typeof (navigator as NavigatorWithInstall).install === 'function';
 }
 
+export function supportsInstallElement(): boolean {
+  return typeof window !== 'undefined' && 'HTMLInstallElement' in window;
+}
+
+export function markPwaInstalled(): void {
+  deferredPrompt = null;
+  installed = true;
+  installListener?.();
+}
+
 export type PwaInstallMode = 'installed' | 'prompt' | 'guide';
 
 export type PwaGuide =
@@ -63,6 +73,10 @@ export function isInAppBrowser(userAgent: string): boolean {
   );
 }
 
+export function isAndroidAppReferrer(referrer: string): boolean {
+  return /^android-app:\/\//i.test(referrer);
+}
+
 function isIosNonSafariBrowser(userAgent: string): boolean {
   return (
     /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|DuckDuckGo/i.test(userAgent) ||
@@ -81,6 +95,7 @@ export function detectPwaGuide(info: PwaClientInfo): PwaGuide {
 
 export function getPwaGuide(): PwaGuide {
   if (typeof navigator === 'undefined') return 'desktop';
+  if (typeof document !== 'undefined' && isAndroidAppReferrer(document.referrer)) return 'in-app';
   return detectPwaGuide({
     userAgent: navigator.userAgent,
     platform: navigator.platform,
@@ -112,7 +127,7 @@ export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'un
         return 'accepted';
       } catch (error) {
         if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError') {
-          return 'dismissed';
+          return 'unavailable';
         }
         throw error;
       }
@@ -139,9 +154,7 @@ if (typeof window !== 'undefined') {
     installListener?.();
   });
   window.addEventListener('appinstalled', () => {
-    deferredPrompt = null;
-    installed = true;
-    installListener?.();
+    markPwaInstalled();
   });
   standaloneMedia()?.addEventListener?.('change', () => {
     installed = isStandalonePwa();
