@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   detectPwaGuide,
   getPwaInstallMode,
   isInAppBrowser,
+  promptPwaInstall,
+  supportsWebInstall,
   type PwaClientInfo,
 } from '../src/client/lib/pwa';
 
@@ -78,5 +80,31 @@ describe('guía de instalación PWA', () => {
 
   it('muestra la guía manual cuando no hay prompt nativo', () => {
     expect(getPwaInstallMode()).toBe('guide');
+  });
+
+  it('trata como cancelación un AbortError de la Web Install API', async () => {
+    vi.stubGlobal('navigator', {
+      install: vi.fn(async () => {
+        throw { name: 'AbortError' };
+      }),
+    });
+    try {
+      expect(await promptPwaInstall()).toBe('dismissed');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('usa la Web Install API como prompt nativo cuando existe', async () => {
+    const install = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { install });
+    try {
+      expect(supportsWebInstall()).toBe(true);
+      expect(getPwaInstallMode()).toBe('prompt');
+      expect(await promptPwaInstall()).toBe('accepted');
+      expect(install).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

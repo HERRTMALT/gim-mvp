@@ -7,6 +7,15 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+interface NavigatorWithInstall extends Navigator {
+  install?: () => Promise<void>;
+}
+
+export function supportsWebInstall(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return typeof (navigator as NavigatorWithInstall).install === 'function';
+}
+
 export type PwaInstallMode = 'installed' | 'prompt' | 'guide';
 
 export type PwaGuide =
@@ -81,7 +90,7 @@ export function getPwaGuide(): PwaGuide {
 
 export function getPwaInstallMode(): PwaInstallMode {
   if (installed || isStandalonePwa()) return 'installed';
-  if (deferredPrompt) return 'prompt';
+  if (supportsWebInstall() || deferredPrompt) return 'prompt';
   return 'guide';
 }
 
@@ -93,6 +102,22 @@ export function subscribePwaInstall(listener: () => void): () => void {
 }
 
 export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  if (typeof navigator !== 'undefined') {
+    const webInstall = (navigator as NavigatorWithInstall).install;
+    if (typeof webInstall === 'function') {
+      try {
+        await webInstall.call(navigator);
+        installed = true;
+        installListener?.();
+        return 'accepted';
+      } catch (error) {
+        if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError') {
+          return 'dismissed';
+        }
+        throw error;
+      }
+    }
+  }
   const event = deferredPrompt;
   if (!event) return 'unavailable';
   deferredPrompt = null;

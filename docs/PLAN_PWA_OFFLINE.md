@@ -44,7 +44,7 @@
 ### Fase 4 — Instalación guiada y pulido (HECHA)
 
 - Botón “Instalar app” siempre visible en login y ajustes salvo en modo standalone/instalada.
-- Android/Chrome/Edge/escritorio: si existe, capturar `beforeinstallprompt` y abrir el diálogo nativo; si no, guía manual.
+- Android/Chrome/Edge/escritorio: usar `navigator.install()` (Web Install API, Chrome/Edge 158+) si existe; si no, capturar `beforeinstallprompt` y abrir el diálogo nativo; si no, guía manual.
 - Guía paso a paso por plataforma: iOS Safari, iOS otro navegador (abrir en Safari), Android, escritorio y navegadores embebidos (WhatsApp, Instagram, etc.).
 - Textos, estados de carga/error y ajustes de UI en teléfono y escritorio.
 - Actualizar `docs/GUIA_DE_OPERACION_Y_ARQUITECTURA.md` y `docs/PENDIENTES_LANZAMIENTO_MVP.md`.
