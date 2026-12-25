@@ -61,7 +61,7 @@ export function MemberTrainingPage() {
   const currentRoutine = routinesQuery.data?.routines?.[0];
 
   const routineQuery = useQuery({
-    queryKey: ['me-routine', currentRoutine?.id],
+    queryKey: ['me-routine', currentRoutine ? String(currentRoutine.id) : ''],
     queryFn: () => api<{ routine: Routine }>(`/me/routines/${currentRoutine!.id}`),
     enabled: Boolean(currentRoutine?.id),
   });

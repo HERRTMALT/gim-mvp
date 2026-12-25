@@ -33,7 +33,7 @@ function useMemberOfflinePrefetch() {
         const current = routines.routines[0];
         if (current) {
           await queryClient.fetchQuery({
-            queryKey: ['me-routine', current.id],
+            queryKey: ['me-routine', String(current.id)],
             queryFn: () => api<{ routine: Routine }>(`/me/routines/${current.id}`),
           });
         }

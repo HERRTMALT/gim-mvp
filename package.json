@@ -13,7 +13,7 @@
     "dev:client": "vite",
     "migrations:generate": "node scripts/generate-migrations.mjs",
     "prebuild": "npm run migrations:generate",
-    "build": "vite build && tsup",
+    "build": "NODE_ENV=production vite build && tsup",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate.ts",

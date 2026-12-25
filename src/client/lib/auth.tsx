@@ -9,9 +9,10 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AuthMe, AuthUser, Role, ThemeAccent } from '../../shared/types';
-import { ApiError, api, getErrorMessage } from './api';
+import { api } from './api';
+import { resolveAuthCheckFailure } from './auth-session';
 import {
-  clearAuthSnapshot,
+  clearOfflineSessionData,
   clearPersistedQueries,
   readAuthSnapshot,
   saveAuthSnapshot,
@@ -74,9 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const clearLocalSession = useCallback(() => {
-    clearAuthSnapshot();
-    queryClient.clear();
-    void clearPersistedQueries();
+    void clearOfflineSessionData(queryClient);
     setUser(null);
     setOffline(false);
   }, [queryClient]);
@@ -104,23 +103,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         acceptOnlineSession(me);
       } catch (error) {
         if (active && !active()) return;
-        if (error instanceof ApiError && error.status === 401) {
+        const failure = resolveAuthCheckFailure(error);
+        if (failure.kind === 'unauthorized') {
           clearLocalSession();
           setStatus('unauthenticated');
           return;
         }
-        if (error instanceof ApiError && error.status === 0) {
-          const snapshot = readAuthSnapshot();
-          if (snapshot) {
-            applySession(snapshot.me, true);
-            return;
-          }
+        if (failure.kind === 'offline') {
+          applySession(failure.snapshot.me, true);
+          return;
+        }
+        if (failure.kind === 'offline-unavailable') {
           clearLocalSession();
           setAuthError('Sin conexión. Necesitás internet para validar tu cuenta.');
           setStatus('error');
           return;
         }
-        setAuthError(getErrorMessage(error));
+        setAuthError(failure.message);
         setStatus('error');
       }
     },

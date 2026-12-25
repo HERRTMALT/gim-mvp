@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Download, Plus, Share, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  getPwaGuide,
   getPwaInstallMode,
   promptPwaInstall,
   subscribePwaInstall,
+  type PwaGuide,
   type PwaInstallMode,
 } from '../lib/pwa';
 import {
@@ -24,68 +26,185 @@ function usePwaInstallMode(): PwaInstallMode {
 }
 
 function useInstallAction(mode: PwaInstallMode) {
-  const [iosOpen, setIosOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const install = async () => {
-    if (mode === 'ios') {
-      setIosOpen(true);
+    if (mode === 'guide') {
+      setGuideOpen(true);
       return;
     }
     if (mode !== 'prompt') return;
     try {
-      await promptPwaInstall();
+      const outcome = await promptPwaInstall();
+      if (outcome === 'unavailable') setGuideOpen(true);
     } catch {
-      toast.error('No pudimos abrir el instalador. Probá desde el menú del navegador.');
+      setGuideOpen(true);
+      toast.error('No pudimos abrir el instalador. Seguí los pasos para instalarla manualmente.');
     }
   };
 
-  return { iosOpen, closeIos: () => setIosOpen(false), install };
+  return { guideOpen, closeGuide: () => setGuideOpen(false), install };
 }
 
-function IosInstallModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+function GuideStep({ index, children }: { index: number; children: ReactNode }) {
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Instalar en iPhone o iPad"
-      description="Agregá Herrt Fit a tu pantalla de inicio desde Safari."
-      size="sm"
-      footer={<Button onClick={onClose}>Entendido</Button>}
-    >
-      <ol className="space-y-4 text-sm leading-relaxed text-slate-600">
-        <li className="flex gap-3">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            1
-          </span>
-          <span>
-            Abrí esta página en <strong className="text-slate-800">Safari</strong> y tocá el botón{' '}
+    <li className="flex gap-3">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+        {index}
+      </span>
+      <span>{children}</span>
+    </li>
+  );
+}
+
+function guideContent(guide: PwaGuide): {
+  title: string;
+  description: string;
+  steps: ReactNode[];
+  note?: string;
+} {
+  switch (guide) {
+    case 'ios-safari':
+      return {
+        title: 'Instalar en iPhone o iPad',
+        description: 'Agregá Herrt Fit a tu pantalla de inicio desde Safari.',
+        steps: [
+          <>
+            Tocá el botón{' '}
             <Share className="inline h-4 w-4 -translate-y-0.5 text-slate-700" aria-hidden="true" />{' '}
             <strong className="text-slate-800">Compartir</strong> en la barra inferior.
-          </span>
-        </li>
-        <li className="flex gap-3">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            2
-          </span>
-          <span>
+          </>,
+          <>
             Deslizá y elegí{' '}
             <strong className="text-slate-800">
               Agregar a pantalla de inicio{' '}
               <Plus className="inline h-4 w-4 -translate-y-0.5 text-slate-700" aria-hidden="true" />
             </strong>
             .
-          </span>
-        </li>
-        <li className="flex gap-3">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
-            3
-          </span>
-          <span>
+          </>,
+          <>
             Tocá <strong className="text-slate-800">Agregar</strong>. La app aparecerá en tu
             pantalla de inicio y se abrirá a pantalla completa.
-          </span>
-        </li>
+          </>,
+        ],
+      };
+    case 'ios-other':
+      return {
+        title: 'Instalar en iPhone o iPad',
+        description: 'En iPhone y iPad la instalación se hace desde Safari.',
+        steps: [
+          <>
+            Abrí esta página en <strong className="text-slate-800">Safari</strong>: tocá el menú del
+            navegador y elegí «Abrir en Safari».
+          </>,
+          <>
+            Tocá{' '}
+            <Share className="inline h-4 w-4 -translate-y-0.5 text-slate-700" aria-hidden="true" />{' '}
+            <strong className="text-slate-800">Compartir</strong> y elegí{' '}
+            <strong className="text-slate-800">Agregar a pantalla de inicio</strong>.
+          </>,
+          <>
+            Tocá <strong className="text-slate-800">Agregar</strong>. La app aparecerá en tu
+            pantalla de inicio y se abrirá a pantalla completa.
+          </>,
+        ],
+      };
+    case 'android':
+      return {
+        title: 'Instalar en Android',
+        description: 'Instalá Herrt Fit desde el menú de Chrome.',
+        steps: [
+          <>
+            Abrí el menú <strong className="text-slate-800">⋮</strong> de Chrome en la esquina
+            superior.
+          </>,
+          <>
+            Tocá <strong className="text-slate-800">Instalar app</strong> o{' '}
+            <strong className="text-slate-800">Agregar a pantalla principal</strong>.
+          </>,
+          <>
+            Confirmá con <strong className="text-slate-800">Instalar</strong>. La app se abrirá a
+            pantalla completa.
+          </>,
+        ],
+        note: 'Si la página se abrió desde otra app (WhatsApp, Instagram, etc.), primero abrila en Chrome.',
+      };
+    case 'in-app':
+      return {
+        title: 'Abrir en tu navegador',
+        description: 'Para instalar Herrt Fit necesitás abrir esta página en Chrome o Safari.',
+        steps: [
+          <>
+            Tocá el menú <strong className="text-slate-800">⋮</strong> o{' '}
+            <strong className="text-slate-800">•••</strong> de esta app y elegí{' '}
+            <strong className="text-slate-800">Abrir en el navegador</strong> o{' '}
+            <strong className="text-slate-800">Abrir en Chrome/Safari</strong>.
+          </>,
+          <>
+            En Chrome Android, abrí el menú <strong className="text-slate-800">⋮</strong> y tocá{' '}
+            <strong className="text-slate-800">Instalar app</strong>.
+          </>,
+          <>
+            En iPhone o iPad, desde Safari tocá{' '}
+            <Share className="inline h-4 w-4 -translate-y-0.5 text-slate-700" aria-hidden="true" />{' '}
+            <strong className="text-slate-800">Compartir</strong> →{' '}
+            <strong className="text-slate-800">Agregar a pantalla de inicio</strong>.
+          </>,
+        ],
+      };
+    case 'desktop':
+    default:
+      return {
+        title: 'Instalar en tu computadora',
+        description: 'Instalá Herrt Fit desde Chrome o Edge.',
+        steps: [
+          <>
+            Buscá el ícono de instalación en la barra de direcciones o abrí el menú{' '}
+            <strong className="text-slate-800">⋮</strong> del navegador.
+          </>,
+          <>
+            Elegí <strong className="text-slate-800">Instalar app</strong> o{' '}
+            <strong className="text-slate-800">Instalar Herrt Fit</strong>.
+          </>,
+          <>
+            Confirmá con <strong className="text-slate-800">Instalar</strong>.
+          </>,
+        ],
+      };
+  }
+}
+
+function InstallGuideModal({
+  open,
+  onClose,
+  guide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  guide: PwaGuide;
+}) {
+  const content = guideContent(guide);
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={content.title}
+      description={content.description}
+      size="sm"
+      footer={<Button onClick={onClose}>Entendido</Button>}
+    >
+      <ol className="space-y-4 text-sm leading-relaxed text-slate-600">
+        {content.steps.map((step, index) => (
+          <GuideStep key={index} index={index + 1}>
+            {step}
+          </GuideStep>
+        ))}
       </ol>
+      {content.note ? (
+        <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
+          {content.note}
+        </p>
+      ) : null}
     </Modal>
   );
 }
@@ -100,8 +219,8 @@ export function InstallAppButton({
   size?: 'sm' | 'md' | 'lg' | 'icon';
 }) {
   const mode = usePwaInstallMode();
-  const { iosOpen, closeIos, install } = useInstallAction(mode);
-  if (mode !== 'prompt' && mode !== 'ios') return null;
+  const { guideOpen, closeGuide, install } = useInstallAction(mode);
+  if (mode === 'installed') return null;
 
   return (
     <>
@@ -115,15 +234,15 @@ export function InstallAppButton({
         <Download className="h-4 w-4" />
         Instalar app
       </Button>
-      <IosInstallModal open={iosOpen} onClose={closeIos} />
+      <InstallGuideModal open={guideOpen} onClose={closeGuide} guide={getPwaGuide()} />
     </>
   );
 }
 
 export function InstallAppCard() {
   const mode = usePwaInstallMode();
-  const { iosOpen, closeIos, install } = useInstallAction(mode);
-  if (mode !== 'prompt' && mode !== 'ios') return null;
+  const { guideOpen, closeGuide, install } = useInstallAction(mode);
+  if (mode === 'installed') return null;
 
   return (
     <>
@@ -133,9 +252,8 @@ export function InstallAppCard() {
           <CardTitle>Instalar app</CardTitle>
         </CardHeader>
         <CardDescription className="px-5 pt-2 sm:px-6">
-          {mode === 'ios'
-            ? 'Agregá Herrt Fit a tu pantalla de inicio desde Safari para abrirla como app y consultar el portal del socio sin conexión.'
-            : 'Instalá Herrt Fit en este dispositivo para abrirla como app y consultar el portal del socio sin conexión.'}
+          Instalá Herrt Fit en este dispositivo para abrirla como app y consultar el portal del socio
+          sin conexión.
         </CardDescription>
         <CardContent className="space-y-3 pt-4">
           <Button type="button" onClick={() => void install()}>
@@ -148,7 +266,7 @@ export function InstallAppCard() {
           </p>
         </CardContent>
       </Card>
-      <IosInstallModal open={iosOpen} onClose={closeIos} />
+      <InstallGuideModal open={guideOpen} onClose={closeGuide} guide={getPwaGuide()} />
     </>
   );
 }
