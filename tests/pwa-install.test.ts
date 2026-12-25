@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   detectPwaGuide,
+  getChromeMajorVersion,
   getPwaInstallMode,
   isAndroidAppReferrer,
   isInAppBrowser,
@@ -95,6 +96,15 @@ describe('guía de instalación PWA', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('detecta la versión mayor de Chrome', () => {
+    expect(
+      getChromeMajorVersion(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/158.0.8127.92 Mobile Safari/537.36',
+      ),
+    ).toBe(158);
+    expect(getChromeMajorVersion('Mozilla/5.0 Firefox/140.0')).toBeNull();
   });
 
   it('detecta el elemento nativo <install> y referrers de Android', () => {

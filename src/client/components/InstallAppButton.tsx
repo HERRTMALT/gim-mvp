@@ -2,12 +2,16 @@ import { createElement, useEffect, useRef, useState, type ReactNode } from 'reac
 import { Download, Plus, Share, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  getChromeMajorVersion,
   getPwaGuide,
   getPwaInstallMode,
+  hasInstallPrompt,
+  isAndroidAppReferrer,
   markPwaInstalled,
   promptPwaInstall,
   subscribePwaInstall,
   supportsInstallElement,
+  supportsWebInstall,
   type PwaGuide,
   type PwaInstallMode,
 } from '../lib/pwa';
@@ -131,7 +135,7 @@ function guideContent(guide: PwaGuide): {
             pantalla completa.
           </>,
         ],
-        note: 'Si no ves nada de esto en el menú, asegurate de estar en una pestaña normal de Chrome (no dentro de otra app) y abrí el enlace directamente. También probá actualizar Chrome desde Play Store.',
+        note: 'Para habilitar la instalación en Chrome Android, tocá la página, esperá al menos 30 segundos y recargá. Si aun así no aparece nada en el menú ⋮, asegurate de estar en una pestaña normal de Chrome (no dentro de otra app) y actualizá Chrome desde Play Store.',
       };
     case 'in-app':
       return {
@@ -178,6 +182,54 @@ function guideContent(guide: PwaGuide): {
   }
 }
 
+function InstallDiagnostics() {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const chrome = getChromeMajorVersion(ua);
+  const secure = typeof window !== 'undefined' ? window.isSecureContext : false;
+  const referrer = typeof document !== 'undefined' ? document.referrer : '';
+  const opening = !referrer
+    ? 'directa'
+    : isAndroidAppReferrer(referrer)
+      ? 'desde otra app Android'
+      : 'desde otro sitio';
+  const installElement =
+    typeof document !== 'undefined'
+      ? (document.querySelector('install') as
+          | (HTMLElement & { isValid?: boolean; invalidReason?: string })
+          | null)
+      : null;
+
+  return (
+    <details className="mt-4 rounded-lg border border-slate-200 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
+      <summary className="cursor-pointer font-medium text-slate-700">
+        Diagnóstico de instalación
+      </summary>
+      <ul className="mt-2 space-y-1">
+        <li>Chrome: {chrome ?? 'no detectado'}</li>
+        <li>HTTPS: {secure ? 'sí' : 'no'}</li>
+        <li>Elemento nativo: {supportsInstallElement() ? 'disponible' : 'no disponible'}</li>
+        <li>API nativa: {supportsWebInstall() ? 'disponible' : 'no disponible'}</li>
+        <li>Evento de instalación: {hasInstallPrompt() ? 'recibido' : 'no recibido'}</li>
+        <li>Apertura: {opening}</li>
+        {installElement ? (
+          <li>
+            Estado del botón nativo:{' '}
+            {installElement.isValid
+              ? 'válido'
+              : `inválido (${installElement.invalidReason || 'sin motivo'})`}
+          </li>
+        ) : null}
+      </ul>
+      {chrome !== null && chrome < 158 ? (
+        <p className="mt-2">
+          Chrome {chrome} es anterior a 158; actualizalo desde Play Store para ver el instalador
+          nativo en la página.
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
 function InstallGuideModal({
   open,
   onClose,
@@ -209,6 +261,7 @@ function InstallGuideModal({
           {content.note}
         </p>
       ) : null}
+      <InstallDiagnostics />
     </Modal>
   );
 }

@@ -26,6 +26,15 @@ export function markPwaInstalled(): void {
   installListener?.();
 }
 
+export function hasInstallPrompt(): boolean {
+  return deferredPrompt !== null;
+}
+
+export function getChromeMajorVersion(userAgent: string): number | null {
+  const match = userAgent.match(/(?:Chrome|CriOS)\/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
 export type PwaInstallMode = 'installed' | 'prompt' | 'guide';
 
 export type PwaGuide =
