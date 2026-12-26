@@ -72,18 +72,18 @@ export async function verifyLoginHandler(request: Request, response: Response): 
 export async function pendingLoginHandler(request: Request, response: Response): Promise<void> {
   const pendingHash = readPendingCookie(request.headers.cookie);
   if (!pendingHash) {
-    response.json({ verified: false });
+    response.json({ verified: false, pending: false });
     return;
   }
   const result = await completePendingLogin(pendingHash, String(request.headers['user-agent'] ?? ''));
   if (!result) {
-    response.json({ verified: false });
+    response.json({ verified: false, pending: true });
     return;
   }
   response.cookie(SESSION_COOKIE, result.token, sessionCookieOptions());
   response.cookie(DEVICE_COOKIE, result.deviceToken, deviceCookieOptions());
   response.clearCookie(PENDING_COOKIE, { path: '/' });
-  response.json({ ok: true, verified: true, user: result.user });
+  response.json({ ok: true, verified: true, pending: false, user: result.user });
 }
 
 export async function register(request: Request, response: Response): Promise<void> {

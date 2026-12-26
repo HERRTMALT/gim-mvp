@@ -251,6 +251,10 @@ describeApi('API con PostgreSQL', () => {
         .expect(200);
       await agent.get('/api/auth/me').expect(401);
 
+      // Aún sin confirmar, el pending existe: la PWA puede retomar la espera tras recargar.
+      const waiting = await agent.get('/api/auth/login/pending').expect(200);
+      expect(waiting.body).toMatchObject({ verified: false, pending: true });
+
       const sent = verificationEmails.filter((item) => item.to === OWNER_EMAIL).at(-1)!;
       expect(sent.verifyUrl).toContain('/verificar-ingreso?token=');
       const token = new URL(sent.verifyUrl).searchParams.get('token')!;
@@ -265,10 +269,12 @@ describeApi('API con PostgreSQL', () => {
       const mailCookies = (confirmed.headers['set-cookie'] as unknown as string[] | undefined) ?? [];
       expect(mailCookies.join(';')).not.toContain('gym_device');
       await mailAgent.get('/api/auth/me').expect(401);
+      const mailPending = await mailAgent.get('/api/auth/login/pending').expect(200);
+      expect(mailPending.body).toMatchObject({ verified: false, pending: false });
 
       // El navegador que pidió el login reclama la sesión y la confianza.
       const pending = await agent.get('/api/auth/login/pending').expect(200);
-      expect(pending.body.verified).toBe(true);
+      expect(pending.body).toMatchObject({ verified: true, pending: false });
       const cookies = pending.headers['set-cookie'] as unknown as string[];
       expect(cookies.join(';')).toContain('gym_device');
       await agent.get('/api/auth/me').expect(200);

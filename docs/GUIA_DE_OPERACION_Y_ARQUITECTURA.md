@@ -243,6 +243,7 @@ Aplica solo a `admin` y `super_admin`. Los `member` entran con usuario/contrase�
 3. Al abrir `/verificar-ingreso?token=...`, `VerifyLoginPage` confirma automáticamente con `POST /api/auth/login/verify` (único uso; vence en 15 min). **Esa página no crea sesión ni dispositivo confiable**: solo marca el challenge como usado y audita `auth.login_verified`. Puede abrirse desde Gmail u otro navegador.
 4. El navegador original, que sigue en `LoginPage` con estado «Esperando confirmación…», hace polling de `GET /api/auth/login/pending` cada 2 s (hasta 15 min). Cuando el challenge está confirmado, `completePendingLogin()` crea la sesión y el dispositivo confiable, devuelve `verified: true`, setea `gym_session` + `gym_device`, borra `gym_login_pending` y redirige según el rol.
 5. Cerrar sesión revoca `gym_session` pero **conserva `gym_device`**: los próximos logins en ese navegador entran directo.
+6. **Recuperación en PWA/recarga:** `GET /api/auth/login/pending` responde `pending: true` si el navegador conserva la cookie sin confirmar. Al montar `LoginPage` (por ejemplo, cuando la PWA instalada se recarga al volver de la app de correo), si hay pending retoma el polling o completa la sesión si el challenge ya fue confirmado. Si `/verificar-ingreso` se abre en el mismo navegador/PWA donde se pidió el login, `VerifyLoginPage` reclama el pending y redirige; si se abre en otro, muestra el éxito y la sesión se completa en el original.
 
 **Detalles operativos**
 

@@ -36,6 +36,40 @@ export function LoginPage() {
     return () => window.clearInterval(timer);
   }, [cooldownEndsAt]);
 
+  // Si la app se recargó mientras confirmábamos desde el correo (típico en la
+  // PWA instalada al volver de la app de mail), recuperamos el pending guardado.
+  const pendingChecked = useRef(false);
+  useEffect(() => {
+    if (status !== 'unauthenticated' || pendingChecked.current) return;
+    pendingChecked.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await api<{ verified: boolean; pending?: boolean; user?: AuthUser }>(
+          '/auth/login/pending',
+          { timeoutMs: 5000 },
+        );
+        if (cancelled) return;
+        if (result.verified && result.user) {
+          await retryAuth();
+          toast.success('Bienvenido');
+          navigate(homePathForRole(result.user.role, result.user.gymId), { replace: true });
+          return;
+        }
+        if (result.pending) {
+          verificationDeadline.current = Date.now() + 15 * 60 * 1000;
+          setVerificationExpired(false);
+          setVerificationSent(true);
+        }
+      } catch {
+        // Sin conexión: el formulario de ingreso sigue disponible.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, navigate, retryAuth]);
+
   // La confirmación del correo puede hacerse en otro navegador o app de email.
   // Esta ventana espera y reclama la sesión acá, donde se pidió el ingreso.
   useEffect(() => {
@@ -52,15 +86,27 @@ export function LoginPage() {
         return;
       }
       try {
-        const result = await api<{ verified: boolean; user?: AuthUser }>('/auth/login/pending', {
-          signal: controller.signal,
-          timeoutMs: 5000,
-        });
+        const result = await api<{ verified: boolean; pending?: boolean; user?: AuthUser }>(
+          '/auth/login/pending',
+          {
+            signal: controller.signal,
+            timeoutMs: 5000,
+          },
+        );
         if (cancelled) return;
         if (result.verified && result.user) {
           await retryAuth();
           toast.success('Bienvenido');
           navigate(homePathForRole(result.user.role, result.user.gymId), { replace: true });
+          return;
+        }
+        if (result.pending === false) {
+          // Otra pestaña del mismo navegador pudo reclamar la sesión, o el
+          // pending venció. Revalidamos antes de avisar que venció.
+          await retryAuth();
+          if (cancelled) return;
+          setVerificationExpired(true);
+          toast.error('El enlace venció. Ingresá de nuevo para recibir otro correo.');
           return;
         }
       } catch {

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage } from '../lib/api';
+import { homePathForRole, useAuth } from '../lib/auth';
+import type { AuthUser } from '../../shared/types';
 import { Alert, Button, Card, Spinner } from '../components/ui';
 import { BrandMark } from '../components/Brand';
 import { LegalLinks } from '../components/LegalLinks';
@@ -10,12 +12,14 @@ type VerifyState = 'verifying' | 'success' | 'error' | 'missing';
 export function VerifyLoginPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
+  const navigate = useNavigate();
+  const { retryAuth } = useAuth();
   const [state, setState] = useState<VerifyState>(token ? 'verifying' : 'missing');
   const [message, setMessage] = useState('');
   const started = useRef(false);
 
-  // Abrir el link ya confirma el correo. No redirigimos aunque haya sesión:
-  // el ingreso se termina en el navegador que pidió el login.
+  // Abrir el link confirma el correo. Si se abre en el mismo navegador/PWA que
+  // pidió el login, reclamamos la sesión acá; si es otro, la reclama el original.
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
@@ -27,6 +31,18 @@ export function VerifyLoginPage() {
     setMessage('');
     try {
       await api('/auth/login/verify', { method: 'POST', body: { token } });
+      try {
+        const pending = await api<{ verified: boolean; user?: AuthUser }>('/auth/login/pending', {
+          timeoutMs: 5000,
+        });
+        if (pending.verified && pending.user) {
+          await retryAuth();
+          navigate(homePathForRole(pending.user.role, pending.user.gymId), { replace: true });
+          return;
+        }
+      } catch {
+        // Si no se pudo consultar el pending, mostramos el éxito igual.
+      }
       setState('success');
     } catch (error) {
       setMessage(getErrorMessage(error));
