@@ -1,6 +1,6 @@
 # Plan PWA offline con paridad funcional — fases de implementación
 
-**Estado:** planificado, sin implementar.
+**Estado:** Fase 0 documentada; fases 1–5 planificadas sin implementar.
 **Punto de partida:** fases 1–5 de `docs/PLAN_PWA_OFFLINE.md` (PWA instalable, sesión offline y portal del socio de solo lectura).
 **Objetivo:** que todos los usuarios (`member`, `admin` y `super_admin`) puedan usar el sistema desde la PWA sin conexión con la misma experiencia que online: leer datos guardados en el dispositivo, realizar operaciones con normalidad y sincronizarlas automáticamente al recuperar internet.
 
@@ -98,9 +98,11 @@ Estas decisiones guían el diseño y deben confirmarse antes de comenzar la Fase
 
 ## Fases de implementación
 
-### Fase 0 — Decisiones y contratos
+### Fase 0 — Decisiones y contratos (HECHA)
 
 **Objetivo:** cerrar el contrato funcional y técnico antes de modificar el almacenamiento o las APIs.
+
+Documento de contratos: `docs/CONTRATOS_SYNC_OFFLINE.md`.
 
 Entregables:
 - Catálogo completo de operaciones por rol con clasificación offline/online-only.
